@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jboss-web xmlns="http://www.jboss.com/xml/ns/javaee"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="http://www.jboss.com/xml/ns/javaee
+           http://www.jboss.org/schema/jbossas/jboss-web_8_0.xsd"
+           version="8.0">
+
+    <!-- Contexte de l'application -->
+    <context-root>/mystery-city</context-root>
+
+    <!-- Pas de security-domain conteneur : l'authentification est gérée
+         par les filtres AuthFilter/AdminSecurityFilter (session CDI). -->
+
+</jboss-web>

@@ -1,0 +1,491 @@
+package com.mysterycity.websocket;
+
+import com.mysterycity.entity.GameSession;
+import com.mysterycity.entity.SessionPlayer;
+import com.mysterycity.entity.TraitorRound;
+import com.mysterycity.security.WsAuth;
+import com.mysterycity.service.JeuTraitreService;
+import com.mysterycity.service.SalleEvasionService;
+import com.mysterycity.service.SalleService;
+import com.mysterycity.service.UserService;
+import jakarta.enterprise.concurrent.ManagedScheduledExecutorService;
+import jakarta.inject.Inject;
+import jakarta.json.Json;
+import jakarta.json.JsonObject;
+import jakarta.json.bind.Jsonb;
+import jakarta.json.bind.JsonbBuilder;
+import jakarta.websocket.*;
+import jakarta.websocket.server.HandshakeRequest;
+import jakarta.websocket.server.PathParam;
+import jakarta.websocket.server.ServerEndpoint;
+import jakarta.websocket.server.ServerEndpointConfig;
+import java.io.StringReader;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Endpoint WebSocket /ws/rooms/{code} — TB-02.
+ * Protocole du cahier des charges D.10 :
+ *  Client → serveur : ready, chat, investigate, vote, leave_game
+ *  Serveur → client : room_state, player_joined, player_left, ready_changed,
+ *  chat, game_started, role_assigned, phase_started, investigation_result,
+ *  vote_ack, vote_progress, vote_result, game_ended, error
+ * Le userId est authentifié par le cookie de session JSESSIONID (WsAuth) :
+ * un client ne peut pas usurper un autre joueur via l'URL.
+ */
+@ServerEndpoint(value = "/ws/rooms/{code}", configurator = SalleWebSocket.Configurateur.class)
+public class SalleWebSocket {
+
+    @Inject
+    private SalleService salleService;
+
+    @Inject
+    private JeuTraitreService jeuTraitreService;
+
+    @Inject
+    private SalleEvasionService salleEvasionService;
+
+    @Inject
+    private UserService userService;
+
+    @jakarta.annotation.Resource
+    private ManagedScheduledExecutorService executeur;
+
+    private static final Jsonb JSONB = JsonbBuilder.create();
+
+    // Dernière instance créée : les services injectés sont des singletons
+    // applicatifs, donc n'importe quelle instance peut diffuser l'état.
+    private static volatile SalleWebSocket instanceActive;
+
+    @jakarta.annotation.PostConstruct
+    void enregistrerInstance() {
+        instanceActive = this;
+    }
+
+    /** Point d'accès statique pour les resources REST (host_changed, etc.). */
+    public static void diffuserEtatSalle(String codeNorm) {
+        SalleWebSocket instance = instanceActive;
+        if (instance != null) instance.diffuserEtat(codeNorm);
+    }
+
+    // code de salle → (session WebSocket → userId)
+    private static final Map<String, Map<Session, Long>> SALLES = new ConcurrentHashMap<>();
+    // session WebSocket → dernier message chat (rate limit 1 msg / 2 s)
+    private static final Map<Session, Long> DERNIER_MESSAGE = new ConcurrentHashMap<>();
+    // userId → session WebSocket (envois privés globaux : xp_awarded…)
+    private static final Map<Long, Session> SESSIONS_PAR_JOUEUR = new ConcurrentHashMap<>();
+    // "code|userId" → tâche de retrait programmée (grâce 15 s en lobby — D.9)
+    private static final Map<String, java.util.concurrent.ScheduledFuture<?>> RETRAITS_EN_ATTENTE =
+            new ConcurrentHashMap<>();
+
+    private static final int MAX_CARACTERES_CHAT = 200;
+    private static final long DELAI_MIN_CHAT_MS = 2000;
+    private static final int DELAI_RECONNEXION_IA_SECONDES = 30;
+
+    /**
+     * Authentifie le handshake via le cookie JSESSIONID : le userId retenu
+     * est celui de la session serveur, jamais celui fourni par le client.
+     */
+    public static class Configurateur extends ServerEndpointConfig.Configurator {
+        @Override
+        public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request,
+                                    HandshakeResponse response) {
+            Long userId = WsAuth.userIdDepuisHeaders(request.getHeaders());
+            if (userId != null) {
+                config.getUserProperties().put("userId", userId);
+            }
+        }
+    }
+
+    @OnOpen
+    public void onOpen(Session session, EndpointConfig config, @PathParam("code") String code) {
+        try {
+            String codeNorm = code.toUpperCase().trim();
+            Optional<GameSession> opt = salleService.getGameSessionDAO().findBySessionCode(codeNorm);
+            if (opt.isEmpty()) {
+                session.close(new CloseReason(CloseReason.CloseCodes.VIOLATED_POLICY, "not_found"));
+                return;
+            }
+            GameSession salle = opt.get();
+
+            Long userId = (Long) config.getUserProperties().get("userId");
+            if (userId == null) {
+                envoyerErreur(session, "non_authentifie");
+                session.close(new CloseReason(CloseReason.CloseCodes.VIOLATED_POLICY, "non_authentifie"));
+                return;
+            }
+
+            // Même compte dans un autre onglet DE LA MÊME room : la connexion
+            // la plus récente est gardée, l'autre reçoit un message clair — D.9
+            Map<Session, Long> membres = SALLES.computeIfAbsent(codeNorm, k -> new ConcurrentHashMap<>());
+            for (var ancienne : membres.entrySet()) {
+                if (ancienne.getValue().equals(userId) && ancienne.getKey() != session
+                        && ancienne.getKey().isOpen()) {
+                    try {
+                        envoyerErreur(ancienne.getKey(), "partie_ouverte_ailleurs");
+                        ancienne.getKey().close(new CloseReason(
+                                CloseReason.CloseCodes.NORMAL_CLOSURE, "autre_onglet"));
+                    } catch (java.io.IOException ignore) { /* session déjà fermée */ }
+                }
+            }
+
+            // Le joueur revient dans le délai de grâce : annuler le retrait programmé
+            String cleRetrait = codeNorm + "|" + userId;
+            java.util.concurrent.ScheduledFuture<?> retrait = RETRAITS_EN_ATTENTE.remove(cleRetrait);
+            if (retrait != null) retrait.cancel(false);
+
+            membres.put(session, userId);
+            SESSIONS_PAR_JOUEUR.put(userId, session);
+
+            envoyerEtatComplet(session, salle, userId);
+            diffuser(codeNorm, Map.of("type", "player_joined", "userId", userId));
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    @OnMessage
+    public void onMessage(String message, Session session, @PathParam("code") String code) {
+        try {
+            JsonObject json = Json.createReader(new StringReader(message)).readObject();
+            String type = json.getString("type", "");
+            String codeNorm = code.toUpperCase().trim();
+            Long userId = SALLES.getOrDefault(codeNorm, Map.of()).get(session);
+            if (userId == null) return;
+
+            GameSession salle = salleService.getGameSessionDAO().findBySessionCode(codeNorm).orElse(null);
+            if (salle == null) return;
+
+            SessionPlayer joueur = trouverJoueur(salle, userId);
+            if (joueur == null) return;
+
+            switch (type) {
+                case "ready" -> gererReady(codeNorm, salle, joueur, json);
+                case "chat" -> gererChat(codeNorm, session, salle, joueur, json);
+                case "investigate" -> gererInvestigation(session, salle, joueur, json);
+                case "vote" -> gererVote(codeNorm, session, salle, joueur, json);
+                case "leave_game" -> gererQuitter(codeNorm, salle, joueur);
+                case "puzzle_answer" -> gererPuzzleAnswer(session, salle, userId, json);
+                case "reveal_clue" -> gererRevealClue(session, salle, userId, json);
+                default -> envoyerErreur(session, "message_inconnu");
+            }
+        } catch (Exception e) {
+            // Message mal formé ou action hors phase : ignoré (D.9)
+        }
+    }
+
+    @OnClose
+    public void onClose(Session session, @PathParam("code") String code) {
+        String codeNorm = code.toUpperCase().trim();
+        Map<Session, Long> salle = SALLES.get(codeNorm);
+        if (salle == null) return;
+
+        Long userId = salle.remove(session);
+        DERNIER_MESSAGE.remove(session);
+        if (userId != null && SESSIONS_PAR_JOUEUR.get(userId) == session) {
+            SESSIONS_PAR_JOUEUR.remove(userId);
+        }
+        if (salle.isEmpty()) SALLES.remove(codeNorm);
+
+        if (userId != null) {
+            GameSession sessionJeu = salleService.getGameSessionDAO().findBySessionCode(codeNorm).orElse(null);
+            boolean enLobby = sessionJeu != null && (sessionJeu.getStatus() == GameSession.SessionStatus.LOBBY
+                    || sessionJeu.getStatus() == GameSession.SessionStatus.WAITING);
+
+            if (enLobby) {
+                // D.9 : en lobby, le joueur reste affiché 15 s ; sans retour il est retiré
+                String cleRetrait = codeNorm + "|" + userId;
+                RETRAITS_EN_ATTENTE.put(cleRetrait, executeur.schedule(
+                        () -> gererRetraitLobby(codeNorm, userId), 15, TimeUnit.SECONDS));
+            } else {
+                // En partie : grâce de 30 s puis remplacement par une IA ;
+                // player_left n'est diffusé qu'au remplacement (D.9)
+                executeur.schedule(() -> gererAbsence(codeNorm, userId),
+                        DELAI_RECONNEXION_IA_SECONDES, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    @OnError
+    public void onError(Session session, Throwable error, @PathParam("code") String code) {
+        error.printStackTrace();
+    }
+
+    // ------------------------------------------------------------------
+    // Messages client → serveur
+    // ------------------------------------------------------------------
+
+    /** M1-12 / M2-07 : état Prêt du lobby. */
+    private void gererReady(String codeNorm, GameSession salle, SessionPlayer joueur, JsonObject json) {
+        boolean pret = json.getBoolean("value", false);
+        if (joueur.getPlayer() == null) return; // les IA sont toujours prêtes
+        salleService.setPret(salle.getId(), joueur.getPlayer().getId(), pret);
+        diffuser(codeNorm, Map.of("type", "ready_changed", "userId",
+                joueur.getPlayer().getId(), "ready", pret));
+    }
+
+    /** P10 / M2-06 : chat public — 200 car. max, 1 msg / 2 s, texte nettoyé (TB-06). */
+    private void gererChat(String codeNorm, Session session, GameSession salle,
+                           SessionPlayer joueur, JsonObject json) {
+        TraitorRound round = jeuTraitreService.roundCourant(salle);
+        boolean phaseDebat = salle.getStatus() == GameSession.SessionStatus.RUNNING
+                && round != null
+                && round.getStatus() == TraitorRound.RoundStatus.DISCUSSION;
+        // Escape Room : chat autorisé pendant toute la partie (coopération)
+        boolean escapeEnCours = salle.getGameType() == GameSession.GameType.ESCAPE_ROOM
+                && salle.getStatus() == GameSession.SessionStatus.RUNNING;
+        boolean lobby = salle.getStatus() == GameSession.SessionStatus.LOBBY
+                || salle.getStatus() == GameSession.SessionStatus.WAITING;
+        if (!lobby && !phaseDebat && !escapeEnCours) {
+            envoyerErreur(session, "invalid_phase");
+            return;
+        }
+        // Les joueurs exclus ont un chat séparé — le chat public leur est interdit (D.7)
+        if (joueur.getStatus() == SessionPlayer.PlayerStatus.EXCLUDED) {
+            envoyerErreur(session, "forbidden_action");
+            return;
+        }
+
+        long maintenant = System.currentTimeMillis();
+        Long dernier = DERNIER_MESSAGE.get(session);
+        if (dernier != null && maintenant - dernier < DELAI_MIN_CHAT_MS) {
+            envoyerErreur(session, "rate_limited");
+            return;
+        }
+
+        String texte = nettoyerTexte(json.getString("text", ""));
+        if (texte.isEmpty()) {
+            envoyerErreur(session, "message_invalide");
+            return;
+        }
+        DERNIER_MESSAGE.put(session, maintenant);
+
+        Map<String, Object> msg = new HashMap<>();
+        msg.put("type", "chat");
+        msg.put("userId", joueur.getPlayer() != null ? joueur.getPlayer().getId() : joueur.getId());
+        msg.put("pseudo", joueur.getDisplayName());
+        msg.put("text", texte);
+        msg.put("time", LocalDateTime.now().toString());
+        diffuser(codeNorm, msg);
+        // Les mentions de joueurs alimentent la logique de vote des IA (D.5)
+        if (salle.getGameType() == GameSession.GameType.TRAITOR) {
+            jeuTraitreService.noterAccusations(salle, texte);
+        }
+    }
+
+    /** P09 : enquête du détective — réponse privée investigation_result. */
+    private void gererInvestigation(Session session, GameSession salle,
+                                    SessionPlayer joueur, JsonObject json) {
+        try {
+            Long idCible = json.getJsonNumber("targetId").longValue();
+            Map<String, Object> resultat = jeuTraitreService.enquete(
+                    salle.getId(), joueur.getId(), idCible);
+            Map<String, Object> reponse = new HashMap<>();
+            reponse.put("type", "investigation_result");
+            reponse.put("targetId", resultat.get("targetId"));
+            reponse.put("isTraitor", resultat.get("isTraitor"));
+            reponse.put("investigationsRemaining", resultat.get("investigationsRemaining"));
+            envoyer(session, reponse);
+        } catch (IllegalStateException e) {
+            envoyerErreur(session, e.getMessage());
+        } catch (Exception e) {
+            envoyerErreur(session, "invalid_phase");
+        }
+    }
+
+    /** P11 / V-01 à V-05 : vote — vote_ack privé, vote_progress public (sans cibles, TR17). */
+    private void gererVote(String codeNorm, Session session, GameSession salle,
+                           SessionPlayer joueur, JsonObject json) {
+        try {
+            Long idCible = json.containsKey("targetId") && !json.isNull("targetId")
+                    ? json.getJsonNumber("targetId").longValue() : null;
+            jeuTraitreService.voter(salle.getId(), joueur.getId(), idCible);
+
+            envoyer(session, Map.of("type", "vote_ack",
+                    "targetId", idCible != null ? String.valueOf(idCible) : "PASSER"));
+
+            TraitorRound round = jeuTraitreService.roundCourant(salle);
+            if (round != null) {
+                long nbVotes = round.getVotes().size();
+                long nbAttendus = salle.getPlayers().stream()
+                        .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE).count();
+                diffuser(codeNorm, Map.of("type", "vote_progress",
+                        "votesReceived", nbVotes, "votesExpected", nbAttendus));
+            }
+        } catch (IllegalStateException e) {
+            envoyerErreur(session, e.getMessage());
+        } catch (Exception e) {
+            envoyerErreur(session, "invalid_phase");
+        }
+    }
+
+    /** D.9 : abandon volontaire — même traitement qu'une absence prolongée. */
+    private void gererQuitter(String codeNorm, GameSession salle, SessionPlayer joueur) {
+        Long ancienHote = salle.getCreator() != null ? salle.getCreator().getId() : null;
+        Long userId = joueur.getPlayer() != null ? joueur.getPlayer().getId() : null;
+        if (userId != null) {
+            salleService.quitterSalle(salle.getId(), userId);
+        }
+        jeuTraitreService.verifierHumainsRestants(salle.getId());
+        if (userId != null) {
+            diffuser(codeNorm, Map.of("type", "player_left", "userId", userId));
+        }
+        // Transfert d'hôte éventuel → host_changed
+        Long nouvelHote = salleService.getGameSessionDAO().findBySessionCode(codeNorm)
+                .map(g -> g.getCreator() != null ? g.getCreator().getId() : null).orElse(null);
+        if (nouvelHote != null && !nouvelHote.equals(ancienHote)) {
+            diffuser(codeNorm, Map.of("type", "host_changed", "hostUserId", nouvelHote));
+        }
+        diffuserEtat(codeNorm);
+    }
+
+    /** D.9 : après 30 s sans reconnexion, l'IA prend la place ; annulation si plus d'humain. */
+    private void gererAbsence(String codeNorm, Long userId) {
+        GameSession salle = salleService.getGameSessionDAO().findBySessionCode(codeNorm).orElse(null);
+        if (salle == null || salle.getStatus() != GameSession.SessionStatus.RUNNING) return;
+
+        SessionPlayer sp = trouverJoueur(salle, userId);
+        if (sp != null && sp.getStatus() == SessionPlayer.PlayerStatus.ALIVE && sp.getLeftAt() == null) {
+            jeuTraitreService.remplacerParIA(sp.getId());
+            jeuTraitreService.verifierHumainsRestants(salle.getId());
+            diffuser(codeNorm, Map.of("type", "player_left", "userId", userId));
+            diffuserEtat(codeNorm);
+        }
+    }
+
+    /** D.9 : fin de la grâce lobby (15 s) — le joueur est retiré de la room. */
+    private void gererRetraitLobby(String codeNorm, Long userId) {
+        RETRAITS_EN_ATTENTE.remove(codeNorm + "|" + userId);
+        salleService.getGameSessionDAO().findBySessionCode(codeNorm).ifPresent(salle -> {
+            if (salle.getStatus() == GameSession.SessionStatus.LOBBY
+                    || salle.getStatus() == GameSession.SessionStatus.WAITING) {
+                salleService.quitterSalle(salle.getId(), userId);
+                diffuser(codeNorm, Map.of("type", "player_left", "userId", userId));
+                diffuserEtat(codeNorm);
+            }
+        });
+    }
+
+    /** Escape Room : soumission d'une réponse d'énigme (puzzle_answer). */
+    private void gererPuzzleAnswer(Session session, GameSession salle, Long userId, JsonObject json) {
+        try {
+            Long puzzleId = json.getJsonNumber("puzzleId").longValue();
+            String solution = json.getString("solution", "");
+            Map<String, Object> resultat = salleEvasionService.soumettreSolution(puzzleId, userId, solution);
+            envoyer(session, resultat);
+        } catch (IllegalStateException e) {
+            envoyerErreur(session, e.getMessage());
+        } catch (Exception e) {
+            envoyerErreur(session, "invalid_phase");
+        }
+    }
+
+    /** Escape Room : révélation de l'indice personnel (reveal_clue). */
+    private void gererRevealClue(Session session, GameSession salle, Long userId, JsonObject json) {
+        try {
+            Long puzzleId = json.getJsonNumber("puzzleId").longValue();
+            salleEvasionService.revelerIndice(puzzleId, userId);
+        } catch (IllegalStateException e) {
+            envoyerErreur(session, e.getMessage());
+        } catch (Exception e) {
+            envoyerErreur(session, "invalid_phase");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers d'envoi
+    // ------------------------------------------------------------------
+
+    /** Retrouve le SessionPlayer d'un utilisateur dans une salle. */
+    private SessionPlayer trouverJoueur(GameSession salle, Long userId) {
+        return salle.getPlayers().stream()
+                .filter(p -> p.getPlayer() != null && p.getPlayer().getId().equals(userId))
+                .findFirst().orElse(null);
+    }
+
+    /** Nettoie le texte du chat : retire liens et caractères de contrôle — TB-06. */
+    private String nettoyerTexte(String texte) {
+        if (texte == null) return "";
+        String propre = texte.replaceAll("https?://\\S+", "[lien]")
+                .replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]", "")
+                .trim();
+        return propre.length() > MAX_CARACTERES_CHAT ? propre.substring(0, MAX_CARACTERES_CHAT) : propre;
+    }
+
+    /** Envoie l'état complet de la salle à une session (room_state). */
+    private void envoyerEtatComplet(Session session, GameSession salle, Long userId) {
+        // État commun via le builder partagé + "type" + indices Escape du joueur
+        Map<String, Object> etat = salleService.etatJson(salle);
+        etat.put("type", "room_state");
+
+        if (salle.getGameType() == GameSession.GameType.ESCAPE_ROOM
+                && salle.getStatus() == GameSession.SessionStatus.RUNNING) {
+            etat.put("puzzles", salleEvasionService.puzzlesJson(salle, userId));
+        }
+        envoyer(session, etat);
+    }
+
+    /** Re-diffuse l'état complet de la salle à tous les membres connectés. */
+    private void diffuserEtat(String codeNorm) {
+        salleService.getGameSessionDAO().findBySessionCode(codeNorm).ifPresent(salle -> {
+            Map<Session, Long> membres = SALLES.getOrDefault(codeNorm, Map.of());
+            membres.forEach((s, uid) -> {
+                if (s.isOpen()) envoyerEtatComplet(s, salle, uid);
+            });
+        });
+    }
+
+    /** Diffuse un message à tous les membres d'une salle (statique : aussi appelé par le moteur de phases). */
+    public static void diffuser(String codeNorm, Map<String, Object> message) {
+        Map<Session, Long> membres = SALLES.get(codeNorm);
+        if (membres == null) return;
+        membres.keySet().stream().filter(Session::isOpen).forEach(s -> envoyer(s, message));
+    }
+
+    /** Envoie un message JSON à une session via JSON-B. */
+    private static void envoyer(Session session, Map<String, Object> message) {
+        try {
+            session.getAsyncRemote().sendText(JSONB.toJson(message));
+        } catch (Exception e) {
+            // Session fermée : ignorée
+        }
+    }
+
+    /** Envoie un message privé à un utilisateur (par userId, toutes rooms). */
+    public static void envoyerPrive(Long userId, Map<String, Object> message) {
+        Session s = SESSIONS_PAR_JOUEUR.get(userId);
+        if (s != null && s.isOpen()) envoyer(s, message);
+    }
+
+    /**
+     * Envoie xp_awarded privé avec les totaux à jour — source unique pour
+     * le Traître (TB-09) et l'Escape Room (BK-15).
+     */
+    public static void envoyerXpAwarded(Long userId, int xp) {
+        SalleWebSocket instance = instanceActive;
+        if (instance == null) return;
+        instance.userService.getUserById(userId).ifPresent(u -> {
+            Map<String, Object> msg = new HashMap<>();
+            msg.put("type", "xp_awarded");
+            msg.put("xp", xp);
+            msg.put("totalXp", u.getTotalXp());
+            msg.put("level", u.getLevel());
+            envoyerPrive(userId, msg);
+        });
+    }
+
+    /** Envoie un message privé à un utilisateur DANS une room précise. */
+    public static void envoyerPriveRoom(String codeNorm, Long userId, Map<String, Object> message) {
+        Map<Session, Long> membres = SALLES.get(codeNorm);
+        if (membres == null) return;
+        membres.entrySet().stream()
+                .filter(e -> e.getValue().equals(userId) && e.getKey().isOpen())
+                .forEach(e -> envoyer(e.getKey(), message));
+    }
+
+    private void envoyerErreur(Session session, String code) {
+        envoyer(session, Map.of("type", "error", "code", code));
+    }
+}

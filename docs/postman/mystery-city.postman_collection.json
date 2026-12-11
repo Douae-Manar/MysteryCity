@@ -1,0 +1,888 @@
+{
+  "info": {
+    "name": "Mystery City — Backend API",
+    "description": "Collection complète de l'API REST Mystery City (Jakarta EE).\n\nAuthentification : cookie JSESSIONID — Postman le gère automatiquement après POST /api/auth/login.\n\nVariables : baseUrl, code (code de room), sessionId, attemptId, challengeId, questionId, puzzleId, feedbackId, userId.\n\nWebSocket (/ws/rooms/{code}, /ws/leaderboard) non couvert par Postman REST — tester avec un client WS.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/mystery-city" },
+    { "key": "code", "value": "ENAQ6J" },
+    { "key": "sessionId", "value": "" },
+    { "key": "attemptId", "value": "" },
+    { "key": "challengeId", "value": "" },
+    { "key": "questionId", "value": "" },
+    { "key": "puzzleId", "value": "" },
+    { "key": "feedbackId", "value": "" },
+    { "key": "userId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST /register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"joueur_test\",\n  \"email\": \"joueur@test.local\",\n  \"password\": \"MotDePasse1!\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('userId', pm.response.json().id);",
+                  "    console.log('userId =', pm.collectionVariables.get('userId'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"joueur_test\",\n  \"password\": \"MotDePasse1!\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('login 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/me", "host": ["{{baseUrl}}"], "path": ["api", "me"] }
+          }
+        },
+        {
+          "name": "POST /logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/auth/logout", "host": ["{{baseUrl}}"], "path": ["api", "auth", "logout"] }
+          }
+        },
+        {
+          "name": "GET /oauth/google (302)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/auth/oauth/google", "host": ["{{baseUrl}}"], "path": ["api", "auth", "oauth", "google"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ville",
+      "item": [
+        {
+          "name": "GET /city",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/city", "host": ["{{baseUrl}}"], "path": ["api", "city"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Solo — Défis et questions",
+      "item": [
+        {
+          "name": "GET /challenges",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/solo/challenges?location=BIBLIOTHEQUE&level=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "solo", "challenges"],
+              "query": [
+                { "key": "location", "value": "BIBLIOTHEQUE" },
+                { "key": "level", "value": "1" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (Array.isArray(d) && d.length > 0) pm.collectionVariables.set('challengeId', d[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /challenges/{id}/questions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/solo/challenges/{{challengeId}}/questions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "solo", "challenges", "{{challengeId}}", "questions"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (Array.isArray(d) && d.length > 0) pm.collectionVariables.set('questionId', d[0].id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Solo — Quiz / Memory / Énigme / Arène",
+      "item": [
+        {
+          "name": "POST /quiz/start",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "" },
+            "url": {
+              "raw": "{{baseUrl}}/api/solo/quiz/start?category=CULTURE",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "solo", "quiz", "start"],
+              "query": [{ "key": "category", "value": "CULTURE" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d && d.attemptId) pm.collectionVariables.set('attemptId', d.attemptId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /quiz/submit",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attemptId\": {{attemptId}},\n  \"answers\": [{ \"questionId\": 1, \"answer\": \"reponse\" }]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/solo/quiz/submit", "host": ["{{baseUrl}}"], "path": ["api", "solo", "quiz", "submit"] }
+          }
+        },
+        {
+          "name": "POST /memory/submit",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attempts\": 12,\n  \"timeSeconds\": 95\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/solo/memory/submit", "host": ["{{baseUrl}}"], "path": ["api", "solo", "memory", "submit"] }
+          }
+        },
+        {
+          "name": "POST /enigme/submit",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attemptId\": {{attemptId}},\n  \"questionId\": {{questionId}},\n  \"answer\": \"42\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/solo/enigme/submit", "host": ["{{baseUrl}}"], "path": ["api", "solo", "enigme", "submit"] }
+          }
+        },
+        {
+          "name": "POST /arena/start",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/solo/arena/start?category=CULTURE",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "solo", "arena", "start"],
+              "query": [{ "key": "category", "value": "CULTURE" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tentatives",
+      "item": [
+        {
+          "name": "POST /attempts?challengeId=",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts?challengeId={{challengeId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts"],
+              "query": [{ "key": "challengeId", "value": "{{challengeId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d && d.id) pm.collectionVariables.set('attemptId', d.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /attempts/me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/attempts/me", "host": ["{{baseUrl}}"], "path": ["api", "attempts", "me"] }
+          }
+        },
+        {
+          "name": "GET /attempts/{id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}"]
+            }
+          }
+        },
+        {
+          "name": "POST /attempts/{id}/answers",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"questionId\": {{questionId}},\n  \"userAnswer\": \"reponse\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/answers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "answers"]
+            }
+          }
+        },
+        {
+          "name": "POST /attempts/{id}/complete",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "complete"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rooms — Lobby",
+      "item": [
+        {
+          "name": "POST /rooms (Traître)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"game\": \"TRAITOR\",\n  \"maxPlayers\": 6,\n  \"debateSeconds\": 60,\n  \"fillWithBots\": false\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/rooms", "host": ["{{baseUrl}}"], "path": ["api", "rooms"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d && d.code) {",
+                  "    pm.collectionVariables.set('code', d.code);",
+                  "    console.log('Room code =', d.code);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /rooms (Escape Room)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"game\": \"ESCAPE_ROOM\",\n  \"maxPlayers\": 4,\n  \"fillWithBots\": true\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/rooms", "host": ["{{baseUrl}}"], "path": ["api", "rooms"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d && d.code) pm.collectionVariables.set('code', d.code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /rooms/ai",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"game\": \"TRAITOR\",\n  \"totalPlayers\": 6,\n  \"debateSeconds\": 60\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/rooms/ai", "host": ["{{baseUrl}}"], "path": ["api", "rooms", "ai"] }
+          }
+        },
+        {
+          "name": "GET /rooms/{code}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}"]
+            }
+          }
+        },
+        {
+          "name": "GET /rooms/{code}/etat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/etat",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "etat"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/join",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/join",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "join"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/ready",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"ready\": true\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/ready",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "ready"]
+            }
+          }
+        },
+        {
+          "name": "PUT /rooms/{code}/settings",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"maxPlayers\": 8,\n  \"debateSeconds\": 90,\n  \"fillWithBots\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "settings"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/invite",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": {{userId}}\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/invite",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "invite"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/start",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/start",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "start"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rooms — En jeu",
+      "item": [
+        {
+          "name": "POST /rooms/{code}/vote",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"targetPlayerId\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/vote",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "vote"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/investigate",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"targetPlayerId\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/investigate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "investigate"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/resolve (Escape)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"puzzleId\": {{puzzleId}},\n  \"solution\": \"reponse\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/resolve",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "resolve"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/clue (Escape)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"puzzleId\": {{puzzleId}}\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/clue",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "clue"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/kick",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": {{userId}}\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/kick",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "kick"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/leave",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/leave",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "leave"]
+            }
+          }
+        },
+        {
+          "name": "POST /rooms/{code}/replay",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{code}}/replay",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{code}}", "replay"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leaderboard",
+      "item": [
+        {
+          "name": "GET /leaderboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaderboard?limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leaderboard"],
+              "query": [{ "key": "limit", "value": "10" }]
+            }
+          }
+        },
+        {
+          "name": "GET /leaderboard/rank",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/leaderboard/rank", "host": ["{{baseUrl}}"], "path": ["api", "leaderboard", "rank"] }
+          }
+        },
+        {
+          "name": "GET /leaderboard/around",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaderboard/around?count=5",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leaderboard", "around"],
+              "query": [{ "key": "count", "value": "5" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "GET /notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications", "host": ["{{baseUrl}}"], "path": ["api", "notifications"] }
+          }
+        },
+        {
+          "name": "PUT /notifications/read-all",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/read-all", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "read-all"] }
+          }
+        },
+        {
+          "name": "PUT /notifications/{id}/read",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/1/read",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "notifications", "1", "read"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Feedback",
+      "item": [
+        {
+          "name": "POST /feedback",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": {{sessionId}},\n  \"rating\": 5,\n  \"commentaire\": \"Superbe partie !\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/feedback", "host": ["{{baseUrl}}"], "path": ["api", "feedback"] }
+          }
+        },
+        {
+          "name": "GET /feedback/mine",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/feedback/mine", "host": ["{{baseUrl}}"], "path": ["api", "feedback", "mine"] }
+          }
+        },
+        {
+          "name": "GET /feedback/session/{id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/feedback/session/{{sessionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "feedback", "session", "{{sessionId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Settings & Account",
+      "item": [
+        {
+          "name": "GET /settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/settings", "host": ["{{baseUrl}}"], "path": ["api", "settings"] }
+          }
+        },
+        {
+          "name": "PUT /settings",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"lightMode\": true\n}" },
+            "url": { "raw": "{{baseUrl}}/api/settings", "host": ["{{baseUrl}}"], "path": ["api", "settings"] }
+          }
+        },
+        {
+          "name": "DELETE /account",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/account", "host": ["{{baseUrl}}"], "path": ["api", "account"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin (rôle ADMIN)",
+      "item": [
+        {
+          "name": "GET /admin/users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/admin/users", "host": ["{{baseUrl}}"], "path": ["api", "admin", "users"] }
+          }
+        },
+        {
+          "name": "PUT /admin/users/{id}/xp",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"xp\": 100\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users/{{userId}}/xp",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "users", "{{userId}}", "xp"]
+            }
+          }
+        },
+        {
+          "name": "GET /admin/regles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/admin/regles", "host": ["{{baseUrl}}"], "path": ["api", "admin", "regles"] }
+          }
+        },
+        {
+          "name": "PUT /admin/regles",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"xp_quiz_correct\": 10\n}" },
+            "url": { "raw": "{{baseUrl}}/api/admin/regles", "host": ["{{baseUrl}}"], "path": ["api", "admin", "regles"] }
+          }
+        },
+        {
+          "name": "GET /admin/enigmes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/admin/enigmes", "host": ["{{baseUrl}}"], "path": ["api", "admin", "enigmes"] }
+          }
+        },
+        {
+          "name": "POST /admin/enigmes",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"Énigme test\",\n  \"description\": \"Description\",\n  \"solution\": \"42\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/admin/enigmes", "host": ["{{baseUrl}}"], "path": ["api", "admin", "enigmes"] }
+          }
+        },
+        {
+          "name": "PUT /admin/enigmes/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"Énigme modifiée\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/enigmes/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "enigmes", "1"]
+            }
+          }
+        },
+        {
+          "name": "DELETE /admin/enigmes/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/enigmes/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "enigmes", "1"]
+            }
+          }
+        },
+        {
+          "name": "GET /admin/questions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/admin/questions", "host": ["{{baseUrl}}"], "path": ["api", "admin", "questions"] }
+          }
+        },
+        {
+          "name": "POST /admin/questions",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Question test ?\",\n  \"reponse\": \"42\",\n  \"categorie\": \"HISTOIRE\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/admin/questions", "host": ["{{baseUrl}}"], "path": ["api", "admin", "questions"] }
+          }
+        },
+        {
+          "name": "PUT /admin/questions/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Question modifiée ?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/questions/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "questions", "1"]
+            }
+          }
+        },
+        {
+          "name": "DELETE /admin/questions/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/questions/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "questions", "1"]
+            }
+          }
+        },
+        {
+          "name": "GET /admin/feedbacks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/admin/feedbacks", "host": ["{{baseUrl}}"], "path": ["api", "admin", "feedbacks"] }
+          }
+        },
+        {
+          "name": "GET /admin/stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/admin/stats", "host": ["{{baseUrl}}"], "path": ["api", "admin", "stats"] }
+          }
+        }
+      ]
+    }
+  ]
+}

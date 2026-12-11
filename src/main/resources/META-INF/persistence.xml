@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence
+             https://jakarta.ee/xml/ns/persistence/persistence_3_0.xsd"
+             version="3.0">
+
+    <!-- Unité de persistance pour Mystery City -->
+    <persistence-unit name="MysteryCityPU" transaction-type="JTA">
+        <!-- Description de l'unité de persistance -->
+        <description>Persistence Unit pour Mystery City Backend</description>
+
+        <!-- Provider JPA (Hibernate est fourni par WildFly) -->
+        <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+
+        <!-- Datasource JNDI configurée dans WildFly -->
+        <jta-data-source>java:/MysteryCityDS</jta-data-source>
+
+        <!-- Liste des entités JPA -->
+        <class>com.mysterycity.entity.User</class>
+        <class>com.mysterycity.entity.Progression</class>
+        <class>com.mysterycity.entity.Challenge</class>
+        <class>com.mysterycity.entity.Question</class>
+        <class>com.mysterycity.entity.Attempt</class>
+        <class>com.mysterycity.entity.AttemptAnswer</class>
+        <class>com.mysterycity.entity.GameSession</class>
+        <class>com.mysterycity.entity.SessionPlayer</class>
+        <class>com.mysterycity.entity.TraitorRound</class>
+        <class>com.mysterycity.entity.TraitorVote</class>
+        <class>com.mysterycity.entity.EscapePuzzle</class>
+        <class>com.mysterycity.entity.EscapeClue</class>
+        <class>com.mysterycity.entity.Feedback</class>
+        <class>com.mysterycity.entity.Notification</class>
+        <class>com.mysterycity.entity.Enigme</class>
+        <class>com.mysterycity.entity.ParametreJeu</class>
+
+        <!-- Propriétés JPA/Hibernate -->
+        <properties>
+            <!-- Dialecte MySQL -->
+            <property name="hibernate.dialect" value="org.hibernate.dialect.MySQLDialect"/>
+
+            <!-- Affichage des requêtes SQL (pour le debug) -->
+            <property name="hibernate.show_sql" value="true"/>
+            <property name="hibernate.format_sql" value="true"/>
+
+            <!-- Stratégie de création des tables -->
+            <!-- validate: valide le schéma sans le modifier -->
+            <!-- update: met à jour le schéma automatiquement -->
+            <!-- create: crée les tables au démarrage -->
+            <!-- create-drop: crée les tables au démarrage et les supprime à l'arrêt -->
+            <property name="hibernate.hbm2ddl.auto" value="update"/>
+
+            <!-- Pool de connexions -->
+            <property name="hibernate.connection.pool_size" value="10"/>
+
+            <!-- Cache de second niveau (optionnel) -->
+            <property name="hibernate.cache.use_second_level_cache" value="false"/>
+            <property name="hibernate.cache.use_query_cache" value="false"/>
+        </properties>
+    </persistence-unit>
+</persistence>

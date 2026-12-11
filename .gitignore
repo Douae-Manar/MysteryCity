@@ -1,0 +1,8 @@
+target/
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+.idea/
+*.iml
+.oauth.properties
+src/main/resources/oauth.properties
+src/main/resources/ia.properties

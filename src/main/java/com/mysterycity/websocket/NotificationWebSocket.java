@@ -1,0 +1,88 @@
+package com.mysterycity.websocket;
+
+import com.mysterycity.security.WsAuth;
+import jakarta.json.bind.Jsonb;
+import jakarta.json.bind.JsonbBuilder;
+import jakarta.websocket.*;
+import jakarta.websocket.server.HandshakeRequest;
+import jakarta.websocket.server.PathParam;
+import jakarta.websocket.server.ServerEndpoint;
+import jakarta.websocket.server.ServerEndpointConfig;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Endpoint WebSocket /ws/notifications/{userId} — notifications temps réel.
+ * Le client se connecte après login ; chaque notification créée côté serveur
+ * (XP, niveau, déblocage, invitation…) est poussée instantanément.
+ * Le userId du chemin est vérifié contre la session HTTP (WsAuth) : un client
+ * ne peut pas écouter les notifications d'un autre joueur.
+ */
+@ServerEndpoint(value = "/ws/notifications/{userId}", configurator = NotificationWebSocket.Configurateur.class)
+public class NotificationWebSocket {
+
+    private static final Jsonb JSONB = JsonbBuilder.create();
+    private static final Map<Long, Set<Session>> SESSIONS = new ConcurrentHashMap<>();
+
+    /** Authentifie le handshake via le cookie JSESSIONID (comme /ws/rooms). */
+    public static class Configurateur extends ServerEndpointConfig.Configurator {
+        @Override
+        public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request,
+                                    HandshakeResponse response) {
+            Long userId = WsAuth.userIdDepuisHeaders(request.getHeaders());
+            if (userId != null) {
+                config.getUserProperties().put("userId", userId);
+            }
+        }
+    }
+
+    @OnOpen
+    public void onOpen(Session session, EndpointConfig config, @PathParam("userId") Long userId) {
+        // Le userId du chemin doit correspondre à la session authentifiée
+        Long userIdSession = (Long) config.getUserProperties().get("userId");
+        if (userIdSession == null || !userIdSession.equals(userId)) {
+            try {
+                session.close(new CloseReason(CloseReason.CloseCodes.VIOLATED_POLICY, "non_authentifie"));
+            } catch (Exception ignored) { }
+            return;
+        }
+        SESSIONS.computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet()).add(session);
+    }
+
+    @OnMessage
+    public void onMessage(String message, Session session) {
+        // Canal unidirectionnel serveur → client : les messages client sont ignorés
+    }
+
+    @OnClose
+    public void onClose(Session session, @PathParam("userId") Long userId) {
+        Set<Session> sessions = SESSIONS.get(userId);
+        if (sessions != null) {
+            sessions.remove(session);
+            if (sessions.isEmpty()) SESSIONS.remove(userId);
+        }
+    }
+
+    @OnError
+    public void onError(Session session, Throwable error) {
+        error.printStackTrace();
+    }
+
+    /**
+     * Pousse une notification à tous les onglets connectés d'un utilisateur.
+     * Appelé par NotificationService à chaque création de notification.
+     */
+    public static void diffuser(Long userId, Map<String, Object> notification) {
+        Set<Session> sessions = SESSIONS.get(userId);
+        if (sessions == null) return;
+        String json = JSONB.toJson(notification);
+        sessions.removeIf(s -> !s.isOpen());
+        for (Session s : sessions) {
+            try {
+                s.getAsyncRemote().sendText(json);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+}
