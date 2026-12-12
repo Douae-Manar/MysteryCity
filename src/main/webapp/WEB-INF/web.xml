@@ -70,34 +70,9 @@
     </filter>
 
     <!-- ====================================================================
-         Déclaration des servlets (mode visiteur)
+         Les servlets sont déclarés par annotations @WebServlet (voir
+         com.mysterycity.servlet.*) : pas de doublon ici.
          ==================================================================== -->
-    <servlet>
-        <servlet-name>FeedbackServlet</servlet-name>
-        <servlet-class>com.mysterycity.servlet.FeedbackServlet</servlet-class>
-    </servlet>
-    <servlet-mapping>
-        <servlet-name>FeedbackServlet</servlet-name>
-        <url-pattern>/feedback</url-pattern>
-    </servlet-mapping>
-
-    <servlet>
-        <servlet-name>NotificationServlet</servlet-name>
-        <servlet-class>com.mysterycity.servlet.NotificationServlet</servlet-class>
-    </servlet>
-    <servlet-mapping>
-        <servlet-name>NotificationServlet</servlet-name>
-        <url-pattern>/notifications</url-pattern>
-    </servlet-mapping>
-
-    <servlet>
-        <servlet-name>AdminServlet</servlet-name>
-        <servlet-class>com.mysterycity.servlet.AdminServlet</servlet-class>
-    </servlet>
-    <servlet-mapping>
-        <servlet-name>AdminServlet</servlet-name>
-        <url-pattern>/admin</url-pattern>
-    </servlet-mapping>
 
     <!-- ====================================================================
          Ordre des filtres : EncodingFilter d'abord, puis AuthFilter, AdminFilter
