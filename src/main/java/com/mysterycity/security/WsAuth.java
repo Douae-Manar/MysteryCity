@@ -1,5 +1,6 @@
 package com.mysterycity.security;
 
+import com.mysterycity.entity.User;
 import jakarta.servlet.annotation.WebListener;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionEvent;
@@ -20,12 +21,24 @@ public class WsAuth implements HttpSessionListener {
 
     private static final Map<String, Long> USER_PAR_SESSION = new ConcurrentHashMap<>();
 
-    /** À appeler juste après session.setAttribute("userId", ...) au login. */
+    /**
+     * À appeler juste après session.setAttribute("userId", ...) au login.
+     */
     public static void enregistrer(HttpSession session) {
         Object uid = session.getAttribute("userId");
         if (uid instanceof Long id) {
             USER_PAR_SESSION.put(session.getId(), id);
         }
+    }
+
+    /**
+     * Enregistre la session pour l'authentification WebSocket.
+     * À appeler par TOUS les chemins de login (servlet, REST, OAuth) après
+     * le changement d'ID de session (anti session-fixation).
+     */
+    public static void connecter(HttpSession session, User user) {
+        session.setAttribute("userId", user.getId());
+        enregistrer(session);
     }
 
     /** userId authentifié pour un header Cookie HTTP, ou null si absent/inconnu. */
@@ -35,10 +48,17 @@ public class WsAuth implements HttpSessionListener {
             String[] kv = cookie.trim().split("=", 2);
             if (kv.length == 2 && "JSESSIONID".equals(kv[0].trim())) {
                 String id = kv[1].trim().replace("\"", "");
+                // Match exact d'abord (cas courant, O(1))
                 Long userId = USER_PAR_SESSION.get(id);
                 if (userId != null) return userId;
                 // Undertow suffixe le JSESSIONID du cookie (id.worker) pour la
-                // répartition de charge : on compare alors le préfixe.
+                // répartition de charge : on retire le dernier suffixe.
+                int point = id.lastIndexOf('.');
+                if (point > 0) {
+                    userId = USER_PAR_SESSION.get(id.substring(0, point));
+                    if (userId != null) return userId;
+                }
+                // Filet de sécurité : comparaison préfixe (cas multi-suffixes)
                 for (Map.Entry<String, Long> e : USER_PAR_SESSION.entrySet()) {
                     if (id.startsWith(e.getKey() + ".")) return e.getValue();
                 }

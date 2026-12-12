@@ -114,9 +114,9 @@ public class GoogleAuthResource {
             // Attribut lu par le filtre des pages JSP (session unique partagée)
             session.setAttribute(com.mysterycity.filter.AuthFilter.SESSION_USER, user);
             httpRequest.changeSessionId();
-            session.setAttribute("userId", user.getId());
             session.setAttribute("role", user.getRole());
-            WsAuth.enregistrer(session); // permet l'auth WS par cookie de session
+            // Enregistrement userId + mapping session → auth WebSocket (/ws/*)
+            WsAuth.connecter(session, user);
             return rediriger(frontend + "/");
         } catch (Exception e) {
             return rediriger(frontend + "/login?error=oauth_echec");

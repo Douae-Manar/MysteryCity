@@ -3,6 +3,7 @@ package com.mysterycity.servlet;
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.filter.AuthFilter;
+import com.mysterycity.security.WsAuth;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.AuthService;
 import com.mysterycity.util.PasswordUtil;
@@ -155,9 +156,13 @@ public class AuthServlet extends HttpServlet {
 
         // Succès : on crée la session et on y dépose l'utilisateur
         HttpSession session = request.getSession(true);
+        // Anti session-fixation : nouvel ID de session après login réussi
+        request.changeSessionId();
         session.setAttribute(AuthFilter.SESSION_USER, user);
         // Même session partagée avec l'API REST (bean CDI @SessionScoped)
         utilisateurSession.connecter(user);
+        // Enregistrement pour l'authentification des WebSockets (/ws/*)
+        WsAuth.connecter(session, user);
 
         // Redirige vers /home (PRG pattern)
         String next = ServletHelper.getParam(request, "next");
@@ -238,8 +243,12 @@ public class AuthServlet extends HttpServlet {
 
         // (10) Connecte immédiatement l'utilisateur (pages + API REST)
         HttpSession session = request.getSession(true);
+        // Anti session-fixation : nouvel ID de session après inscription
+        request.changeSessionId();
         session.setAttribute(AuthFilter.SESSION_USER, user);
         utilisateurSession.connecter(user);
+        // Enregistrement pour l'authentification des WebSockets (/ws/*)
+        WsAuth.connecter(session, user);
 
         response.sendRedirect(request.getContextPath() + "/home?info=welcome");
     }

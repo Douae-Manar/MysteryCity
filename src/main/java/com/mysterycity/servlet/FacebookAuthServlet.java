@@ -2,6 +2,7 @@ package com.mysterycity.servlet;
 
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.filter.AuthFilter;
+import com.mysterycity.security.WsAuth;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.AuthService;
 import jakarta.inject.Inject;
@@ -188,8 +189,12 @@ public class FacebookAuthServlet extends HttpServlet {
             // 3) Login ou création du compte
             User user = authService.loginOrRegisterWithFacebook(facebookId, email, name);
 
+            // Anti session-fixation : nouvel ID de session après login OAuth
+            request.changeSessionId();
             session.setAttribute(AuthFilter.SESSION_USER, user);
             utilisateurSession.connecter(user);
+            // Enregistrement pour l'authentification des WebSockets (/ws/*)
+            WsAuth.connecter(session, user);
 
             response.sendRedirect(request.getContextPath() + "/home");
 

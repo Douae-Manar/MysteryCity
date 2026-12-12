@@ -5,6 +5,7 @@ import com.mysterycity.config.EnvConfig;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.User;
 import com.mysterycity.filter.AuthFilter;
+import com.mysterycity.security.WsAuth;
 import com.mysterycity.service.AuthService;
 import com.mysterycity.util.PasswordUtil;
 import jakarta.inject.Inject;
@@ -80,7 +81,11 @@ public class AuthResource {
         User saved = authService.register(user);
         session.connecter(saved);
         // Attribut lu par le filtre des pages JSP (session unique partagée)
-        httpRequest.getSession().setAttribute(AuthFilter.SESSION_USER, saved);
+        HttpSession http = httpRequest.getSession();
+        httpRequest.changeSessionId(); // anti session-fixation
+        http.setAttribute(AuthFilter.SESSION_USER, saved);
+        // Enregistrement pour l'authentification des WebSockets (/ws/*)
+        WsAuth.connecter(http, saved);
         return Response.status(Response.Status.CREATED).entity(resumeUser(saved)).build();
     }
 
@@ -104,7 +109,10 @@ public class AuthResource {
         if (ancienne != null) httpRequest.changeSessionId();
         userDAO.updateLastLogin(user.get());
         session.connecter(user.get());
-        httpRequest.getSession().setAttribute(AuthFilter.SESSION_USER, user.get());
+        HttpSession http = httpRequest.getSession();
+        http.setAttribute(AuthFilter.SESSION_USER, user.get());
+        // Enregistrement pour l'authentification des WebSockets (/ws/*)
+        WsAuth.connecter(http, user.get());
         return Response.ok(resumeUser(user.get())).build();
     }
 

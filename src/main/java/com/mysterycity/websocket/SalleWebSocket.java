@@ -78,13 +78,16 @@ public class SalleWebSocket {
     private static final Map<String, Map<Session, Long>> SALLES = new ConcurrentHashMap<>();
     // session WebSocket → dernier message chat (rate limit 1 msg / 2 s)
     private static final Map<Session, Long> DERNIER_MESSAGE = new ConcurrentHashMap<>();
-    // userId → session WebSocket (envois privés globaux : xp_awarded…)
-    private static final Map<Long, Session> SESSIONS_PAR_JOUEUR = new ConcurrentHashMap<>();
+    // userId → sessions WebSocket (envois privés : xp_awarded…) — un joueur
+    // peut être dans plusieurs rooms : tous ses onglets connectés sont tenus
+    private static final Map<Long, Set<Session>> SESSIONS_PAR_JOUEUR = new ConcurrentHashMap<>();
     // "code|userId" → tâche de retrait programmée (grâce 15 s en lobby — D.9)
     private static final Map<String, java.util.concurrent.ScheduledFuture<?>> RETRAITS_EN_ATTENTE =
             new ConcurrentHashMap<>();
 
     private static final int MAX_CARACTERES_CHAT = 200;
+    // Taille max d'une trame entrante : au-delà, on ignore sans parser le JSON
+    private static final int MAX_TAILLE_MESSAGE = 4096;
     private static final long DELAI_MIN_CHAT_MS = 2000;
     private static final int DELAI_RECONNEXION_IA_SECONDES = 30;
     // code de salle → derniers messages chat (restitués dans room_state après reconnexion)
@@ -124,6 +127,15 @@ public class SalleWebSocket {
                 return;
             }
 
+            // Seuls les joueurs de la room peuvent s'y connecter : sans ce
+            // contrôle, n'importe quel compte authentifié pourrait écouter
+            // l'état et l'historique chat d'une salle devinée.
+            if (trouverJoueur(salle, userId) == null) {
+                envoyerErreur(session, "not_player");
+                session.close(new CloseReason(CloseReason.CloseCodes.VIOLATED_POLICY, "not_player"));
+                return;
+            }
+
             // Même compte dans un autre onglet DE LA MÊME room : la connexion
             // la plus récente est gardée, l'autre reçoit un message clair — D.9
             Map<Session, Long> membres = SALLES.computeIfAbsent(codeNorm, k -> new ConcurrentHashMap<>());
@@ -144,7 +156,7 @@ public class SalleWebSocket {
             if (retrait != null) retrait.cancel(false);
 
             membres.put(session, userId);
-            SESSIONS_PAR_JOUEUR.put(userId, session);
+            SESSIONS_PAR_JOUEUR.computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet()).add(session);
 
             envoyerEtatComplet(session, salle, userId);
             diffuser(codeNorm, Map.of("type", "player_joined", "userId", userId));
@@ -155,6 +167,7 @@ public class SalleWebSocket {
 
     @OnMessage
     public void onMessage(String message, Session session, @PathParam("code") String code) {
+        if (message == null || message.length() > MAX_TAILLE_MESSAGE) return;
         try {
             JsonObject json = Json.createReader(new StringReader(message)).readObject();
             String type = json.getString("type", "");
@@ -179,7 +192,8 @@ public class SalleWebSocket {
                 default -> envoyerErreur(session, "message_inconnu");
             }
         } catch (Exception e) {
-            // Message mal formé ou action hors phase : ignoré (D.9)
+            // Message mal formé ou action hors phase : tracé pour le debug
+            LOG.log(Level.FINE, "Message WS ignoré (room " + code + ")", e);
         }
     }
 
@@ -191,8 +205,12 @@ public class SalleWebSocket {
 
         Long userId = salle.remove(session);
         DERNIER_MESSAGE.remove(session);
-        if (userId != null && SESSIONS_PAR_JOUEUR.get(userId) == session) {
-            SESSIONS_PAR_JOUEUR.remove(userId);
+        if (userId != null) {
+            Set<Session> sessionsJoueur = SESSIONS_PAR_JOUEUR.get(userId);
+            if (sessionsJoueur != null) {
+                sessionsJoueur.remove(session);
+                if (sessionsJoueur.isEmpty()) SESSIONS_PAR_JOUEUR.remove(userId);
+            }
         }
         if (salle.isEmpty()) {
             SALLES.remove(codeNorm);
@@ -476,7 +494,12 @@ public class SalleWebSocket {
     /** Nettoie le texte du chat : retire liens et caractères de contrôle — TB-06. */
     private String nettoyerTexte(String texte) {
         if (texte == null) return "";
-        String propre = texte.replaceAll("https?://\\S+", "[lien]")
+        // Échappe le HTML AVANT de retirer les URLs : le texte est ré-affiché
+        // par le frontend, on neutralise ainsi les balises (<script>, <img>…)
+        String propre = texte
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;")
+                .replaceAll("https?://\\S+", "[lien]")
                 .replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]", "")
                 .trim();
         return propre.length() > MAX_CARACTERES_CHAT ? propre.substring(0, MAX_CARACTERES_CHAT) : propre;
@@ -533,10 +556,11 @@ public class SalleWebSocket {
         }
     }
 
-    /** Envoie un message privé à un utilisateur (par userId, toutes rooms). */
+    /** Envoie un message privé à un utilisateur (toutes ses sessions WS). */
     public static void envoyerPrive(Long userId, Map<String, Object> message) {
-        Session s = SESSIONS_PAR_JOUEUR.get(userId);
-        if (s != null && s.isOpen()) envoyer(s, message);
+        Set<Session> sessions = SESSIONS_PAR_JOUEUR.get(userId);
+        if (sessions == null) return;
+        sessions.stream().filter(Session::isOpen).forEach(s -> envoyer(s, message));
     }
 
     /**

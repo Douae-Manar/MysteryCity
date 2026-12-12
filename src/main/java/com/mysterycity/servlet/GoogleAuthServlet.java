@@ -2,6 +2,7 @@ package com.mysterycity.servlet;
 
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.filter.AuthFilter;
+import com.mysterycity.security.WsAuth;
 import com.mysterycity.entity.User;
 import jakarta.inject.Inject;
 import jakarta.json.Json;
@@ -186,8 +187,12 @@ public class GoogleAuthServlet extends HttpServlet {
             // 3) Login ou création du compte (transactionnel dans AuthService)
             User user = authService.loginOrRegisterWithGoogle(googleId, email, name);
 
+            // Anti session-fixation : nouvel ID de session après login OAuth
+            request.changeSessionId();
             session.setAttribute(AuthFilter.SESSION_USER, user);
             utilisateurSession.connecter(user);
+            // Enregistrement pour l'authentification des WebSockets (/ws/*)
+            WsAuth.connecter(session, user);
             session.setAttribute("userLanguage",
                     session.getAttribute("userLanguage") != null
                             ? session.getAttribute("userLanguage") : "fr");
