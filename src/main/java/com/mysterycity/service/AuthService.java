@@ -47,6 +47,9 @@ public class AuthService {
     @Inject
     private PasswordResetTokenDAO resetTokenDAO;
 
+    @Inject
+    private UserService userService;
+
     /**
      * Inscrit un nouvel utilisateur et débloque son premier défi.
      *
@@ -64,74 +67,18 @@ public class AuthService {
     }
 
     /**
-     * Connexion OAuth Google : retrouve le compte par google_id, sinon lie
-     * l'identifiant Google au compte existant partageant le meme email,
-     * sinon cree un nouveau compte (pseudo derive du nom, sans mot de passe)
-     * avec sa premiere progression debloquee. Transactionnel : tout ou rien.
+     * Connexion OAuth Google — délègue à UserService (point d'entrée unique,
+     * gère googleId + providerId + liaison par email + progression initiale).
      */
-    @Transactional
     public User loginOrRegisterWithGoogle(String googleId, String email, String name) {
-        var byGoogle = userDAO.findByGoogleId(googleId);
-        if (byGoogle.isPresent()) {
-            return byGoogle.get();
-        }
-
-        var byEmail = userDAO.findByEmail(email);
-        if (byEmail.isPresent()) {
-            User u = byEmail.get();
-            u.setGoogleId(googleId);
-            return userDAO.update(u);
-        }
-
-        User u = new User(uniqueUsername(name), email.toLowerCase(), null,
-                User.UserRole.USER);
-        u.setGoogleId(googleId);
-        User saved = userDAO.create(u);
-        progressionDAO.unlockFirst(saved);
-        return saved;
-    }
-
-    /** Pseudo unique a partir du nom Google : 3-30 chars, [A-Za-z0-9_-] */
-    private String uniqueUsername(String name) {
-        String base = name == null ? "Joueur" : name;
-        String clean = base.replaceAll("[^A-Za-z0-9_-]", "").trim();
-        if (clean.length() < 3) clean = (clean + "MC").substring(0, Math.max(3, clean.length()));
-        if (clean.length() > 24) clean = clean.substring(0, 24);
-
-        String candidate = clean;
-        int i = 1;
-        while (userDAO.findByUsername(candidate).isPresent()) {
-            candidate = clean + i++;
-            if (candidate.length() > 30) candidate = candidate.substring(0, 30);
-        }
-        return candidate;
+        return userService.authentifierOuCreerOAuth(email, googleId, name, "GOOGLE");
     }
 
     /**
-     * Connexion OAuth Facebook : meme logique que Google — facebook_id,
-     * puis email existant (liaison), sinon creation + premiere progression.
+     * Connexion OAuth Facebook — même point d'entrée unique que Google.
      */
-    @Transactional
     public User loginOrRegisterWithFacebook(String facebookId, String email, String name) {
-        var byFacebook = userDAO.findByFacebookId(facebookId);
-        if (byFacebook.isPresent()) {
-            return byFacebook.get();
-        }
-
-        var byEmail = userDAO.findByEmail(email);
-        if (byEmail.isPresent()) {
-            User u = byEmail.get();
-            u.setFacebookId(facebookId);
-            return userDAO.update(u);
-        }
-
-        User u = new User(uniqueUsername(name),
-                (email != null ? email : facebookId + "@facebook.mc").toLowerCase(),
-                null, User.UserRole.USER);
-        u.setFacebookId(facebookId);
-        User saved = userDAO.create(u);
-        progressionDAO.unlockFirst(saved);
-        return saved;
+        return userService.authentifierOuCreerOAuth(email, facebookId, name, "FACEBOOK");
     }
 
     // ==================================================================

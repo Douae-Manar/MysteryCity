@@ -104,6 +104,26 @@ public class UserDAO extends GenericDAO<User> {
     }
 
     /**
+     * Recherche un utilisateur par provider + identifiant provider
+     * (schéma générique provider/providerId, ex: GOOGLE + "sub" Google).
+     */
+    public Optional<User> findByProviderAndProviderId(String provider, String providerId) {
+        if (provider == null || providerId == null || providerId.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            User u = em.createQuery(
+                    "SELECT u FROM User u WHERE u.provider = :p AND u.providerId = :pid", User.class)
+                    .setParameter("p", provider)
+                    .setParameter("pid", providerId)
+                    .getSingleResult();
+            return Optional.of(u);
+        } catch (jakarta.persistence.NoResultException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
      * Incrémente les XP du joueur (après une réussite — utilisé par le
      * ProgressionService du Membre 2 dans la transaction @Transactional).
      *

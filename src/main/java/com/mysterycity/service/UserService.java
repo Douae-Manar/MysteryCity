@@ -1,5 +1,6 @@
 package com.mysterycity.service;
 
+import com.mysterycity.dao.ProgressionDAO;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.User;
 import com.mysterycity.util.PasswordUtil;
@@ -24,40 +25,85 @@ public class UserService {
     @Inject
     private PasswordUtil passwordUtil;
 
+    @Inject
+    private ProgressionDAO progressionDAO;
+
     /**
-     * Connexion OAuth Google : retrouve l'utilisateur par email, sinon le crée.
-     * Le mot de passe est un hash aléatoire inutilisable (pas de login classique).
-     * @param email Email vérifié du compte Google
-     * @param providerId "sub" Google (identifiant stable du compte)
+     * Point d'entrée UNIQUE pour la connexion OAuth (Google, Facebook).
+     * Ordre de recherche : id spécifique (googleId/facebookId) → couple
+     * provider/providerId → email (liaison du compte existant) → création.
+     * Le compte créé reçoit les DEUX schémas d'identifiants pour rester
+     * compatible avec les flux servlet (googleId) et REST (providerId).
+     * @param email    Email vérifié du provider (peut être null pour Facebook)
+     * @param providerId Identifiant stable chez le provider ("sub" Google, id FB)
+     * @param nom      Nom affiché (sert à dériver le pseudo)
+     * @param provider "GOOGLE" ou "FACEBOOK"
      * @return L'utilisateur connecté ou créé
      */
     @Transactional
-    public User authentifierOuCreerOAuth(String email, String providerId) {
-        Optional<User> existant = userDAO.findByEmail(email);
+    public User authentifierOuCreerOAuth(String email, String providerId, String nom, String provider) {
+        boolean google = "GOOGLE".equalsIgnoreCase(provider);
+        String providerUpper = google ? "GOOGLE" : "FACEBOOK";
+
+        // 1) Compte déjà lié à cet identifiant provider
+        Optional<User> parIdSpecifique = google
+                ? userDAO.findByGoogleId(providerId)
+                : userDAO.findByFacebookId(providerId);
+        Optional<User> parGenérique = userDAO.findByProviderAndProviderId(providerUpper, providerId);
+        Optional<User> existant = parIdSpecifique.isPresent() ? parIdSpecifique : parGenérique;
+
+        // 2) Sinon, compte existant avec le même email → on le lie
+        if (existant.isEmpty() && email != null && !email.isBlank()) {
+            existant = userDAO.findByEmail(email.trim().toLowerCase());
+        }
+
         if (existant.isPresent()) {
             User u = existant.get();
             if (!Boolean.TRUE.equals(u.getActive())) {
                 throw new IllegalStateException("compte_desactive");
             }
-            u.setProvider("GOOGLE");
-            u.setProviderId(providerId);
+            lierProvider(u, providerUpper, providerId);
             return userDAO.update(u);
         }
 
-        // Username dérivé de l'email, rendu unique si nécessaire
-        String base = email.contains("@") ? email.substring(0, email.indexOf('@')) : "joueur";
-        base = base.replaceAll("[^a-zA-Z0-9_]", "").toLowerCase();
-        if (base.isBlank()) base = "joueur";
-        String username = base;
-        int suffixe = 1;
-        while (userDAO.existsByUsername(username)) {
-            username = base + (++suffixe);
-        }
+        // 3) Création : pseudo dérivé du nom, mdp aléatoire inutilisable,
+        //    provider + id spécifique remplis, première progression débloquée.
+        String emailFinal = (email != null && !email.isBlank())
+                ? email.trim().toLowerCase()
+                : providerId + "@" + providerUpper.toLowerCase() + ".mc";
+        User user = new User(pseudoUnique(nom, emailFinal), emailFinal,
+                passwordUtil.hash(java.util.UUID.randomUUID().toString()),
+                User.UserRole.USER);
+        lierProvider(user, providerUpper, providerId);
+        User saved = userDAO.create(user);
+        progressionDAO.unlockFirst(saved);
+        return saved;
+    }
 
-        User user = new User(username, email, passwordUtil.hash(java.util.UUID.randomUUID().toString()));
-        user.setProvider("GOOGLE");
-        user.setProviderId(providerId);
-        return userDAO.create(user);
+    /** Remplit provider/providerId et la colonne spécifique (googleId/facebookId). */
+    private void lierProvider(User u, String provider, String providerId) {
+        u.setProvider(provider);
+        u.setProviderId(providerId);
+        if ("GOOGLE".equals(provider)) {
+            u.setGoogleId(providerId);
+        } else {
+            u.setFacebookId(providerId);
+        }
+    }
+
+    /** Pseudo unique [A-Za-z0-9_-], 3-30 caractères, dérivé du nom ou de l'email. */
+    private String pseudoUnique(String nom, String email) {
+        String base = nom != null && !nom.isBlank() ? nom : email;
+        String clean = base.replaceAll("[^A-Za-z0-9_-]", "").trim();
+        if (clean.length() < 3) clean = (clean + "MC").substring(0, Math.max(3, clean.length()));
+        if (clean.length() > 24) clean = clean.substring(0, 24);
+        String candidate = clean;
+        int i = 1;
+        while (userDAO.existsByUsername(candidate)) {
+            candidate = (clean + i++);
+            if (candidate.length() > 30) candidate = candidate.substring(0, 30);
+        }
+        return candidate;
     }
 
     /**

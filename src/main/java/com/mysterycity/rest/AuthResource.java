@@ -4,6 +4,7 @@ import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.config.EnvConfig;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.User;
+import com.mysterycity.filter.AuthFilter;
 import com.mysterycity.service.AuthService;
 import com.mysterycity.util.PasswordUtil;
 import jakarta.inject.Inject;
@@ -77,6 +78,8 @@ public class AuthResource {
         user.setProvider("LOCAL");
         User saved = authService.register(user);
         session.connecter(saved);
+        // Attribut lu par le filtre des pages JSP (session unique partagée)
+        httpRequest.getSession().setAttribute(AuthFilter.SESSION_USER, saved);
         return Response.status(Response.Status.CREATED).entity(resumeUser(saved)).build();
     }
 
@@ -100,6 +103,7 @@ public class AuthResource {
         if (ancienne != null) httpRequest.changeSessionId();
         userDAO.updateLastLogin(user.get());
         session.connecter(user.get());
+        httpRequest.getSession().setAttribute(AuthFilter.SESSION_USER, user.get());
         return Response.ok(resumeUser(user.get())).build();
     }
 

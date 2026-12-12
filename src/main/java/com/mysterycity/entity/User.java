@@ -309,6 +309,21 @@ public class User {
         this.level = level;
     }
 
+    /**
+     * Titre honorifique RPG dérivé du niveau — affiché dans les JSP
+     * (${user.rankTitle}). Non persisté : calculé à la volée.
+     */
+    public String getRankTitle() {
+        if (isAdmin()) return "Grand Archiviste";
+        return switch (level != null ? level : 1) {
+            case 5 -> "Légende Céleste";
+            case 4 -> "Grand Alchimiste";
+            case 3 -> "Traqueur des Bois";
+            case 2 -> "Initié des Savoirs";
+            default -> "Novice Explorateur";
+        };
+    }
+
     public Integer getCompletedChallenges() {
         return completedChallenges;
     }

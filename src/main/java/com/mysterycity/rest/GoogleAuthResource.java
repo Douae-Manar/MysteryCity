@@ -105,11 +105,14 @@ public class GoogleAuthResource {
                 return rediriger(frontend + "/login?error=oauth_infos");
             }
 
-            User user = userService.authentifierOuCreerOAuth(email, sub);
+            String nom = infos.getString("name", null);
+            User user = userService.authentifierOuCreerOAuth(email, sub, nom, "GOOGLE");
 
             // Même sécurisation que le login classique : session + changement d'id (TP3)
             jakarta.servlet.http.HttpSession session = httpRequest.getSession();
             utilisateurSession.connecter(user);
+            // Attribut lu par le filtre des pages JSP (session unique partagée)
+            session.setAttribute(com.mysterycity.filter.AuthFilter.SESSION_USER, user);
             httpRequest.changeSessionId();
             session.setAttribute("userId", user.getId());
             session.setAttribute("role", user.getRole());

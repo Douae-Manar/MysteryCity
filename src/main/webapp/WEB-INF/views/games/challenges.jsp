@@ -105,7 +105,7 @@
                             <circle cx="16" cy="16" r="2.2" fill="#FEF08A" stroke="#78350F" stroke-width="0.8"/>
                         </svg>
                     </c:when>
-                    <c:when test="${challenge.type == 'LOGIC'}">
+                    <c:when test="${challenge.type == 'ENIGME'}">
                         <%-- Fiole d'Alchimie Céleste --%>
                         <svg viewBox="0 0 32 32" fill="none">
                             <defs>

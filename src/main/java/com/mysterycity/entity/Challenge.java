@@ -73,13 +73,54 @@ public class Challenge {
     @OneToMany(mappedBy = "challenge", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Question> questions = new ArrayList<>();
 
-    // Enum pour les types de défis
+    // Enum pour les types de défis — porte les métadonnées d'affichage
+    // utilisées par les JSP via EL (${challenge.type.gameUrl}, etc.)
     public enum ChallengeType {
-        QUIZ,           // Niveau 1 - Quiz avec 4 choix
-        MEMORY,         // Niveau 1 - Jeu de mémoire
-        ENIGME,         // Niveau 1 - Énigmes logiques
-        TRAITOR,        // Niveau 2 - Le Traître (6-10 joueurs)
-        ESCAPE_ROOM     // Niveau 3 - Escape Room (3-5 joueurs)
+        QUIZ("Quiz du Savoir", "bg_library_quiz.jpg", "quiz"),
+        MEMORY("Memory des Runes", "bg_forest_memory.jpg", "memory"),
+        ENIGME("Objets Cachés", "bg_lab_logic.jpg", "logic"),
+        TRAITOR("Le Traître", "bg_mystery_city.jpg", "arena"),
+        ESCAPE_ROOM("Escape Room", "bg_arena_challenge.jpg", "arena");
+
+        private final String submodeLabel;
+        private final String bannerImage;
+        private final String gameUrl;
+
+        ChallengeType(String submodeLabel, String bannerImage, String gameUrl) {
+            this.submodeLabel = submodeLabel;
+            this.bannerImage = bannerImage;
+            this.gameUrl = gameUrl;
+        }
+
+        public String getSubmodeLabel() { return submodeLabel; }
+        public String getBannerImage() { return bannerImage; }
+        public String getGameUrl() { return gameUrl; }
+    }
+
+    // Difficulté dérivée du niveau (1-2 facile, 3 moyen, 4-5 difficile)
+    // pour l'affichage JSP (${challenge.difficulty.label})
+    public enum Difficulty {
+        FACILE("Facile"),
+        MOYENNE("Moyen"),
+        DIFFICILE("Difficile");
+
+        private final String label;
+
+        Difficulty(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() { return label; }
+    }
+
+    /**
+     * Difficulté calculée depuis le niveau du défi — non persistée.
+     */
+    public Difficulty getDifficulty() {
+        int l = level != null ? level : 1;
+        if (l <= 2) return Difficulty.FACILE;
+        if (l <= 3) return Difficulty.MOYENNE;
+        return Difficulty.DIFFICILE;
     }
 
     // Constructeurs

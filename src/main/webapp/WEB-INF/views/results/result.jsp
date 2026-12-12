@@ -91,8 +91,8 @@
         <c:choose>
             <c:when test="${challenge.type == 'QUIZ'}">${ctx}/quiz</c:when>
             <c:when test="${challenge.type == 'MEMORY'}">${ctx}/memory</c:when>
-            <c:when test="${challenge.type == 'LOGIC'}">${ctx}/logic</c:when>
-            <c:when test="${challenge.type == 'ARENA'}">${ctx}/arena</c:when>
+            <c:when test="${challenge.type == 'ENIGME'}">${ctx}/logic</c:when>
+            <c:when test="${challenge.type == 'ESCAPE_ROOM'}">${ctx}/arena</c:when>
             <c:otherwise>${ctx}/quiz</c:otherwise>
         </c:choose>
     </c:set>
@@ -108,8 +108,8 @@
                 <c:choose>
                     <c:when test="${nextChallenge.type == 'QUIZ'}">${ctx}/quiz</c:when>
                     <c:when test="${nextChallenge.type == 'MEMORY'}">${ctx}/memory</c:when>
-                    <c:when test="${nextChallenge.type == 'LOGIC'}">${ctx}/logic</c:when>
-                    <c:when test="${nextChallenge.type == 'ARENA'}">${ctx}/arena</c:when>
+                    <c:when test="${nextChallenge.type == 'ENIGME'}">${ctx}/logic</c:when>
+                    <c:when test="${nextChallenge.type == 'ESCAPE_ROOM'}">${ctx}/arena</c:when>
                     <c:otherwise>${ctx}/quiz</c:otherwise>
                 </c:choose>
             </c:set>

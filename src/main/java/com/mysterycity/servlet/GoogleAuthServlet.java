@@ -1,5 +1,6 @@
 package com.mysterycity.servlet;
 
+import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.filter.AuthFilter;
 import com.mysterycity.entity.User;
 import jakarta.inject.Inject;
@@ -47,6 +48,7 @@ public class GoogleAuthServlet extends HttpServlet {
     private static final String SCOPE = "openid email profile";
 
     @Inject private com.mysterycity.service.AuthService authService;
+@Inject private UtilisateurSession utilisateurSession;
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).build();
@@ -185,6 +187,7 @@ public class GoogleAuthServlet extends HttpServlet {
             User user = authService.loginOrRegisterWithGoogle(googleId, email, name);
 
             session.setAttribute(AuthFilter.SESSION_USER, user);
+            utilisateurSession.connecter(user);
             session.setAttribute("userLanguage",
                     session.getAttribute("userLanguage") != null
                             ? session.getAttribute("userLanguage") : "fr");

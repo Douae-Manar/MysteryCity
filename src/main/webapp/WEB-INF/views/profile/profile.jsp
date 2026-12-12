@@ -143,8 +143,8 @@
                 <c:choose>
                     <c:when test="${challenge.type == 'QUIZ'}">bg_library_quiz.jpg</c:when>
                     <c:when test="${challenge.type == 'MEMORY'}">bg_forest_memory.jpg</c:when>
-                    <c:when test="${challenge.type == 'LOGIC'}">bg_lab_logic.jpg</c:when>
-                    <c:when test="${challenge.type == 'ARENA'}">bg_arena_challenge.jpg</c:when>
+                    <c:when test="${challenge.type == 'ENIGME'}">bg_lab_logic.jpg</c:when>
+                    <c:when test="${challenge.type == 'ESCAPE_ROOM'}">bg_arena_challenge.jpg</c:when>
                     <c:otherwise>bg_mystery_city.jpg</c:otherwise>
                 </c:choose>
             </c:set>
@@ -152,8 +152,8 @@
                 <c:choose>
                     <c:when test="${challenge.type == 'QUIZ'}">quiz</c:when>
                     <c:when test="${challenge.type == 'MEMORY'}">memory</c:when>
-                    <c:when test="${challenge.type == 'LOGIC'}">logic</c:when>
-                    <c:when test="${challenge.type == 'ARENA'}">arena</c:when>
+                    <c:when test="${challenge.type == 'ENIGME'}">logic</c:when>
+                    <c:when test="${challenge.type == 'ESCAPE_ROOM'}">arena</c:when>
                     <c:otherwise>quiz</c:otherwise>
                 </c:choose>
             </c:set>
@@ -197,7 +197,7 @@
                                     <circle cx="16" cy="16" r="2.2" fill="#FEF08A" stroke="#78350F" stroke-width="0.8"/>
                                 </svg>
                             </c:when>
-                            <c:when test="${challenge.type == 'LOGIC'}">
+                            <c:when test="${challenge.type == 'ENIGME'}">
                                 <svg viewBox="0 0 32 32" fill="none">
                                     <defs>
                                         <linearGradient id="phialGlassProf" x1="10" y1="4" x2="22" y2="28" gradientUnits="userSpaceOnUse">

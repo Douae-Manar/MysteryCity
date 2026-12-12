@@ -1,5 +1,6 @@
 package com.mysterycity.servlet;
 
+import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.filter.AuthFilter;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.AuthService;
@@ -48,6 +49,7 @@ public class FacebookAuthServlet extends HttpServlet {
     private static final String SCOPE = "email,public_profile";
 
     @Inject private AuthService authService;
+@Inject private UtilisateurSession utilisateurSession;
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).build();
@@ -187,6 +189,7 @@ public class FacebookAuthServlet extends HttpServlet {
             User user = authService.loginOrRegisterWithFacebook(facebookId, email, name);
 
             session.setAttribute(AuthFilter.SESSION_USER, user);
+            utilisateurSession.connecter(user);
 
             response.sendRedirect(request.getContextPath() + "/home");
 

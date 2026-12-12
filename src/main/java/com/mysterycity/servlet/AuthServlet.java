@@ -1,5 +1,6 @@
 package com.mysterycity.servlet;
 
+import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.filter.AuthFilter;
 import com.mysterycity.entity.User;
@@ -49,6 +50,7 @@ public class AuthServlet extends HttpServlet {
     @Inject private UserDAO userDAO;
     @Inject private AuthService authService;
     @Inject private PasswordUtil passwordUtil;
+    @Inject private UtilisateurSession utilisateurSession;
 
     // Regex de validation (RG11 + conventions RGPD-like)
     private static final Pattern EMAIL_RE =
@@ -154,6 +156,8 @@ public class AuthServlet extends HttpServlet {
         // Succès : on crée la session et on y dépose l'utilisateur
         HttpSession session = request.getSession(true);
         session.setAttribute(AuthFilter.SESSION_USER, user);
+        // Même session partagée avec l'API REST (bean CDI @SessionScoped)
+        utilisateurSession.connecter(user);
 
         // Redirige vers /home (PRG pattern)
         String next = ServletHelper.getParam(request, "next");
@@ -232,9 +236,10 @@ public class AuthServlet extends HttpServlet {
         User user = new User(username, email.trim().toLowerCase(), hash, User.UserRole.USER);
         authService.register(user);
 
-        // (10) Connecte immédiatement l'utilisateur
+        // (10) Connecte immédiatement l'utilisateur (pages + API REST)
         HttpSession session = request.getSession(true);
         session.setAttribute(AuthFilter.SESSION_USER, user);
+        utilisateurSession.connecter(user);
 
         response.sendRedirect(request.getContextPath() + "/home?info=welcome");
     }
@@ -246,6 +251,7 @@ public class AuthServlet extends HttpServlet {
             throws IOException {
         HttpSession session = request.getSession(false);
         if (session != null) {
+            utilisateurSession.deconnecter();
             session.invalidate();
         }
         response.sendRedirect(request.getContextPath() + "/login?info=logged_out");
