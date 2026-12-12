@@ -37,6 +37,12 @@ import java.util.concurrent.TimeUnit;
  *  vote_ack, vote_progress, vote_result, game_ended, error
  * Le userId est authentifié par le cookie de session JSESSIONID (WsAuth) :
  * un client ne peut pas usurper un autre joueur via l'URL.
+ *
+ * ATTENTION déploiement cluster : SALLES et les Session WebSocket sont
+ * liées au nœud qui a accepté le handshake — un déploiement multi-nœuds
+ * exige l'affinité de session (sticky sessions) au niveau du load
+ * balancer, sinon les joueurs d'une même room peuvent être répartis
+ * sur des nœuds différents sans se voir.
  */
 @ServerEndpoint(value = "/ws/rooms/{code}", configurator = SalleWebSocket.Configurateur.class)
 public class SalleWebSocket {

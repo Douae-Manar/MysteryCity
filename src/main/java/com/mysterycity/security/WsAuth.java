@@ -15,6 +15,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * la session existe et qu'elle appartient au userId revendiqué. Le client
  * ne peut plus usurper un autre joueur via le paramètre userId de l'URL.
  * Le nettoyage est automatique à la destruction/expiration de la session.
+ *
+ * ATTENTION cluster : la map est locale au nœud. Elle reste correcte tant
+ * que le handshake WS arrive sur le même nœud que la session HTTP
+ * (affinité de session / sticky sessions obligatoire en multi-nœuds).
  */
 @WebListener
 public class WsAuth implements HttpSessionListener {

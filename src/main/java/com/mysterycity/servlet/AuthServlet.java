@@ -139,9 +139,9 @@ public class AuthServlet extends HttpServlet {
             return;
         }
 
-        // Anti brute-force : trop d'échecs depuis cette IP → message d'attente
+        // Anti brute-force : trop d'échecs depuis cette IP ou sur ce compte
         String ip = request.getRemoteAddr();
-        if (loginThrottle.estBloque(ip)) {
+        if (loginThrottle.estBloque(ip, email)) {
             forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
                     "Connexion", "Trop de tentatives. Réessayez dans quelques minutes.");
             return;
@@ -150,7 +150,7 @@ public class AuthServlet extends HttpServlet {
         // Recherche l'utilisateur par email (insensible à la casse côté DAO)
         Optional<User> opt = userDAO.findByEmail(email);
         if (opt.isEmpty()) {
-            loginThrottle.enregistrerEchec(ip);
+            loginThrottle.enregistrerEchec(ip, email);
             // Verify factice : même coût PBKDF2 → pas d'énumération par timing
             passwordUtil.verify(password, PasswordUtil.HASH_BOUCHON);
             // Message volontairement générique : anti énumération d'utilisateurs
@@ -163,12 +163,12 @@ public class AuthServlet extends HttpServlet {
         // verify() toujours exécuté (compte désactivé inclus) : timing uniforme
         boolean mdpOk = passwordUtil.verify(password, user.getPassword());
         if (!Boolean.TRUE.equals(user.getActive()) || !mdpOk) {
-            loginThrottle.enregistrerEchec(ip);
+            loginThrottle.enregistrerEchec(ip, email);
             forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
                     "Connexion", "Identifiants incorrects.");
             return;
         }
-        loginThrottle.reinitialiser(ip);
+        loginThrottle.reinitialiser(ip, email);
 
         // Succès : on crée la session et on y dépose l'utilisateur
         HttpSession session = request.getSession(true);

@@ -43,6 +43,7 @@
         <class>com.mysterycity.entity.SessionPlayer</class>
         <class>com.mysterycity.entity.TraitorRound</class>
         <class>com.mysterycity.entity.TraitorVote</class>
+        <class>com.mysterycity.entity.LoginThrottleEntry</class>
 
         <properties>
             <!-- Schéma : on NE crée PAS les tables automatiquement car on les

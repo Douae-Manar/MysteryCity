@@ -104,21 +104,21 @@ public class AuthResource {
                 : texte(body, "email");
         String password = texte(body, "password");
 
-        // Anti brute-force : trop d'échecs depuis cette IP → 429
+        // Anti brute-force : trop d'échecs depuis cette IP ou sur ce compte → 429
         String ip = httpRequest.getRemoteAddr();
-        if (loginThrottle.estBloque(ip)) {
+        if (loginThrottle.estBloque(ip, identifiant)) {
             return Response.status(429)
                     .entity(Map.of("error", "too_many_attempts",
-                            "retryAfterSeconds", loginThrottle.secondesRestantes(ip)))
+                            "retryAfterSeconds", loginThrottle.secondesRestantes(ip, identifiant)))
                     .build();
         }
 
         Optional<User> user = authService.authentifier(identifiant, password);
         if (user.isEmpty()) {
-            loginThrottle.enregistrerEchec(ip);
+            loginThrottle.enregistrerEchec(ip, identifiant);
             return erreur(Response.Status.UNAUTHORIZED, "identifiants_invalides");
         }
-        loginThrottle.reinitialiser(ip);
+        loginThrottle.reinitialiser(ip, identifiant);
         // Anti session-fixation : nouvel id de session après login
         HttpSession ancienne = httpRequest.getSession(false);
         if (ancienne != null) httpRequest.changeSessionId();
