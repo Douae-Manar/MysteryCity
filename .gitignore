@@ -50,3 +50,6 @@ scripts/test_ia_traitre.ps1
 /FRONTEND.md
 /GUIDE_DEPLOIEMENT_FINAL.md
 /GUIDE_MYSQL_COMMUNITY.md
+
+# Tests unitaires backend (local au responsable backend, non poussés)
+/src/test/
