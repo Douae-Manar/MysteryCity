@@ -281,6 +281,7 @@ public class SalleResource {
                     String codeNorm = s.getSessionCode();
                     SalleWebSocket.diffuser(codeNorm, Map.of("type", "player_kicked",
                             "userId", idJoueur));
+                    SalleWebSocket.retirerVoix(codeNorm, idJoueur);
                     SalleWebSocket.envoyerPrive(idJoueur,
                             Map.of("type", "kicked", "code", codeNorm));
                     SalleWebSocket.diffuserEtatSalle(codeNorm);

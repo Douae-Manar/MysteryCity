@@ -11,7 +11,9 @@ import com.mysterycity.service.UserService;
 import jakarta.enterprise.concurrent.ManagedScheduledExecutorService;
 import jakarta.inject.Inject;
 import jakarta.json.Json;
+import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
+import jakarta.json.JsonValue;
 import jakarta.json.bind.Jsonb;
 import jakarta.json.bind.JsonbBuilder;
 import jakarta.websocket.*;
@@ -31,10 +33,12 @@ import java.util.concurrent.TimeUnit;
 /**
  * Endpoint WebSocket /ws/rooms/{code} — TB-02.
  * Protocole du cahier des charges D.10 :
- *  Client → serveur : ready, chat, investigate, vote, leave_game
+ *  Client → serveur : ready, chat, investigate, vote, leave_game,
+ *  puzzle_answer, reveal_clue, voice_join, voice_leave, voice_signal
  *  Serveur → client : room_state, player_joined, player_left, ready_changed,
  *  chat, game_started, role_assigned, phase_started, investigation_result,
- *  vote_ack, vote_progress, vote_result, game_ended, error
+ *  vote_ack, vote_progress, vote_result, game_ended, error,
+ *  voice_state, voice_peer_joined, voice_peer_left, voice_signal
  * Le userId est authentifié par le cookie de session JSESSIONID (WsAuth) :
  * un client ne peut pas usurper un autre joueur via l'URL.
  *
@@ -100,9 +104,16 @@ public class SalleWebSocket {
             new ConcurrentHashMap<>();
 
     private static final int MAX_CARACTERES_CHAT = 200;
-    // Taille max d'une trame entrante : au-delà, on ignore sans parser le JSON
-    private static final int MAX_TAILLE_MESSAGE = 4096;
+    // Taille max d'une trame entrante : au-delà, on ignore sans parser le JSON.
+    // 16 Kio : un SDP offer WebRTC (voice_join/signal) peut dépasser 4 Kio.
+    private static final int MAX_TAILLE_MESSAGE = 16384;
     private static final long DELAI_MIN_CHAT_MS = 2000;
+    // Anti-flood des signaux WebRTC (candidats ICE en rafale)
+    private static final long DELAI_MIN_SIGNAL_VOIX_MS = 50;
+    // code de salle → userIds connectés au canal vocal WebRTC P2P
+    private static final Map<String, Set<Long>> VOIX_PAR_SALLE = new ConcurrentHashMap<>();
+    // session WebSocket → dernier signal vocal relayé (anti-flood)
+    private static final Map<Session, Long> DERNIER_SIGNAL_VOIX = new ConcurrentHashMap<>();
     private static final int DELAI_RECONNEXION_IA_SECONDES = 30;
     // code de salle → derniers messages chat (restitués dans room_state après reconnexion)
     private static final Map<String, Deque<Map<String, Object>>> HISTORIQUE_CHAT = new ConcurrentHashMap<>();
@@ -214,6 +225,9 @@ public class SalleWebSocket {
                 case "leave_game" -> gererQuitter(codeNorm, salle, joueur);
                 case "puzzle_answer" -> gererPuzzleAnswer(session, salle, userId, json);
                 case "reveal_clue" -> gererRevealClue(session, salle, userId, json);
+                case "voice_join" -> gererVoiceJoin(codeNorm, session, userId, joueur);
+                case "voice_leave" -> gererVoiceLeave(codeNorm, userId);
+                case "voice_signal" -> gererVoiceSignal(codeNorm, session, userId, json);
                 default -> envoyerErreur(session, "message_inconnu");
             }
         } catch (Exception e) {
@@ -230,6 +244,7 @@ public class SalleWebSocket {
 
         Long userId = salle.remove(session);
         DERNIER_MESSAGE.remove(session);
+        DERNIER_SIGNAL_VOIX.remove(session);
         if (userId != null) {
             Set<Session> sessionsJoueur = SESSIONS_PAR_JOUEUR.get(userId);
             if (sessionsJoueur != null) {
@@ -240,6 +255,11 @@ public class SalleWebSocket {
         if (salle.isEmpty()) {
             SALLES.remove(codeNorm);
             HISTORIQUE_CHAT.remove(codeNorm);
+            VOIX_PAR_SALLE.remove(codeNorm);
+        } else if (userId != null
+                && !salle.values().stream().anyMatch(u -> u.equals(userId))) {
+            // Plus aucune session de ce joueur dans la room : il quitte le canal vocal
+            retirerVoix(codeNorm, userId);
         }
 
         if (userId != null) {
@@ -450,6 +470,7 @@ public class SalleWebSocket {
         Long userId = joueur.getPlayer() != null ? joueur.getPlayer().getId() : null;
         if (userId != null) {
             salleService.quitterSalle(salle.getId(), userId);
+            retirerVoix(codeNorm, userId);
         }
         jeuTraitreService.verifierHumainsRestants(salle.getId());
         if (userId != null) {
@@ -473,6 +494,7 @@ public class SalleWebSocket {
         if (sp != null && sp.getStatus() == SessionPlayer.PlayerStatus.ALIVE && sp.getLeftAt() == null) {
             jeuTraitreService.remplacerParIA(sp.getId());
             jeuTraitreService.verifierHumainsRestants(salle.getId());
+            retirerVoix(codeNorm, userId);
             diffuser(codeNorm, Map.of("type", "player_left", "userId", userId));
             diffuserEtat(codeNorm);
         }
@@ -485,6 +507,7 @@ public class SalleWebSocket {
             if (salle.getStatus() == GameSession.SessionStatus.LOBBY
                     || salle.getStatus() == GameSession.SessionStatus.WAITING) {
                 salleService.quitterSalle(salle.getId(), userId);
+                retirerVoix(codeNorm, userId);
                 diffuser(codeNorm, Map.of("type", "player_left", "userId", userId));
                 diffuserEtat(codeNorm);
             }
@@ -515,6 +538,123 @@ public class SalleWebSocket {
         } catch (Exception e) {
             envoyerErreur(session, "invalid_phase");
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Chat vocal WebRTC P2P — le serveur ne fait que le signaling
+    // ------------------------------------------------------------------
+
+    /**
+     * voice_join : le joueur entre dans le canal vocal de la room.
+     * Réservé aux joueurs actifs : un exclu/spectateur qui entendrait le
+     * micro des joueurs actifs leakingerait les stratégies (Traître).
+     * Idempotent : une reconnexion WS reçoit simplement l'état à jour.
+     */
+    private void gererVoiceJoin(String codeNorm, Session session, Long userId,
+                                SessionPlayer joueur) {
+        if (!peutUtiliserVoix(joueur)) {
+            envoyerErreur(session, "forbidden_action");
+            return;
+        }
+        Set<Long> voix = VOIX_PAR_SALLE.computeIfAbsent(codeNorm,
+                k -> ConcurrentHashMap.newKeySet());
+        boolean nouveau = voix.add(userId);
+        // État courant pour le nouveau venu (ses pairs potentiels)
+        List<Long> pairs = new ArrayList<>(voix);
+        pairs.remove(userId);
+        envoyer(session, Map.of("type", "voice_state", "peers", pairs));
+        if (nouveau) {
+            diffuserSaufUser(codeNorm, userId,
+                    Map.of("type", "voice_peer_joined", "userId", userId));
+        }
+    }
+
+    private void gererVoiceLeave(String codeNorm, Long userId) {
+        retirerVoix(codeNorm, userId);
+    }
+
+    /**
+     * voice_signal : relais pur d'un message WebRTC (offer/answer SDP ou
+     * candidat ICE) vers UN pair de la room. Le serveur ne lit jamais le
+     * contenu : tout le temps réel reste P2P entre navigateurs.
+     * Format attendu : {"type":"voice_signal","targetUserId":N,"data":{...}}
+     */
+    private void gererVoiceSignal(String codeNorm, Session session, Long userId,
+                                  JsonObject json) {
+        Set<Long> voix = VOIX_PAR_SALLE.get(codeNorm);
+        if (voix == null || !voix.contains(userId)) {
+            envoyerErreur(session, "forbidden_action");
+            return;
+        }
+        JsonValue cible = json.get("targetUserId");
+        JsonValue data = json.get("data");
+        if (!(cible instanceof JsonNumber) || data == null
+                || data.getValueType() == JsonValue.ValueType.NULL) {
+            envoyerErreur(session, "message_invalide");
+            return;
+        }
+        Long targetUserId = ((JsonNumber) cible).longValue();
+        if (targetUserId.equals(userId) || !voix.contains(targetUserId)) {
+            envoyerErreur(session, "pair_inconnu");
+            return;
+        }
+        // Anti-flood : les candidats ICE partent en rafale, on plafonne
+        long maintenant = System.currentTimeMillis();
+        Long dernier = DERNIER_SIGNAL_VOIX.get(session);
+        if (dernier != null && maintenant - dernier < DELAI_MIN_SIGNAL_VOIX_MS) {
+            return;
+        }
+        DERNIER_SIGNAL_VOIX.put(session, maintenant);
+
+        // Re-sérialisation brute : "data" est un objet JSON arbitraire
+        // (SDP, candidat ICE) relayé tel quel au pair.
+        String sortant = "{\"type\":\"voice_signal\",\"fromUserId\":" + userId
+                + ",\"data\":" + data + "}";
+        envoyerPriveRoomJson(codeNorm, targetUserId, sortant);
+    }
+
+    /** Un joueur exclu ou parti ne peut ni parler ni être écouté en vocal. */
+    private boolean peutUtiliserVoix(SessionPlayer joueur) {
+        SessionPlayer.PlayerStatus st = joueur.getStatus();
+        return st != SessionPlayer.PlayerStatus.LEFT
+                && st != SessionPlayer.PlayerStatus.REPLACED_BY_BOT
+                && st != SessionPlayer.PlayerStatus.EXCLUDED;
+    }
+
+    /**
+     * Retire un utilisateur du canal vocal et prévient les pairs restants.
+     * Appelé au close WS, départ/abandon, absence prolongée, retrait lobby
+     * et kick REST. Idempotent.
+     */
+    public static void retirerVoix(String codeNorm, Long userId) {
+        Set<Long> voix = VOIX_PAR_SALLE.get(codeNorm);
+        if (voix == null || !voix.remove(userId)) return;
+        if (voix.isEmpty()) {
+            VOIX_PAR_SALLE.remove(codeNorm);
+        } else {
+            diffuserSaufUser(codeNorm, userId,
+                    Map.of("type", "voice_peer_left", "userId", userId));
+        }
+    }
+
+    /** Diffuse à tous les membres de la room SAUF un utilisateur. */
+    private static void diffuserSaufUser(String codeNorm, Long exclu,
+                                         Map<String, Object> message) {
+        Map<Session, Long> membres = SALLES.get(codeNorm);
+        if (membres == null) return;
+        String json = JSONB.toJson(message);
+        membres.entrySet().stream()
+                .filter(e -> !e.getValue().equals(exclu) && e.getKey().isOpen())
+                .forEach(e -> envoyerJson(e.getKey(), json));
+    }
+
+    /** Variante de {@link #envoyerPriveRoom} qui relaie du JSON brut. */
+    private static void envoyerPriveRoomJson(String codeNorm, Long userId, String json) {
+        Map<Session, Long> membres = SALLES.get(codeNorm);
+        if (membres == null) return;
+        membres.entrySet().stream()
+                .filter(e -> e.getValue().equals(userId) && e.getKey().isOpen())
+                .forEach(e -> envoyerJson(e.getKey(), json));
     }
 
     // ------------------------------------------------------------------
@@ -553,6 +693,13 @@ public class SalleWebSocket {
             etat.put("messages", new ArrayList<>(historique));
         }
 
+        // Canal vocal : pairs déjà connectés (resync après reconnexion WS)
+        Set<Long> voix = VOIX_PAR_SALLE.get(salle.getSessionCode());
+        if (voix != null && !voix.isEmpty()) {
+            List<Long> pairs = new ArrayList<>(voix);
+            pairs.remove(userId);
+            if (!pairs.isEmpty()) etat.put("voicePeers", pairs);
+        }
         if (salle.getGameType() == GameSession.GameType.ESCAPE_ROOM
                 && salle.getStatus() == GameSession.SessionStatus.RUNNING) {
             etat.put("puzzles", salleEvasionService.puzzlesJson(salle, userId));
