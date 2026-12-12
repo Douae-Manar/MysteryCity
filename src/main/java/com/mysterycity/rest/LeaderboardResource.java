@@ -1,5 +1,6 @@
 package com.mysterycity.rest;
 
+import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.LeaderboardDAO;
 import com.mysterycity.dto.LeaderboardEntry;
 import jakarta.inject.Inject;
@@ -10,7 +11,9 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * ============================================================================
@@ -36,6 +39,9 @@ public class LeaderboardResource {
     /** DAO injecté par CDI (cours Partie 5 — @Inject) */
     @Inject
     private LeaderboardDAO leaderboardDAO;
+
+    @Inject
+    private UtilisateurSession session;
 
     /**
      * GET /api/leaderboard?limit=10
@@ -65,5 +71,33 @@ public class LeaderboardResource {
         // Response.ok().entity().build() : cours Partie 6 (classe Response)
         // Code 200 OK, corps = liste sérialisée en JSON par JAX-RS/JSON-B.
         return Response.ok(entries).build();
+    }
+
+    /**
+     * GET /api/leaderboard/rank — rang de l'utilisateur connecté.
+     * Réponse : {"rank": 3} ou {"rank": -1} si non classé.
+     */
+    @GET
+    @Path("/rank")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response rank() {
+        Long userId = session.exigerUtilisateur();
+        Map<String, Object> reponse = new HashMap<>();
+        reponse.put("rank", leaderboardDAO.findRank(userId));
+        return Response.ok(reponse).build();
+    }
+
+    /**
+     * GET /api/leaderboard/around?count=5 — joueurs autour du rang courant
+     * (pour afficher « vous êtes ici » dans le classement).
+     */
+    @GET
+    @Path("/around")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response around(@QueryParam("count") @jakarta.ws.rs.DefaultValue("5") int count) {
+        Long userId = session.exigerUtilisateur();
+        if (count < 1) count = 5;
+        if (count > 20) count = 20;
+        return Response.ok(leaderboardDAO.findAround(userId, count)).build();
     }
 }

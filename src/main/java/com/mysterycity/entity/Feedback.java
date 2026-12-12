@@ -3,7 +3,6 @@ package com.mysterycity.entity;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
 import java.time.LocalDateTime;
 
 /**
@@ -25,7 +24,7 @@ public class Feedback {
     private Long id;
 
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "user_id")
     private User user;
 
     @Enumerated(EnumType.STRING)
@@ -33,13 +32,11 @@ public class Feedback {
     private FeedbackType feedbackType;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 50)
+    @Column(length = 50)
     private GameMode gameMode;
 
-    @NotNull(message = "La note est obligatoire")
     @Min(value = 1, message = "La note doit être au moins 1")
     @Max(value = 5, message = "La note ne peut pas dépasser 5")
-    @Column(nullable = false)
     private Integer rating;
 
     @Column(columnDefinition = "TEXT")
@@ -166,25 +163,8 @@ public class Feedback {
         this.createdAt = createdAt;
     }
 
-    // Alias pour compatibilité avec model/
-    public void setVisitorName(String visitorName) {
-        // Alias - Feedback n'a pas de champ visitorName
-    }
-
-    public void setVisitorEmail(String visitorEmail) {
-        // Alias - Feedback n'a pas de champ visitorEmail
-    }
-
-    public void setCategory(com.mysterycity.enums.FeedbackCategory category) {
-        // Alias - Feedback utilise FeedbackType au lieu de FeedbackCategory
-    }
-
     public void setMessage(String message) {
         this.comment = message;
-    }
-
-    public void setIpAddress(String ipAddress) {
-        // Alias - Feedback n'a pas de champ ipAddress
     }
 
     @Override

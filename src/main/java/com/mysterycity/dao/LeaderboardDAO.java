@@ -1,6 +1,8 @@
 package com.mysterycity.dao;
 
 import com.mysterycity.dto.LeaderboardEntry;
+import com.mysterycity.entity.User;
+import com.mysterycity.enums.ProgressionStatus;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;
@@ -40,10 +42,12 @@ public class LeaderboardDAO extends AbstractDAO {
                 "SELECT u.id, u.username, u.totalXp, " +
                 "       (SELECT COUNT(p) FROM Progression p " +
                 "        WHERE p.user = u " +
-                "          AND p.status = com.mysterycity.enums.ProgressionStatus.COMPLETED) AS stages " +
+                "          AND p.status = :stCompleted) AS stages " +
                 "FROM User u " +
-                "WHERE u.role = com.mysterycity.enums.UserRole.PLAYER " +
+                "WHERE u.role = :roleUser " +
                 "ORDER BY u.totalXp DESC, u.username ASC", Object[].class)
+                .setParameter("stCompleted", ProgressionStatus.COMPLETED)
+                .setParameter("roleUser", User.UserRole.USER)
                 .setMaxResults(limit)
                 .getResultList();
 
@@ -60,6 +64,42 @@ public class LeaderboardDAO extends AbstractDAO {
             // Niveau calculé selon RG07 (User.getLevel applique la même règle)
             e.setLevel(computeLevel(totalXp));
             out.add(e);
+        }
+        return out;
+    }
+
+    /**
+     * Rang (1 = premier) d'un utilisateur dans le classement.
+     * @return le rang ou -1 si l'utilisateur n'est pas classé
+     */
+    public int findRank(Long userId) {
+        User u = em.find(User.class, userId);
+        if (u == null || u.getRole() != User.UserRole.USER) return -1;
+        Long meilleur = em.createQuery(
+                "SELECT COUNT(u2) FROM User u2 WHERE u2.role = :role AND u2.totalXp > :xp",
+                Long.class)
+                .setParameter("role", User.UserRole.USER)
+                .setParameter("xp", u.getTotalXp())
+                .getSingleResult();
+        return (int) (meilleur + 1);
+    }
+
+    /**
+     * Retourne {@code count} joueurs centrés sur le rang de l'utilisateur
+     * (avant + après), triés par XP décroissant.
+     */
+    public List<LeaderboardEntry> findAround(Long userId, int count) {
+        int rank = findRank(userId);
+        if (rank < 0) return List.of();
+        int avant = count / 2;
+        int debut = Math.max(0, rank - 1 - avant);
+        // Charge assez de lignes pour couvrir la fenêtre demandée
+        List<LeaderboardEntry> top = findTop(Math.min(100, debut + count));
+        int fin = Math.min(top.size(), debut + count);
+        if (debut >= top.size()) return List.of();
+        List<LeaderboardEntry> out = new ArrayList<>(top.subList(debut, fin));
+        for (int i = 0; i < out.size(); i++) {
+            out.get(i).setRank(debut + i + 1);
         }
         return out;
     }

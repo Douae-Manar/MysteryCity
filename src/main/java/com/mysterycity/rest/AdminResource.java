@@ -1,33 +1,355 @@
 package com.mysterycity.rest;
 
-import com.mysterycity.entity.Feedback;
+import com.mysterycity.dao.*;
+import com.mysterycity.entity.*;
 import com.mysterycity.service.FeedbackService;
+import com.mysterycity.service.GenerateurQuestionsIA;
+import com.mysterycity.service.PlanificateurSalles;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * AdminResource — API REST de l'espace administrateur (/api/admin/*).
+ * Chaque route est protégée par AdminSecurityFilter (rôle ADMIN requis → 403).
+ * Données : statistiques, utilisateurs, questions/énigmes (génération IA),
+ * règles de jeu et statut IA.
+ */
 @Path("/admin")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class AdminResource {
 
-    @Inject
-    private FeedbackService feedbackService;
+    @Inject private UserDAO userDAO;
+    @Inject private QuestionDAO questionDAO;
+    @Inject private ChallengeDAO challengeDAO;
+    @Inject private EnigmeDAO enigmeDAO;
+    @Inject private ParametreJeuDAO parametreDAO;
+    @Inject private GameSessionDAO gameSessionDAO;
+    @Inject private AttemptDAO attemptDAO;
+    @Inject private FeedbackDAO feedbackDAO;
+    @Inject private FeedbackService feedbackService;
+    @Inject private GenerateurQuestionsIA generateurIA;
+    @Inject private PlanificateurSalles planificateur;
 
+    // ==================================================================
+    // Tableau de bord
+    // ==================================================================
+
+    /** GET /api/admin/stats — compteurs globaux et activité du jour. */
     @GET
     @Path("/stats")
     public Response getStats() {
+        LocalDateTime debutJour = LocalDateTime.now().toLocalDate().atStartOfDay();
+        long partiesAujourdhui = gameSessionDAO.countCreatedSince(debutJour);
+        long tentativesAujourdhui = attemptDAO.countCreatedSince(debutJour);
+        long reussiesAujourdhui = attemptDAO.countPassedSince(debutJour);
+
+        // Taux de réussite par famille de jeu (solo vs collectif)
+        double[] taux = tauxParFamille(debutJour);
+
         Map<String, Object> stats = new HashMap<>();
-        stats.put("totalUsers", 0);
-        stats.put("activeUsers", 0);
+        stats.put("totalUsers", userDAO.count());
+        stats.put("totalQuestions", questionDAO.count());
+        stats.put("totalEnigmes", enigmeDAO.count());
+        stats.put("totalSessions", gameSessionDAO.count());
+        stats.put("totalAttempts", attemptDAO.count());
         stats.put("totalFeedbacks", feedbackService.countAll());
         stats.put("averageRating", feedbackService.getAverageRating());
+        stats.put("averageRatingSolo", feedbackDAO.getAverageRatingByGameMode(Feedback.GameMode.SOLO));
+        stats.put("averageRatingCollective", feedbackDAO.getAverageRatingByGameMode(Feedback.GameMode.COLLECTIVE));
+        stats.put("partiesAujourdhui", partiesAujourdhui);
+        stats.put("tentativesAujourdhui", tentativesAujourdhui);
+        stats.put("tentativesReussiesAujourdhui", reussiesAujourdhui);
+        stats.put("tauxReussiteSolo", taux[0]);
+        stats.put("tauxReussiteEscape", taux[1]);
+        stats.put("iaDisponible", generateurIA.disponible());
         return Response.ok(stats).build();
     }
+
+    /** Taux de réussite [solo, collectif] depuis une date (0-100, -1 si pas de données). */
+    private double[] tauxParFamille(LocalDateTime debut) {
+        double solo = -1, collectif = -1;
+        long totSolo = 0, okSolo = 0, totCol = 0, okCol = 0;
+        for (Object[] row : attemptDAO.statsGroupByTypeDepuis(debut)) {
+            Challenge.ChallengeType type = (Challenge.ChallengeType) row[0];
+            long total = ((Number) row[1]).longValue();
+            long ok = ((Number) row[2]).longValue();
+            if (type == Challenge.ChallengeType.TRAITOR || type == Challenge.ChallengeType.ESCAPE_ROOM) {
+                totCol += total; okCol += ok;
+            } else {
+                totSolo += total; okSolo += ok;
+            }
+        }
+        if (totSolo > 0) solo = okSolo * 100.0 / totSolo;
+        if (totCol > 0) collectif = okCol * 100.0 / totCol;
+        return new double[]{solo, collectif};
+    }
+
+    // ==================================================================
+    // Utilisateurs
+    // ==================================================================
+
+    /** GET /api/admin/users — tous les comptes. */
+    @GET
+    @Path("/users")
+    public Response getUsers() {
+        return Response.ok(userDAO.findAll()).build();
+    }
+
+    /** PUT /api/admin/users/{id}/xp — fixe l'XP totale. */
+    @PUT
+    @Path("/users/{id}/xp")
+    @Transactional
+    public Response setXp(@PathParam("id") Long id, Map<String, Object> body) {
+        return userDAO.findById(id).map(u -> {
+            u.setTotalXp(((Number) body.get("xp")).intValue());
+            userDAO.update(u);
+            return Response.ok(Map.of("id", u.getId(), "totalXp", u.getTotalXp())).build();
+        }).orElse(Response.status(Response.Status.NOT_FOUND).build());
+    }
+
+    /** PUT /api/admin/users/{id}/level — fixe le niveau. */
+    @PUT
+    @Path("/users/{id}/level")
+    @Transactional
+    public Response setLevel(@PathParam("id") Long id, Map<String, Object> body) {
+        return userDAO.findById(id).map(u -> {
+            u.setLevel(((Number) body.get("level")).intValue());
+            userDAO.update(u);
+            return Response.ok(Map.of("id", u.getId(), "level", u.getLevel())).build();
+        }).orElse(Response.status(Response.Status.NOT_FOUND).build());
+    }
+
+    /** PUT /api/admin/users/{id}/role — promeut/rétrograde (dernier admin protégé). */
+    @PUT
+    @Path("/users/{id}/role")
+    @Transactional
+    public Response setRole(@PathParam("id") Long id, Map<String, Object> body) {
+        String roleStr = String.valueOf(body.get("role"));
+        User.UserRole role;
+        try {
+            role = User.UserRole.valueOf(roleStr);
+        } catch (IllegalArgumentException e) {
+            return erreur(Response.Status.BAD_REQUEST, "role_invalide");
+        }
+        return userDAO.findById(id).map(u -> {
+            // Sécurité : on ne peut pas rétrograder le dernier compte ADMIN
+            if (u.getRole() == User.UserRole.ADMIN && role != User.UserRole.ADMIN
+                    && compterAdmins() <= 1) {
+                return erreur(Response.Status.CONFLICT, "dernier_admin");
+            }
+            u.setRole(role);
+            userDAO.update(u);
+            return Response.ok(Map.of("id", u.getId(), "role", role.name())).build();
+        }).orElse(Response.status(Response.Status.NOT_FOUND).build());
+    }
+
+    /**
+     * DELETE /api/admin/users/{id} — désactivation du compte (soft delete).
+     * L'historique de jeu (8 tables liées) est préservé ; l'utilisateur
+     * ne peut plus se connecter (filtre actif dans AuthService).
+     */
+    @DELETE
+    @Path("/users/{id}")
+    @Transactional
+    public Response deleteUser(@PathParam("id") Long id) {
+        return userDAO.findById(id).map(u -> {
+            if (u.getRole() == User.UserRole.ADMIN && compterAdmins() <= 1) {
+                return erreur(Response.Status.CONFLICT, "dernier_admin");
+            }
+            u.setActive(false);
+            userDAO.update(u);
+            return Response.noContent().build();
+        }).orElse(Response.status(Response.Status.NOT_FOUND).build());
+    }
+
+    private long compterAdmins() {
+        return userDAO.findAll().stream()
+                .filter(u -> u.getRole() == User.UserRole.ADMIN).count();
+    }
+
+    // ==================================================================
+    // Questions — catalogue et génération IA
+    // ==================================================================
+
+    /** GET /api/admin/questions?category=&active= — liste filtrée. */
+    @GET
+    @Path("/questions")
+    public Response getQuestions(@QueryParam("category") String category,
+                                 @QueryParam("active") String active) {
+        Question.QuestionCategory cat = null;
+        if (category != null && !category.isBlank()) {
+            try { cat = Question.QuestionCategory.valueOf(category); }
+            catch (IllegalArgumentException e) { return erreur(Response.Status.BAD_REQUEST, "category_invalide"); }
+        }
+        Boolean act = null;
+        if (active != null && !active.isBlank()) {
+            act = Boolean.parseBoolean(active);
+        }
+        return Response.ok(questionDAO.findByFilters(cat, act)).build();
+    }
+
+    /**
+     * POST /api/admin/questions/generate-ia — génération IA persistée.
+     * Corps : {challengeId*, count? (défaut 5, max 20), category?}
+     */
+    @POST
+    @Path("/questions/generate-ia")
+    @Transactional
+    public Response generateQuestions(Map<String, Object> body) {
+        if (!generateurIA.disponible()) {
+            return erreur(Response.Status.SERVICE_UNAVAILABLE, "ia_indisponible");
+        }
+        Long challengeId = body.get("challengeId") instanceof Number n ? n.longValue() : null;
+        if (challengeId == null) {
+            return erreur(Response.Status.BAD_REQUEST, "challengeId requis");
+        }
+        Challenge challenge = challengeDAO.findById(challengeId).orElse(null);
+        if (challenge == null) {
+            return erreur(Response.Status.BAD_REQUEST, "challenge introuvable");
+        }
+        int count = body.get("count") instanceof Number n ? n.intValue() : 5;
+        count = Math.max(1, Math.min(20, count));
+
+        Question.QuestionCategory cat = null;
+        if (body.get("category") instanceof String s && !s.isBlank()) {
+            try { cat = Question.QuestionCategory.valueOf(s); }
+            catch (IllegalArgumentException e) { return erreur(Response.Status.BAD_REQUEST, "category_invalide"); }
+        }
+
+        // L'IA retourne des questions transientes (id synthétique négatif)
+        // → on les rattache au défi et on les persiste avec id null.
+        List<Question> generees = cat != null
+                ? generateurIA.generer(cat, count, List.of())
+                : generateurIA.generer(Question.QuestionCategory.SCIENCES, count, List.of());
+        if (generees.isEmpty()) {
+            return erreur(Response.Status.SERVICE_UNAVAILABLE, "ia_aucun_resultat");
+        }
+        for (Question q : generees) {
+            q.setId(null);
+            q.setChallenge(challenge);
+            questionDAO.create(q);
+        }
+        return Response.status(Response.Status.CREATED).entity(Map.of("created", generees.size())).build();
+    }
+
+    /** DELETE /api/admin/questions/{id} — soft delete (active=false). */
+    @DELETE
+    @Path("/questions/{id}")
+    @Transactional
+    public Response deleteQuestion(@PathParam("id") Long id) {
+        questionDAO.setActive(id, false);
+        return Response.noContent().build();
+    }
+
+    // ==================================================================
+    // Énigmes Escape Room — catalogue et génération IA
+    // ==================================================================
+
+    /** GET /api/admin/enigmes?active= — catalogue des énigmes. */
+    @GET
+    @Path("/enigmes")
+    public Response getEnigmes(@QueryParam("active") String active) {
+        Boolean act = active != null && !active.isBlank() ? Boolean.parseBoolean(active) : null;
+        List<Enigme> toutes = enigmeDAO.findAll();
+        if (act != null) toutes.removeIf(e -> !act.equals(e.getActive()));
+        return Response.ok(toutes).build();
+    }
+
+    /**
+     * POST /api/admin/enigmes/generate-ia — génération IA persistée.
+     * Corps : {count?} (défaut 3, max 10)
+     */
+    @POST
+    @Path("/enigmes/generate-ia")
+    @Transactional
+    public Response generateEnigmes(Map<String, Object> body) {
+        if (!generateurIA.disponible()) {
+            return erreur(Response.Status.SERVICE_UNAVAILABLE, "ia_indisponible");
+        }
+        int count = body.get("count") instanceof Number n ? n.intValue() : 3;
+        count = Math.max(1, Math.min(10, count));
+        List<Enigme> generees = generateurIA.genererEnigmesEscape(count, List.of());
+        if (generees.isEmpty()) {
+            return erreur(Response.Status.SERVICE_UNAVAILABLE, "ia_aucun_resultat");
+        }
+        for (Enigme e : generees) {
+            enigmeDAO.create(e);
+        }
+        return Response.status(Response.Status.CREATED).entity(Map.of("created", generees.size())).build();
+    }
+
+    /** DELETE /api/admin/enigmes/{id} — soft delete (active=false). */
+    @DELETE
+    @Path("/enigmes/{id}")
+    @Transactional
+    public Response deleteEnigme(@PathParam("id") Long id) {
+        enigmeDAO.setActive(id, false);
+        return Response.noContent().build();
+    }
+
+    // ==================================================================
+    // Règles de jeu — paramètres modifiables par l'admin
+    // ==================================================================
+
+    /** GET /api/admin/regles — toutes les clés {cle: valeur}. */
+    @GET
+    @Path("/regles")
+    public Response getRegles() {
+        Map<String, Object> regles = new HashMap<>();
+        for (ParametreJeu p : parametreDAO.findAll()) {
+            regles.put(p.getCle(), p.getValeur());
+        }
+        return Response.ok(regles).build();
+    }
+
+    /** PUT /api/admin/regles — corps {cle: nombre} pour chaque clé à changer. */
+    @PUT
+    @Path("/regles")
+    @Transactional
+    public Response putRegles(Map<String, Object> body) {
+        for (Map.Entry<String, Object> e : body.entrySet()) {
+            if (e.getValue() instanceof Number n) {
+                parametreDAO.definir(e.getKey(), n.longValue());
+            }
+        }
+        return Response.ok(Map.of("message", "Regles mises a jour")).build();
+    }
+
+    // ==================================================================
+    // Statut IA
+    // ==================================================================
+
+    /** GET /api/admin/ia/statut — {disponible: true/false}. */
+    @GET
+    @Path("/ia/statut")
+    public Response iaStatut() {
+        return Response.ok(Map.of("disponible", generateurIA.disponible())).build();
+    }
+
+    /**
+     * POST /api/admin/maintenance — déclenche manuellement le cycle de
+     * maintenance (nettoyage rooms + alimentation IA du catalogue).
+     * Normalement planifié toutes les 6 h ; utile pour la démo.
+     */
+    @POST
+    @Path("/maintenance")
+    public Response maintenance() {
+        planificateur.maintenanceAutomatique();
+        return Response.ok(Map.of("message", "Maintenance lancee")).build();
+    }
+
+    // ==================================================================
+    // Feedbacks (existant)
+    // ==================================================================
 
     @GET
     @Path("/feedbacks")
@@ -51,5 +373,9 @@ public class AdminResource {
     public Response deleteFeedback(@PathParam("id") Long id) {
         feedbackService.delete(id);
         return Response.ok().build();
+    }
+
+    private Response erreur(Response.Status statut, String message) {
+        return Response.status(statut).entity(Map.of("error", message)).build();
     }
 }

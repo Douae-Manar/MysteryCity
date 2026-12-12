@@ -58,12 +58,15 @@ public class FeedbackServlet extends HttpServlet {
             return;
         }
 
-        // Créer le feedback
+        // Créer le feedback visiteur (pas de compte requis)
         Feedback feedback = new Feedback();
-        feedback.setVisitorName(visitorName);
-        feedback.setVisitorEmail(visitorEmail);
+        Feedback.FeedbackType type;
         try {
-            feedback.setCategory(FeedbackCategory.valueOf(categoryStr));
+            type = switch (FeedbackCategory.valueOf(categoryStr)) {
+                case BUG -> Feedback.FeedbackType.BUG_REPORT;
+                case SUGGESTION -> Feedback.FeedbackType.SUGGESTION;
+                case GENERAL -> Feedback.FeedbackType.GENERAL;
+            };
         } catch (IllegalArgumentException e) {
             request.setAttribute("errorMessage", "Catégorie invalide");
             request.setAttribute("pageTitle", "Feedback");
@@ -71,6 +74,7 @@ public class FeedbackServlet extends HttpServlet {
                     .forward(request, response);
             return;
         }
+        feedback.setFeedbackType(type);
 
         if (ratingStr != null && !ratingStr.isEmpty()) {
             try {
@@ -88,8 +92,16 @@ public class FeedbackServlet extends HttpServlet {
             }
         }
 
-        feedback.setMessage(message);
-        feedback.setIpAddress(request.getRemoteAddr());
+        // L'entité ne stocke ni nom ni email visiteur : on les préfixe au message
+        String prefix = "";
+        if (visitorName != null && !visitorName.isBlank()) {
+            prefix += "[Visiteur : " + visitorName.trim();
+            if (visitorEmail != null && !visitorEmail.isBlank()) {
+                prefix += " <" + visitorEmail.trim() + ">";
+            }
+            prefix += "]\n";
+        }
+        feedback.setMessage(prefix + message);
 
         feedbackService.submitFeedback(feedback);
 

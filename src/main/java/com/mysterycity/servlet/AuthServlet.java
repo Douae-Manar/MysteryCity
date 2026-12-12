@@ -1,7 +1,6 @@
 package com.mysterycity.servlet;
 
 import com.mysterycity.dao.UserDAO;
-import com.mysterycity.enums.UserRole;
 import com.mysterycity.filter.AuthFilter;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.AuthService;
@@ -145,7 +144,8 @@ public class AuthServlet extends HttpServlet {
         }
 
         User user = opt.get();
-        if (!passwordUtil.verify(password, user.getPasswordHash())) {
+        // Compte désactivé par l'admin = même message générique (anti-énumération)
+        if (!Boolean.TRUE.equals(user.getActive()) || !passwordUtil.verify(password, user.getPasswordHash())) {
             forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
                     "Connexion", "Identifiants incorrects.");
             return;

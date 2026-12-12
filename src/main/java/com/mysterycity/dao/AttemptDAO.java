@@ -22,19 +22,10 @@ import java.util.Optional;
  * ============================================================================
  */
 @ApplicationScoped
-public class AttemptDAO extends AbstractDAO {
+public class AttemptDAO extends GenericDAO<Attempt> {
 
-    /**
-     * Persiste une nouvelle tentative (sans ses réponses détaillées).
-     * La méthode renvoie l'objet avec son id généré.
-     *
-     * L'appelant (ProgressionService) gère la transaction @Transactional.
-     */
-    public Attempt create(Attempt a) {
-        em.persist(a);
-        // flush pour récupérer l'id auto-généré
-        em.flush();
-        return a;
+    public AttemptDAO() {
+        super(Attempt.class);
     }
 
     /**
@@ -135,10 +126,6 @@ public class AttemptDAO extends AbstractDAO {
                 .getResultList();
     }
 
-    public Attempt update(Attempt a) {
-        return em.merge(a);
-    }
-
     // Méthodes pour compatibilité avec model/
     public List<Attempt> findByUserAndChallenge(Long userId, Long challengeId) {
         return em.createQuery(
@@ -147,6 +134,30 @@ public class AttemptDAO extends AbstractDAO {
                 .setParameter("uid", userId)
                 .setParameter("cid", challengeId)
                 .getResultList();
+    }
+
+    /** Nombre de tentatives commencées depuis une date (stats admin). */
+    public long countCreatedSince(java.time.LocalDateTime debut) {
+        return em.createQuery(
+                "SELECT COUNT(a) FROM Attempt a WHERE a.startedAt >= :d", Long.class)
+                .setParameter("d", debut).getSingleResult();
+    }
+
+    /** Tentatives réussies (passed=true) depuis une date (stats admin). */
+    public long countPassedSince(java.time.LocalDateTime debut) {
+        return em.createQuery(
+                "SELECT COUNT(a) FROM Attempt a WHERE a.startedAt >= :d AND a.passed = true", Long.class)
+                .setParameter("d", debut).getSingleResult();
+    }
+
+    /** Stats du jour groupées par type de défi (admin) : [type, total, reussis]. */
+    public List<Object[]> statsGroupByTypeDepuis(java.time.LocalDateTime debut) {
+        return em.createQuery(
+                "SELECT c.type, COUNT(a), " +
+                "SUM(CASE WHEN a.passed = true THEN 1 ELSE 0 END) " +
+                "FROM Attempt a JOIN a.challenge c WHERE a.startedAt >= :d GROUP BY c.type",
+                Object[].class)
+                .setParameter("d", debut).getResultList();
     }
 
     public boolean existsPassedAttemptForLocation(Long userId, com.mysterycity.entity.Progression.Location location) {

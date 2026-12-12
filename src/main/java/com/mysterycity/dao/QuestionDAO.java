@@ -34,7 +34,11 @@ import java.util.Optional;
  * ============================================================================
  */
 @ApplicationScoped
-public class QuestionDAO extends AbstractDAO {
+public class QuestionDAO extends GenericDAO<Question> {
+
+    public QuestionDAO() {
+        super(Question.class);
+    }
 
     /**
      * Constructeur partiel : on utilise un SELECT NEW pour ne charger que
@@ -109,20 +113,27 @@ public class QuestionDAO extends AbstractDAO {
                 .getSingleResult();
     }
 
-    /**
-     * Recherche une question par son ID (rarement utilisé côté Membre 2).
-     */
-    public Optional<Question> findById(Long id) {
-        if (id == null) return Optional.empty();
-        return Optional.ofNullable(em.find(Question.class, id));
+    // ==================================================================
+    // ÉCRITURES (CRUD admin) — create/update/findById hérités de GenericDAO.
+    // ==================================================================
+    public void delete(Long id) { findById(id).ifPresent(em::remove); }
+
+    /** Soft delete admin : désactive sans effacer l'historique des attempts. */
+    public void setActive(Long id, boolean active) {
+        findById(id).ifPresent(q -> { q.setActive(active); update(q); });
     }
 
-    // ==================================================================
-    // ÉCRITURES (CRUD admin) — écrites par le Membre 1 après fusion.
-    // ==================================================================
-    public Question create(Question q) { em.persist(q); return q; }
-    public Question update(Question q) { return em.merge(q); }
-    public void delete(Long id) { findById(id).ifPresent(em::remove); }
+    /** Liste filtrée pour l'admin (catégorie et/ou actif). */
+    public List<Question> findByFilters(Question.QuestionCategory category, Boolean active) {
+        StringBuilder jpql = new StringBuilder("SELECT q FROM Question q WHERE 1=1");
+        if (category != null) jpql.append(" AND q.category = :cat");
+        if (active != null) jpql.append(" AND q.active = :act");
+        jpql.append(" ORDER BY q.id DESC");
+        var query = em.createQuery(jpql.toString(), Question.class);
+        if (category != null) query.setParameter("cat", category);
+        if (active != null) query.setParameter("act", active);
+        return query.getResultList();
+    }
 
     // Méthodes pour compatibilité avec model/
     public List<Question> findByChallenge(Long challengeId) {

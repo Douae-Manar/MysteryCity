@@ -22,7 +22,11 @@ import java.util.Optional;
  * ============================================================================
  */
 @ApplicationScoped
-public class UserDAO extends AbstractDAO {
+public class UserDAO extends GenericDAO<User> {
+
+    public UserDAO() {
+        super(User.class);
+    }
 
     /**
      * Recherche un utilisateur par son email (pour login).
@@ -97,44 +101,6 @@ public class UserDAO extends AbstractDAO {
         } catch (jakarta.persistence.NoResultException e) {
             return Optional.empty();
         }
-    }
-
-    /**
-     * Recherche un utilisateur par son ID (utilisé pour recharger le joueur
-     * connecté depuis la session — Membre 2).
-     */
-    public Optional<User> findById(Long id) {
-        if (id == null) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(em.find(User.class, id));
-    }
-
-    /**
-     * Persiste un nouvel utilisateur (inscription — Membre 1).
-     */
-    public User create(User u) {
-        em.persist(u);
-        // flush() force l'INSERT immédiatement : avec GenerationType.IDENTITY,
-        // l'id auto-généré est nécessaire tout de suite (ex : unlockFirst).
-        em.flush();
-        return u;
-    }
-
-    /**
-     * Met à jour un utilisateur existant.
-     */
-    public User update(User u) {
-        return em.merge(u);
-    }
-
-    /**
-     * Persiste un nouvel utilisateur (utilisé pour créer les bots IA).
-     */
-    public User save(User user) {
-        em.persist(user);
-        em.flush();
-        return user;
     }
 
     /**
@@ -213,17 +179,4 @@ public class UserDAO extends AbstractDAO {
                 .getResultList();
     }
 
-    /**
-     * Récupère tous les utilisateurs.
-     */
-    public java.util.List<User> findAll() {
-        return em.createQuery("SELECT u FROM User u", User.class).getResultList();
-    }
-
-    /**
-     * Supprime un utilisateur par son ID.
-     */
-    public void deleteById(Long id) {
-        findById(id).ifPresent(em::remove);
-    }
 }

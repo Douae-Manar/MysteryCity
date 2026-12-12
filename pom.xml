@@ -80,13 +80,6 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- BCrypt pour le hashage des mots de passe -->
-        <dependency>
-            <groupId>org.mindrot</groupId>
-            <artifactId>jbcrypt</artifactId>
-            <version>0.4</version>
-        </dependency>
-
         <!-- JUnit 5 pour les tests -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

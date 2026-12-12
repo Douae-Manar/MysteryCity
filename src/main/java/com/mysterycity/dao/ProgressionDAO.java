@@ -25,7 +25,11 @@ import java.util.Optional;
  * ============================================================================
  */
 @ApplicationScoped
-public class ProgressionDAO extends AbstractDAO {
+public class ProgressionDAO extends GenericDAO<Progression> {
+
+    public ProgressionDAO() {
+        super(Progression.class);
+    }
 
     /**
      * Renvoie toutes les progressions d'un joueur, triées par ordre de la ville.
@@ -40,7 +44,7 @@ public class ProgressionDAO extends AbstractDAO {
                 "SELECT p FROM Progression p " +
                 "JOIN FETCH p.challenge " +
                 "WHERE p.user.id = :uid " +
-                "ORDER BY p.challenge.orderIndex ASC", Progression.class)
+                "ORDER BY p.challenge.sortOrder ASC", Progression.class)
                 .setParameter("uid", userId)
                 .getResultList();
     }
@@ -106,7 +110,7 @@ public class ProgressionDAO extends AbstractDAO {
 
         // Récupère le défi suivant (order_index + 1)
         List<Challenge> nextList = em.createQuery(
-                "SELECT c FROM Challenge c WHERE c.orderIndex = :i AND c.active = true",
+                "SELECT c FROM Challenge c WHERE c.sortOrder = :i AND c.active = true",
                 Challenge.class)
                 .setParameter("i", current.getOrderIndex() + 1)
                 .getResultList();
@@ -128,7 +132,7 @@ public class ProgressionDAO extends AbstractDAO {
     public void unlockFirst(com.mysterycity.entity.User user) {
         List<Challenge> firsts = em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.active = true " +
-                "ORDER BY c.orderIndex ASC", Challenge.class)
+                "ORDER BY c.sortOrder ASC", Challenge.class)
                 .setMaxResults(1)
                 .getResultList();
         if (!firsts.isEmpty()) {
@@ -172,7 +176,6 @@ public class ProgressionDAO extends AbstractDAO {
         return n != null ? n.intValue() : 0;
     }
 
-    // Méthodes pour compatibilité avec model/
     public Optional<Progression> findByUserAndLocation(Long userId, com.mysterycity.entity.Progression.Location location) {
         List<Progression> list = em.createQuery(
                 "SELECT p FROM Progression p WHERE p.user.id = :uid AND p.location = :loc",

@@ -6,6 +6,8 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Traduit les exceptions métier non catchées en codes HTTP cohérents :
@@ -15,6 +17,8 @@ import java.util.Map;
  */
 @Provider
 public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
+
+    private static final Logger LOG = Logger.getLogger(ApiExceptionMapper.class.getName());
 
     @Override
     public Response toResponse(RuntimeException e) {
@@ -30,6 +34,9 @@ public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
             status = Response.Status.INTERNAL_SERVER_ERROR.getStatusCode();
         }
         String message = status == 500 ? "erreur_interne" : e.getMessage();
+        if (status == 500) {
+            LOG.log(Level.SEVERE, "Erreur REST interne", e);
+        }
         return Response.status(status)
                 .type(MediaType.APPLICATION_JSON)
                 .entity(Map.of("erreur", message != null ? message : "erreur"))

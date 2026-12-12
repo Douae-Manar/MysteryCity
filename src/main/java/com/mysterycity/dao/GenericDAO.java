@@ -1,20 +1,15 @@
 package com.mysterycity.dao;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.criteria.CriteriaQuery;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * DAO générique implémentant les opérations CRUD de base pour toutes les entités.
- * Utilise l'injection de l'EntityManager via @PersistenceContext (EJB/JPA pattern).
+ * Fournit create/update/delete/findById/findAll/count mutualisés.
  * @param <T> Le type de l'entité
  */
-public abstract class GenericDAO<T> {
-
-    @PersistenceContext
-    protected EntityManager em;
+public abstract class GenericDAO<T> extends AbstractDAO {
 
     private final Class<T> entityClass;
 

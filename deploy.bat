@@ -11,7 +11,7 @@ REM ============================================================================
 setlocal enabledelayedexpansion
 
 REM Configuration
-set WILDFLY_HOME=C:\wildfly
+set WILDFLY_HOME=C:\Users\HP\Downloads\wildfly-41.0.1.Final\wildfly-41.0.1.Final
 set PROJECT_DIR=%~dp0
 set WAR_FILE=%PROJECT_DIR%target\mysterycity.war
 set DEPLOY_DIR=%WILDFLY_HOME%\standalone\deployments
@@ -45,7 +45,7 @@ echo.
 
 REM Copier le WAR dans le dossier de déploiement
 echo Copie du WAR vers %DEPLOY_DIR%...
-copy /Y "%WAR_FILE%" "%DEPLOY_DIR%\mysterycity.war"
+copy /Y "%WAR_FILE%" "%DEPLOY_DIR%\mystery-city-backend.war"
 
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Erreur lors de la copie du WAR
@@ -58,7 +58,7 @@ echo.
 
 REM Créer le fichier .dodeploy pour forcer le déploiement
 echo Creation du fichier .dodeploy...
-echo. > "%DEPLOY_DIR%\mysterycity.war.dodeploy"
+echo. > "%DEPLOY_DIR%\mystery-city-backend.war.dodeploy"
 
 echo ============================================================
 echo    Deploiement termine !

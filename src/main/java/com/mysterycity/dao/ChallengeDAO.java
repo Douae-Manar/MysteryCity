@@ -21,7 +21,11 @@ import java.util.Optional;
  * ============================================================================
  */
 @ApplicationScoped
-public class ChallengeDAO extends AbstractDAO {
+public class ChallengeDAO extends GenericDAO<Challenge> {
+
+    public ChallengeDAO() {
+        super(Challenge.class);
+    }
 
     /**
      * Liste tous les défis ACTIFS, triés par ordre de la ville (RG04).
@@ -32,7 +36,7 @@ public class ChallengeDAO extends AbstractDAO {
      */
     public List<Challenge> findAllActive() {
         return em.createQuery(
-                "SELECT c FROM Challenge c WHERE c.active = true ORDER BY c.orderIndex ASC",
+                "SELECT c FROM Challenge c WHERE c.active = true ORDER BY c.sortOrder ASC",
                 Challenge.class)
                 .getResultList();
     }
@@ -43,16 +47,17 @@ public class ChallengeDAO extends AbstractDAO {
      */
     public List<Challenge> findAll() {
         return em.createQuery(
-                "SELECT c FROM Challenge c ORDER BY c.orderIndex ASC", Challenge.class)
+                "SELECT c FROM Challenge c ORDER BY c.sortOrder ASC", Challenge.class)
                 .getResultList();
     }
 
     /**
-     * Recherche un défi par son ID.
+     * Recherche un défi par son ID (null-safe).
      */
+    @Override
     public Optional<Challenge> findById(Long id) {
         if (id == null) return Optional.empty();
-        return Optional.ofNullable(em.find(Challenge.class, id));
+        return super.findById(id);
     }
 
     /**
@@ -62,7 +67,7 @@ public class ChallengeDAO extends AbstractDAO {
      */
     public Optional<Challenge> findByOrderIndex(int orderIndex) {
         List<Challenge> list = em.createQuery(
-                "SELECT c FROM Challenge c WHERE c.orderIndex = :i AND c.active = true ORDER BY c.id ASC",
+                "SELECT c FROM Challenge c WHERE c.sortOrder = :i AND c.active = true ORDER BY c.id ASC",
                 Challenge.class)
                 .setParameter("i", orderIndex)
                 .setMaxResults(1)
@@ -77,7 +82,7 @@ public class ChallengeDAO extends AbstractDAO {
     public Optional<Challenge> findFirstActive() {
         List<Challenge> list = em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.active = true " +
-                "ORDER BY c.orderIndex ASC, c.id ASC", Challenge.class)
+                "ORDER BY c.sortOrder ASC, c.id ASC", Challenge.class)
                 .setMaxResults(1)
                 .getResultList();
         return list.stream().findFirst();
@@ -93,19 +98,10 @@ public class ChallengeDAO extends AbstractDAO {
     }
 
     // ==================================================================
-    // ÉCRITURES (CRUD admin) — écrites par le Membre 1 après fusion.
+    // Activation / désactivation (admin)
     // ==================================================================
-    public Challenge create(Challenge c) { em.persist(c); return c; }
-    public Challenge update(Challenge c) { return em.merge(c); }
     public void setActive(Long id, boolean active) {
-        Challenge c = em.find(Challenge.class, id);
-        if (c != null) c.setActive(active);
-    }
-    public boolean delete(Long id) {
-        Challenge c = em.find(Challenge.class, id);
-        if (c == null) return false;
-        em.remove(c);
-        return true;
+        findById(id).ifPresent(c -> c.setActive(active));
     }
 
     // Méthodes pour compatibilité avec model/

@@ -2,11 +2,11 @@ package com.mysterycity.service;
 
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.User;
+import com.mysterycity.util.PasswordUtil;
 import com.mysterycity.websocket.LeaderboardWebSocket;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-import org.mindrot.jbcrypt.BCrypt;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,26 +21,8 @@ public class UserService {
     @Inject
     private UserDAO userDAO;
 
-    /**
-     * Crée un nouvel utilisateur.
-     * @param username Le nom d'utilisateur
-     * @param email L'email
-     * @param password Le mot de passe (sera hashé avec BCrypt)
-     * @return L'utilisateur créé
-     * @throws IllegalArgumentException si le nom d'utilisateur ou l'email existe déjà
-     */
-    @Transactional
-    public User registerUser(String username, String email, String password) {
-        if (userDAO.existsByUsername(username)) {
-            throw new IllegalArgumentException("Le nom d'utilisateur existe déjà");
-        }
-        if (userDAO.existsByEmail(email)) {
-            throw new IllegalArgumentException("L'email existe déjà");
-        }
-
-        User user = new User(username, email, hashPassword(password));
-        return userDAO.create(user);
-    }
+    @Inject
+    private PasswordUtil passwordUtil;
 
     /**
      * Connexion OAuth Google : retrouve l'utilisateur par email, sinon le crée.
@@ -54,6 +36,9 @@ public class UserService {
         Optional<User> existant = userDAO.findByEmail(email);
         if (existant.isPresent()) {
             User u = existant.get();
+            if (!Boolean.TRUE.equals(u.getActive())) {
+                throw new IllegalStateException("compte_desactive");
+            }
             u.setProvider("GOOGLE");
             u.setProviderId(providerId);
             return userDAO.update(u);
@@ -69,25 +54,10 @@ public class UserService {
             username = base + (++suffixe);
         }
 
-        User user = new User(username, email, hashPassword(java.util.UUID.randomUUID().toString()));
+        User user = new User(username, email, passwordUtil.hash(java.util.UUID.randomUUID().toString()));
         user.setProvider("GOOGLE");
         user.setProviderId(providerId);
         return userDAO.create(user);
-    }
-
-    /**
-     * Authentifie un utilisateur par nom d'utilisateur et mot de passe.
-     * @param username Le nom d'utilisateur
-     * @param password Le mot de passe
-     * @return Optional contenant l'utilisateur si authentifié
-     */
-    public Optional<User> authenticate(String username, String password) {
-        Optional<User> user = userDAO.findByUsername(username);
-        if (user.isPresent() && BCrypt.checkpw(password, user.get().getPassword())) {
-            userDAO.updateLastLogin(user.get());
-            return user;
-        }
-        return Optional.empty();
     }
 
     /**
@@ -118,31 +88,6 @@ public class UserService {
         return userDAO.findById(userId);
     }
 
-    /** Utilisateur par email — pour le flux de réinitialisation de mot de passe. */
-    public Optional<User> getUserByEmail(String email) {
-        return userDAO.findByEmail(email);
-    }
-
-    /**
-     * Définit un nouveau mot de passe sans exiger l'ancien (reset par jeton).
-     * Ne s'applique qu'aux comptes locaux (provider != GOOGLE).
-     */
-    @Transactional
-    public boolean reinitialiserMotDePasse(Long userId, String nouveau) {
-        if (nouveau == null || nouveau.length() < 6) return false;
-        Optional<User> opt = userDAO.findById(userId);
-        if (opt.isEmpty() || "GOOGLE".equals(opt.get().getProvider())) return false;
-        User u = opt.get();
-        u.setPassword(hashPassword(nouveau));
-        userDAO.update(u);
-        return true;
-    }
-
-    /**
-     * Retourne un utilisateur par son nom d'utilisateur.
-     * @param username Le nom d'utilisateur
-     * @return Optional contenant l'utilisateur si trouvé
-     */
     /**
      * Recherche des joueurs par début de pseudo (invitation en room, D.10).
      * @param debut Début du pseudo (3 lettres minimum)
@@ -168,7 +113,7 @@ public class UserService {
      */
     public boolean verifierMotDePasse(Long userId, String password) {
         return userDAO.findById(userId)
-                .map(u -> password != null && BCrypt.checkpw(password, u.getPassword()))
+                .map(u -> password != null && passwordUtil.verify(password, u.getPassword()))
                 .orElse(false);
     }
 
@@ -183,21 +128,25 @@ public class UserService {
             return false;
         }
         User u = opt.get();
-        if (!BCrypt.checkpw(ancien, u.getPassword())) {
+        if (!passwordUtil.verify(ancien, u.getPassword())) {
             return false;
         }
-        u.setPassword(hashPassword(nouveau));
+        u.setPassword(passwordUtil.hash(nouveau));
         userDAO.update(u);
         return true;
     }
 
     /**
-     * Supprime un utilisateur.
+     * Désactive un compte (soft delete) : l'historique de jeu est préservé
+     * et l'utilisateur ne peut plus se connecter.
      * @param userId L'ID de l'utilisateur
      */
     @Transactional
     public void deleteUser(Long userId) {
-        userDAO.deleteById(userId);
+        userDAO.findById(userId).ifPresent(u -> {
+            u.setActive(false);
+            userDAO.update(u);
+        });
     }
 
     /**
@@ -213,18 +162,9 @@ public class UserService {
             u.setEmail("deleted_" + u.getId() + "@deleted.local");
             // Hash aléatoire inutilisable : la colonne est NOT NULL et le compte
             // ne pourra plus jamais être connecté (RG — anonymisation BK-19)
-            u.setPassword(BCrypt.hashpw(java.util.UUID.randomUUID().toString(), BCrypt.gensalt()));
+            u.setPassword(passwordUtil.hash(java.util.UUID.randomUUID().toString()));
             u.setActive(false);
             userDAO.update(u);
         });
-    }
-
-    /**
-     * Hash un mot de passe avec BCrypt.
-     * @param password Le mot de passe en clair
-     * @return Le mot de passe hashé
-     */
-    private String hashPassword(String password) {
-        return BCrypt.hashpw(password, BCrypt.gensalt());
     }
 }

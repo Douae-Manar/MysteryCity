@@ -1,22 +1,36 @@
 @echo off
+setlocal enabledelayedexpansion
+REM ============================================================================
+REM start_all.bat — Demarre MySQL (port 3306) + WildFly pour Mystery City
+REM ============================================================================
 echo ==================================================
 echo Demarrage de Mystery City - MySQL + WildFly
 echo ==================================================
 echo.
-echo [1/2] Demarrage de MySQL Community Server 26.10...
-cd "C:\Program Files\MySQL\MySQL Server 26.10\bin"
-start "MySQL Community Server" mysqld --datadir="C:\Users\HP\mysql_data" --port=3307 --console
-timeout /t 3 /nobreak > nul
-echo MySQL demarre sur port 3307...
+
+REM [1/2] MySQL sur le port 3306 (service ou mysqld)
+call "%~dp0start_mysql.bat"
+if %errorlevel% neq 0 (
+    echo [ERREUR] MySQL n'a pas pu demarrer. Arret.
+    pause
+    exit /b 1
+)
 echo.
+
+REM [2/2] WildFly
+if not exist "C:\Users\HP\Downloads\wildfly-41.0.1.Final\wildfly-41.0.1.Final\bin\standalone.bat" (
+    echo [ERREUR] WildFly introuvable dans Downloads\wildfly-41.0.1.Final
+    echo Modifiez le chemin WILDFLY_BIN dans ce script.
+    pause
+    exit /b 1
+)
 echo [2/2] Demarrage de WildFly 41.0.1.Final...
-cd "C:\Users\HP\Downloads\wildfly-41.0.1.Final\wildfly-41.0.1.Final\bin"
-start "WildFly Server" standalone.bat
+start "WildFly Server" "C:\Users\HP\Downloads\wildfly-41.0.1.Final\wildfly-41.0.1.Final\bin\standalone.bat"
 echo WildFly demarre...
 echo.
 echo ==================================================
-echo Systeme ready !
-echo Application: http://localhost:8080/mysterycity/
+echo Systeme pret !
+echo Application : http://localhost:8080/mysterycity/
 echo ==================================================
 echo.
 echo Ne fermez pas les fenetres MySQL et WildFly tant que vous utilisez l'application.
