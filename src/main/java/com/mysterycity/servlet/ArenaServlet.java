@@ -2,10 +2,9 @@ package com.mysterycity.servlet;
 
 import com.mysterycity.dao.ChallengeDAO;
 import com.mysterycity.dao.UserDAO;
-import com.mysterycity.enums.ChallengeType;
-import com.mysterycity.model.Attempt;
-import com.mysterycity.model.Challenge;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.Attempt;
+import com.mysterycity.entity.Challenge;
+import com.mysterycity.entity.User;
 import com.mysterycity.service.ArenaService;
 import com.mysterycity.service.ProgressionService;
 import com.mysterycity.util.GameResult;
@@ -62,7 +61,7 @@ public class ArenaServlet extends HttpServlet {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Défi introuvable");
             return;
         }
-        if (challenge.getType() != ChallengeType.ARENA) {
+        if (challenge.getType() != Challenge.ChallengeType.ESCAPE_ROOM && challenge.getType() != Challenge.ChallengeType.TRAITOR) {
             response.sendRedirect(request.getContextPath()
                     + ServletHelper.routeForType(challenge.getType()) + "?id=" + challengeId);
             return;

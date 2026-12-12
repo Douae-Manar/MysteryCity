@@ -3,11 +3,10 @@ package com.mysterycity.servlet;
 import com.mysterycity.dao.ChallengeDAO;
 import com.mysterycity.dao.QuestionDAO;
 import com.mysterycity.dao.UserDAO;
-import com.mysterycity.enums.ChallengeType;
-import com.mysterycity.model.Attempt;
-import com.mysterycity.model.Challenge;
-import com.mysterycity.model.Question;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.Attempt;
+import com.mysterycity.entity.Challenge;
+import com.mysterycity.entity.Question;
+import com.mysterycity.entity.User;
 import com.mysterycity.service.LogicService;
 import com.mysterycity.service.ProgressionService;
 import com.mysterycity.util.GameResult;
@@ -65,7 +64,7 @@ public class LogicServlet extends HttpServlet {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Défi introuvable");
             return;
         }
-        if (challenge.getType() != ChallengeType.LOGIC) {
+        if (challenge.getType() != Challenge.ChallengeType.ENIGME) {
             response.sendRedirect(request.getContextPath()
                     + ServletHelper.routeForType(challenge.getType()) + "?id=" + challengeId);
             return;

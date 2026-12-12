@@ -2,7 +2,7 @@ package com.mysterycity.servlet;
 
 import com.mysterycity.service.FeedbackService;
 import com.mysterycity.enums.FeedbackCategory;
-import com.mysterycity.model.Feedback;
+import com.mysterycity.entity.Feedback;
 import jakarta.inject.Inject;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;

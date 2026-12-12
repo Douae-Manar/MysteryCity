@@ -149,7 +149,7 @@ public class UserService {
      * @return Liste des utilisateurs correspondants
      */
     public List<User> rechercherJoueurs(String debut) {
-        return userDAO.rechercherParPseudo(debut);
+        return userDAO.rechercherParPseudoDebut(debut);
     }
 
     /**

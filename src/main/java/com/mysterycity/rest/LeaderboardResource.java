@@ -1,7 +1,7 @@
 package com.mysterycity.rest;
 
 import com.mysterycity.dao.LeaderboardDAO;
-import com.mysterycity.model.LeaderboardEntry;
+import com.mysterycity.dto.LeaderboardEntry;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;

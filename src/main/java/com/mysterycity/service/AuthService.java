@@ -2,7 +2,7 @@ package com.mysterycity.service;
 
 import com.mysterycity.dao.ProgressionDAO;
 import com.mysterycity.dao.UserDAO;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.User;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -69,7 +69,7 @@ public class AuthService {
         }
 
         User u = new User(uniqueUsername(name), email.toLowerCase(), null,
-                com.mysterycity.enums.UserRole.PLAYER);
+                User.UserRole.USER);
         u.setGoogleId(googleId);
         User saved = userDAO.create(u);
         progressionDAO.unlockFirst(saved);
@@ -112,7 +112,7 @@ public class AuthService {
 
         User u = new User(uniqueUsername(name),
                 (email != null ? email : facebookId + "@facebook.mc").toLowerCase(),
-                null, com.mysterycity.enums.UserRole.PLAYER);
+                null, User.UserRole.USER);
         u.setFacebookId(facebookId);
         User saved = userDAO.create(u);
         progressionDAO.unlockFirst(saved);

@@ -1,6 +1,6 @@
 package com.mysterycity.rest;
 
-import com.mysterycity.model.User;
+import com.mysterycity.entity.User;
 import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;

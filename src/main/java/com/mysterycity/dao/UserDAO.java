@@ -1,6 +1,6 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.model.User;
+import com.mysterycity.entity.User;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.Optional;
@@ -155,5 +155,75 @@ public class UserDAO extends AbstractDAO {
         return findById(userId)
                 .map(User::getTotalXp)
                 .orElse(0);
+    }
+
+    /**
+     * Vérifie si un utilisateur existe par son pseudo.
+     */
+    public boolean existsByUsername(String username) {
+        return findByUsername(username).isPresent();
+    }
+
+    /**
+     * Vérifie si un utilisateur existe par son email.
+     */
+    public boolean existsByEmail(String email) {
+        return findByEmail(email).isPresent();
+    }
+
+    /**
+     * Met à jour la date de dernière connexion.
+     */
+    public void updateLastLogin(User user) {
+        if (user != null) {
+            user.setLastLogin(java.time.LocalDateTime.now());
+            update(user);
+        }
+    }
+
+    /**
+     * Récupère les N utilisateurs avec le plus d'XP.
+     */
+    public java.util.List<User> findTopByTotalXp(int limit) {
+        return em.createQuery(
+                "SELECT u FROM User u ORDER BY u.totalXp DESC", User.class)
+                .setMaxResults(limit)
+                .getResultList();
+    }
+
+    /**
+     * Recherche un utilisateur par son pseudo (ancien nom pour compatibilité).
+     */
+    public Optional<User> rechercherParPseudo(String username) {
+        return findByUsername(username);
+    }
+
+    /**
+     * Recherche des utilisateurs par début de pseudo (pour invitation en room).
+     */
+    public java.util.List<User> rechercherParPseudoDebut(String debut) {
+        if (debut == null || debut.length() < 3) {
+            return java.util.Collections.emptyList();
+        }
+        return em.createQuery(
+                "SELECT u FROM User u WHERE LOWER(u.username) LIKE :debut AND u.active = true ORDER BY u.username",
+                User.class)
+                .setParameter("debut", debut.toLowerCase() + "%")
+                .setMaxResults(10)
+                .getResultList();
+    }
+
+    /**
+     * Récupère tous les utilisateurs.
+     */
+    public java.util.List<User> findAll() {
+        return em.createQuery("SELECT u FROM User u", User.class).getResultList();
+    }
+
+    /**
+     * Supprime un utilisateur par son ID.
+     */
+    public void deleteById(Long id) {
+        findById(id).ifPresent(em::remove);
     }
 }

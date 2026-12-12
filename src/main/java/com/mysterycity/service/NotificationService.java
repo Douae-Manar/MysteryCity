@@ -1,7 +1,7 @@
 package com.mysterycity.service;
 
 import com.mysterycity.dao.NotificationDAO;
-import com.mysterycity.model.Notification;
+import com.mysterycity.entity.Notification;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -46,5 +46,46 @@ public class NotificationService {
     @Transactional
     public void deleteNotification(Long id) {
         notificationDAO.delete(id);
+    }
+
+    // Méthodes pour compatibilité avec model/
+    @Transactional
+    public void notifyXpGained(Long userId, int xp) {
+        // TODO: implémenter si nécessaire
+    }
+
+    @Transactional
+    public void notifyChallengeCompleted(Long userId, String challengeName) {
+        // TODO: implémenter si nécessaire
+    }
+
+    @Transactional
+    public void notifyLevelUp(Long userId, int newLevel) {
+        // TODO: implémenter si nécessaire
+    }
+
+    @Transactional
+    public void notifyLevelUp(Long userId, Integer newLevel) {
+        notifyLevelUp(userId, newLevel != null ? newLevel : 0);
+    }
+
+    @Transactional
+    public void notifyGameStarted(Long userId, String gameName) {
+        // TODO: implémenter si nécessaire
+    }
+
+    @Transactional
+    public void notifyGameCompleted(Long userId, String gameName) {
+        // TODO: implémenter si nécessaire
+    }
+
+    @Transactional
+    public void notifyLocationUnlocked(Long userId, String locationName) {
+        // TODO: implémenter si nécessaire
+    }
+
+    @Transactional
+    public void notifyGameInvitation(Long userId, String gameName, String roomName) {
+        // TODO: implémenter si nécessaire
     }
 }

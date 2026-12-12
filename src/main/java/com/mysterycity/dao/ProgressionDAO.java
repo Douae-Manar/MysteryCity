@@ -1,8 +1,8 @@
 package com.mysterycity.dao;
 
 import com.mysterycity.enums.ProgressionStatus;
-import com.mysterycity.model.Challenge;
-import com.mysterycity.model.Progression;
+import com.mysterycity.entity.Challenge;
+import com.mysterycity.entity.Progression;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.List;
@@ -68,11 +68,11 @@ public class ProgressionDAO extends AbstractDAO {
      * Récupère ou crée la progression d'un joueur sur un défi.
      * Si elle n'existe pas, on crée une ligne avec le statut initial indiqué.
      */
-    public Progression getOrCreate(Challenge challenge, com.mysterycity.model.User user) {
+    public Progression getOrCreate(Challenge challenge, com.mysterycity.entity.User user) {
         return getOrCreate(challenge, user, ProgressionStatus.LOCKED);
     }
 
-    public Progression getOrCreate(Challenge challenge, com.mysterycity.model.User user,
+    public Progression getOrCreate(Challenge challenge, com.mysterycity.entity.User user,
                                    ProgressionStatus initialStatus) {
         return findByUserChallenge(user.getId(), challenge.getId())
                 .orElseGet(() -> {
@@ -101,7 +101,7 @@ public class ProgressionDAO extends AbstractDAO {
      * Débloque l'étape suivante (passe de LOCKED à AVAILABLE).
      * Ne fait rien si l'étape passée en paramètre n'existe pas.
      */
-    public void unlockNext(Challenge current, com.mysterycity.model.User user) {
+    public void unlockNext(Challenge current, com.mysterycity.entity.User user) {
         if (current == null) return;
 
         // Récupère le défi suivant (order_index + 1)
@@ -125,7 +125,7 @@ public class ProgressionDAO extends AbstractDAO {
      * Débloque la première étape pour un nouvel utilisateur (inscription).
      * Appelé par AuthService (Membre 1) après la création du compte.
      */
-    public void unlockFirst(com.mysterycity.model.User user) {
+    public void unlockFirst(com.mysterycity.entity.User user) {
         List<Challenge> firsts = em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.active = true " +
                 "ORDER BY c.orderIndex ASC", Challenge.class)
@@ -170,5 +170,26 @@ public class ProgressionDAO extends AbstractDAO {
                 .setParameter("st", ProgressionStatus.COMPLETED)
                 .getSingleResult();
         return n != null ? n.intValue() : 0;
+    }
+
+    // Méthodes pour compatibilité avec model/
+    public Optional<Progression> findByUserAndLocation(Long userId, com.mysterycity.entity.Progression.Location location) {
+        List<Progression> list = em.createQuery(
+                "SELECT p FROM Progression p WHERE p.user.id = :uid AND p.location = :loc",
+                Progression.class)
+                .setParameter("uid", userId)
+                .setParameter("loc", location)
+                .setMaxResults(1)
+                .getResultList();
+        return list.stream().findFirst();
+    }
+
+    public Progression saveOrUpdate(Progression p) {
+        if (p.getId() == null) {
+            em.persist(p);
+        } else {
+            p = em.merge(p);
+        }
+        return p;
     }
 }

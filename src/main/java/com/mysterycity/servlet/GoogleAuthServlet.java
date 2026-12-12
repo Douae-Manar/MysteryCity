@@ -1,7 +1,7 @@
 package com.mysterycity.servlet;
 
 import com.mysterycity.filter.AuthFilter;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.User;
 import jakarta.inject.Inject;
 import jakarta.json.Json;
 import jakarta.json.JsonObject;

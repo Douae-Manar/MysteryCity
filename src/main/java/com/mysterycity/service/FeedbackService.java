@@ -1,7 +1,7 @@
 package com.mysterycity.service;
 
 import com.mysterycity.dao.FeedbackDAO;
-import com.mysterycity.model.Feedback;
+import com.mysterycity.entity.Feedback;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;

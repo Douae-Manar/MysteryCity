@@ -1,4 +1,4 @@
-package com.mysterycity.model;
+package com.mysterycity.dto;
 
 import java.io.Serializable;
 

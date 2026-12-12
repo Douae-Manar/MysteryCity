@@ -1,6 +1,6 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.model.Feedback;
+import com.mysterycity.entity.Feedback;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.List;
@@ -74,5 +74,36 @@ public class FeedbackDAO extends AbstractDAO {
                 Double.class)
                 .getSingleResult();
         return avg != null ? avg : 0.0;
+    }
+
+    // Méthodes pour compatibilité avec model/
+    public boolean existsByUserAndSession(Long userId, Long sessionId) {
+        Long count = em.createQuery(
+                "SELECT COUNT(f) FROM Feedback f WHERE f.user.id = :uid AND f.sessionId = :sid",
+                Long.class)
+                .setParameter("uid", userId)
+                .setParameter("sid", sessionId)
+                .getSingleResult();
+        return count != null && count > 0;
+    }
+
+    public List<Feedback> findByUser(Long userId) {
+        return em.createQuery(
+                "SELECT f FROM Feedback f WHERE f.user.id = :uid ORDER BY f.createdAt DESC",
+                Feedback.class)
+                .setParameter("uid", userId)
+                .getResultList();
+    }
+
+    public List<Feedback> findBySession(Long sessionId) {
+        return em.createQuery(
+                "SELECT f FROM Feedback f WHERE f.sessionId = :sid ORDER BY f.createdAt DESC",
+                Feedback.class)
+                .setParameter("sid", sessionId)
+                .getResultList();
+    }
+
+    public void deleteById(Long id) {
+        delete(id);
     }
 }

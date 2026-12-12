@@ -2,9 +2,9 @@ package com.mysterycity.servlet;
 
 import com.mysterycity.dao.ChallengeDAO;
 import com.mysterycity.dao.UserDAO;
-import com.mysterycity.model.Challenge;
-import com.mysterycity.model.Progression;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.Challenge;
+import com.mysterycity.entity.Progression;
+import com.mysterycity.entity.User;
 import com.mysterycity.service.ProgressionService;
 import jakarta.inject.Inject;
 import jakarta.servlet.ServletException;

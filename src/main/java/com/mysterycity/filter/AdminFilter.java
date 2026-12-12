@@ -1,6 +1,6 @@
 package com.mysterycity.filter;
 
-import com.mysterycity.model.User;
+import com.mysterycity.entity.User;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;

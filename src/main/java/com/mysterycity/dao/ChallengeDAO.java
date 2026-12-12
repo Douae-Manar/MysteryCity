@@ -1,6 +1,6 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.model.Challenge;
+import com.mysterycity.entity.Challenge;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.List;
@@ -94,13 +94,43 @@ public class ChallengeDAO extends AbstractDAO {
 
     // ==================================================================
     // ÉCRITURES (CRUD admin) — écrites par le Membre 1 après fusion.
-    // Je laisse ici les signatures commentées pour fixer le contrat.
     // ==================================================================
-    // public Challenge create(Challenge c) { em.persist(c); return c; }
-    // public Challenge update(Challenge c) { return em.merge(c); }
-    // public void setActive(Long id, boolean active) { ... }
-    // public boolean delete(Long id) {
-    //     // RG04 : refuser la suppression si des tentatives existent
-    //     // (proposer la désactivation — voir scénario SA04)
-    // }
+    public Challenge create(Challenge c) { em.persist(c); return c; }
+    public Challenge update(Challenge c) { return em.merge(c); }
+    public void setActive(Long id, boolean active) {
+        Challenge c = em.find(Challenge.class, id);
+        if (c != null) c.setActive(active);
+    }
+    public boolean delete(Long id) {
+        Challenge c = em.find(Challenge.class, id);
+        if (c == null) return false;
+        em.remove(c);
+        return true;
+    }
+
+    // Méthodes pour compatibilité avec model/
+    public List<Challenge> findByLocation(com.mysterycity.entity.Progression.Location location) {
+        return em.createQuery(
+                "SELECT c FROM Challenge c WHERE c.location = :location AND c.active = true ORDER BY c.sortOrder ASC",
+                Challenge.class)
+                .setParameter("location", location)
+                .getResultList();
+    }
+
+    public List<Challenge> findByType(com.mysterycity.entity.Challenge.ChallengeType type) {
+        return em.createQuery(
+                "SELECT c FROM Challenge c WHERE c.type = :type AND c.active = true ORDER BY c.sortOrder ASC",
+                Challenge.class)
+                .setParameter("type", type)
+                .getResultList();
+    }
+
+    public List<Challenge> findByLocationAndLevel(com.mysterycity.entity.Progression.Location location, Integer level) {
+        return em.createQuery(
+                "SELECT c FROM Challenge c WHERE c.location = :location AND c.level = :level AND c.active = true ORDER BY c.sortOrder ASC",
+                Challenge.class)
+                .setParameter("location", location)
+                .setParameter("level", level)
+                .getResultList();
+    }
 }

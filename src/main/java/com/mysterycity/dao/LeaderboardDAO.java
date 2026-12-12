@@ -1,6 +1,6 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.model.LeaderboardEntry;
+import com.mysterycity.dto.LeaderboardEntry;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;

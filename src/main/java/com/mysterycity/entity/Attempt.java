@@ -75,6 +75,13 @@ public class Attempt {
         this.challenge = challenge;
     }
 
+    public Attempt(User user, Challenge challenge, Integer score, Boolean completed, Integer xpEarned) {
+        this(user, challenge);
+        this.score = score;
+        this.completed = completed;
+        this.xpEarned = xpEarned;
+    }
+
     /**
      * Termine la tentative et calcule le résultat final.
      */
@@ -217,6 +224,15 @@ public class Attempt {
 
     public void setAnswers(List<AttemptAnswer> answers) {
         this.answers = answers;
+    }
+
+    // Alias pour compatibilité avec model/
+    public boolean isSuccess() {
+        return passed;
+    }
+
+    public void setSuccess(boolean success) {
+        this.passed = success;
     }
 
     @Override

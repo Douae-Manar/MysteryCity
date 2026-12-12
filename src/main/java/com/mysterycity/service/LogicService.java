@@ -1,6 +1,6 @@
 package com.mysterycity.service;
 
-import com.mysterycity.model.Question;
+import com.mysterycity.entity.Question;
 import com.mysterycity.util.GameResult;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

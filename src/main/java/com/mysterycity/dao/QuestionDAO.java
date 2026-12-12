@@ -1,6 +1,6 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.model.Question;
+import com.mysterycity.entity.Question;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.ArrayList;
@@ -29,7 +29,7 @@ import java.util.Optional;
  *
  *   En JPQL, faire "SELECT q FROM Question q WHERE q.challenge.id = :cid"
  *   chargerait aussi correctOption. On utilise donc un SELECT NEW
- *   com.mysterycity.model.Question(...) partiel via un constructeur qui ne
+ *   com.mysterycity.entity.Question(...) partiel via un constructeur qui ne
  *   fixe PAS correctOption.
  * ============================================================================
  */
@@ -120,7 +120,83 @@ public class QuestionDAO extends AbstractDAO {
     // ==================================================================
     // ÉCRITURES (CRUD admin) — écrites par le Membre 1 après fusion.
     // ==================================================================
-    // public Question create(Question q) { em.persist(q); return q; }
-    // public Question update(Question q) { return em.merge(q); }
-    // public void delete(Long id) { findById(id).ifPresent(em::remove); }
+    public Question create(Question q) { em.persist(q); return q; }
+    public Question update(Question q) { return em.merge(q); }
+    public void delete(Long id) { findById(id).ifPresent(em::remove); }
+
+    // Méthodes pour compatibilité avec model/
+    public List<Question> findByChallenge(Long challengeId) {
+        return em.createQuery(
+                "SELECT q FROM Question q WHERE q.challenge.id = :cid ORDER BY q.sortOrder ASC",
+                Question.class)
+                .setParameter("cid", challengeId)
+                .getResultList();
+    }
+
+    public List<String> findQuestionTextsAlreadySeenInChallenge(Long userId, Long challengeId) {
+        return em.createQuery(
+                "SELECT DISTINCT q.questionText FROM Question q, AttemptAnswer aa, Attempt a " +
+                "WHERE aa.question = q AND aa.attempt = a AND a.user.id = :userId AND q.challenge.id = :challengeId",
+                String.class)
+                .setParameter("userId", userId)
+                .setParameter("challengeId", challengeId)
+                .getResultList();
+    }
+
+    public List<Long> findQuestionIdsAlreadySeenInChallenge(Long userId, Long challengeId) {
+        return em.createQuery(
+                "SELECT DISTINCT q.id FROM Question q, AttemptAnswer aa, Attempt a " +
+                "WHERE aa.question = q AND aa.attempt = a AND a.user.id = :userId AND q.challenge.id = :challengeId",
+                Long.class)
+                .setParameter("userId", userId)
+                .setParameter("challengeId", challengeId)
+                .getResultList();
+    }
+
+    public List<Question> findShuffledByChallengeExcluding(Long challengeId, List<Long> excludeIds) {
+        return em.createQuery(
+                "SELECT q FROM Question q WHERE q.challenge.id = :cid AND q.id NOT IN :excludeIds ORDER BY RANDOM()",
+                Question.class)
+                .setParameter("cid", challengeId)
+                .setParameter("excludeIds", excludeIds)
+                .getResultList();
+    }
+
+    public List<String> findQuestionTextsAlreadySeen(Long userId, com.mysterycity.entity.Question.QuestionCategory category) {
+        return em.createQuery(
+                "SELECT DISTINCT q.questionText FROM Question q, AttemptAnswer aa, Attempt a " +
+                "WHERE aa.question = q AND aa.attempt = a AND a.user.id = :userId AND q.category = :category",
+                String.class)
+                .setParameter("userId", userId)
+                .setParameter("category", category)
+                .getResultList();
+    }
+
+    public List<Long> findQuestionIdsAlreadySeen(Long userId, com.mysterycity.entity.Question.QuestionCategory category) {
+        return em.createQuery(
+                "SELECT DISTINCT q.id FROM Question q, AttemptAnswer aa, Attempt a " +
+                "WHERE aa.question = q AND aa.attempt = a AND a.user.id = :userId AND q.category = :category",
+                Long.class)
+                .setParameter("userId", userId)
+                .setParameter("category", category)
+                .getResultList();
+    }
+
+    public List<Question> findRandomByCategoryExcluding(com.mysterycity.entity.Question.QuestionCategory category, Long userId, List<Long> excludeIds) {
+        return em.createQuery(
+                "SELECT q FROM Question q WHERE q.category = :category AND q.id NOT IN :excludeIds ORDER BY RANDOM()",
+                Question.class)
+                .setParameter("category", category)
+                .setParameter("excludeIds", excludeIds)
+                .setMaxResults(10)
+                .getResultList();
+    }
+
+    public List<Question> findByCategoryAndActive(com.mysterycity.entity.Question.QuestionCategory category) {
+        return em.createQuery(
+                "SELECT q FROM Question q WHERE q.category = :category AND q.active = true ORDER BY q.sortOrder ASC",
+                Question.class)
+                .setParameter("category", category)
+                .getResultList();
+    }
 }

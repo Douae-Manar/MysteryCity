@@ -1,7 +1,7 @@
 package com.mysterycity.servlet;
 
-import com.mysterycity.enums.ChallengeType;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.User;
+import com.mysterycity.entity.Challenge;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
@@ -95,13 +95,14 @@ public final class ServletHelper {
     }
 
     /** Retourne le chemin servlet correspondant à un type de défi. */
-    public static String routeForType(ChallengeType type) {
+    public static String routeForType(Challenge.ChallengeType type) {
         if (type == null) return "/challenges";
         return switch (type) {
-            case QUIZ   -> "/quiz";
+            case QUIZ -> "/quiz";
             case MEMORY -> "/memory";
-            case LOGIC  -> "/logic";
-            case ARENA  -> "/arena";
+            case ENIGME -> "/logic";
+            case TRAITOR -> "/traitor";
+            case ESCAPE_ROOM -> "/escape";
         };
     }
 }

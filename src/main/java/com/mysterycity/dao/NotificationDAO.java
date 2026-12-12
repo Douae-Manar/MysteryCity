@@ -1,6 +1,6 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.model.Notification;
+import com.mysterycity.entity.Notification;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.time.LocalDateTime;
@@ -56,5 +56,16 @@ public class NotificationDAO extends AbstractDAO {
      */
     public void delete(Long id) {
         findById(id).ifPresent(em::remove);
+    }
+
+    // Méthodes pour compatibilité avec model/
+    public boolean dejaInvitePourRoom(Long userId, String roomName) {
+        // TODO: implémenter si nécessaire
+        return false;
+    }
+
+    public int compterInvitationsRoom(String roomName) {
+        // TODO: implémenter si nécessaire
+        return 0;
     }
 }

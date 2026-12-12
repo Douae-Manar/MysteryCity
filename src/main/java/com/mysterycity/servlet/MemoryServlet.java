@@ -2,10 +2,9 @@ package com.mysterycity.servlet;
 
 import com.mysterycity.dao.ChallengeDAO;
 import com.mysterycity.dao.UserDAO;
-import com.mysterycity.enums.ChallengeType;
-import com.mysterycity.model.Attempt;
-import com.mysterycity.model.Challenge;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.Attempt;
+import com.mysterycity.entity.Challenge;
+import com.mysterycity.entity.User;
 import com.mysterycity.service.MemoryService;
 import com.mysterycity.service.ProgressionService;
 import com.mysterycity.util.GameResult;
@@ -69,7 +68,7 @@ public class MemoryServlet extends HttpServlet {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Défi introuvable");
             return;
         }
-        if (challenge.getType() != ChallengeType.MEMORY) {
+        if (challenge.getType() != Challenge.ChallengeType.MEMORY) {
             response.sendRedirect(request.getContextPath()
                     + ServletHelper.routeForType(challenge.getType()) + "?id=" + challengeId);
             return;

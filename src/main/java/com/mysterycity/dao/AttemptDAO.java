@@ -1,7 +1,7 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.model.Attempt;
-import com.mysterycity.model.AttemptAnswer;
+import com.mysterycity.entity.Attempt;
+import com.mysterycity.entity.AttemptAnswer;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.List;
@@ -123,5 +123,39 @@ public class AttemptDAO extends AbstractDAO {
                 .setParameter("uid", userId)
                 .setParameter("cid", challengeId)
                 .getSingleResult();
+    }
+
+    // Méthodes pour compatibilité avec model/
+    public List<Attempt> findRecentByUser(Long userId, int limit) {
+        return em.createQuery(
+                "SELECT a FROM Attempt a WHERE a.user.id = :uid ORDER BY a.startedAt DESC",
+                Attempt.class)
+                .setParameter("uid", userId)
+                .setMaxResults(limit)
+                .getResultList();
+    }
+
+    public Attempt update(Attempt a) {
+        return em.merge(a);
+    }
+
+    // Méthodes pour compatibilité avec model/
+    public List<Attempt> findByUserAndChallenge(Long userId, Long challengeId) {
+        return em.createQuery(
+                "SELECT a FROM Attempt a WHERE a.user.id = :uid AND a.challenge.id = :cid ORDER BY a.startedAt DESC",
+                Attempt.class)
+                .setParameter("uid", userId)
+                .setParameter("cid", challengeId)
+                .getResultList();
+    }
+
+    public boolean existsPassedAttemptForLocation(Long userId, com.mysterycity.entity.Progression.Location location) {
+        Long count = em.createQuery(
+                "SELECT COUNT(a) FROM Attempt a WHERE a.user.id = :uid AND a.challenge.location = :loc AND a.passed = true",
+                Long.class)
+                .setParameter("uid", userId)
+                .setParameter("loc", location)
+                .getSingleResult();
+        return count != null && count > 0;
     }
 }

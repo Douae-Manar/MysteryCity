@@ -1,6 +1,6 @@
 package com.mysterycity.rest;
 
-import com.mysterycity.model.Feedback;
+import com.mysterycity.entity.Feedback;
 import com.mysterycity.service.FeedbackService;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;

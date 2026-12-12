@@ -25,15 +25,24 @@
         <!-- Datasource JNDI configurée dans WildFly (java:/MysqlDS) -->
         <jta-data-source>java:/MysqlDS</jta-data-source>
 
-        <!-- Les entités JPA gérées (voir package com.mysterycity.model) -->
-        <class>com.mysterycity.model.User</class>
-        <class>com.mysterycity.model.Challenge</class>
-        <class>com.mysterycity.model.Question</class>
-        <class>com.mysterycity.model.Attempt</class>
-        <class>com.mysterycity.model.AttemptAnswer</class>
-        <class>com.mysterycity.model.Progression</class>
-        <class>com.mysterycity.model.Notification</class>
-        <class>com.mysterycity.model.Feedback</class>
+        <!-- Les entités JPA gérées (package com.mysterycity.entity) -->
+        <class>com.mysterycity.entity.User</class>
+        <class>com.mysterycity.entity.Challenge</class>
+        <class>com.mysterycity.entity.Question</class>
+        <class>com.mysterycity.entity.Attempt</class>
+        <class>com.mysterycity.entity.AttemptAnswer</class>
+        <class>com.mysterycity.entity.Progression</class>
+        <class>com.mysterycity.entity.Notification</class>
+        <class>com.mysterycity.entity.Feedback</class>
+        <class>com.mysterycity.entity.Enigme</class>
+        <class>com.mysterycity.entity.EscapeClue</class>
+        <class>com.mysterycity.entity.EscapePuzzle</class>
+        <class>com.mysterycity.entity.GameSession</class>
+        <class>com.mysterycity.entity.ParametreJeu</class>
+        <class>com.mysterycity.entity.PasswordResetToken</class>
+        <class>com.mysterycity.entity.SessionPlayer</class>
+        <class>com.mysterycity.entity.TraitorRound</class>
+        <class>com.mysterycity.entity.TraitorVote</class>
 
         <properties>
             <!-- Schéma : on NE crée PAS les tables automatiquement car on les

@@ -6,12 +6,12 @@ import com.mysterycity.dao.ProgressionDAO;
 import com.mysterycity.dao.QuestionDAO;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.enums.ProgressionStatus;
-import com.mysterycity.model.Attempt;
-import com.mysterycity.model.AttemptAnswer;
-import com.mysterycity.model.Challenge;
-import com.mysterycity.model.Progression;
-import com.mysterycity.model.Question;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.Attempt;
+import com.mysterycity.entity.AttemptAnswer;
+import com.mysterycity.entity.Challenge;
+import com.mysterycity.entity.Progression;
+import com.mysterycity.entity.Question;
+import com.mysterycity.entity.User;
 import com.mysterycity.util.GameResult;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -294,8 +294,8 @@ public class ProgressionService {
             for (Question q : managedChallenge.getQuestions()) {
                 String selected = answers.get(q.getId());
                 if (selected == null) continue;
-                boolean correct = scoreFn.apply(q);
-                answerEntities.add(new AttemptAnswer(attempt, q, selected, correct));
+                String correctAnswer = q.getCorrectAnswer();
+                answerEntities.add(new AttemptAnswer(attempt, q, selected, correctAnswer));
             }
             attemptDAO.saveAnswers(attempt, answerEntities);
         }

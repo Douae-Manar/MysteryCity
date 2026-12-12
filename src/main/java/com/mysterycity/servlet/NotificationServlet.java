@@ -1,7 +1,7 @@
 package com.mysterycity.servlet;
 
 import com.mysterycity.service.NotificationService;
-import com.mysterycity.model.Notification;
+import com.mysterycity.entity.Notification;
 import jakarta.inject.Inject;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;

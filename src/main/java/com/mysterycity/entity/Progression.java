@@ -3,6 +3,8 @@ package com.mysterycity.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
+import com.mysterycity.enums.ProgressionStatus;
+
 /**
  * Entité représentant la progression d'un utilisateur dans un lieu spécifique.
  * Chaque utilisateur a une progression par lieu (Bibliothèque, Laboratoire, Forêt, Arène).
@@ -29,6 +31,10 @@ public class Progression {
     @Column(nullable = false, length = 50)
     private Location location;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "challenge_id")
+    private Challenge challenge; // Alias pour compatibilité avec model/
+
     @Column(nullable = false)
     private Boolean unlocked = false;
 
@@ -43,6 +49,16 @@ public class Progression {
 
     @Column(nullable = false)
     private Integer stars = 0; // 0-3 étoiles selon la performance
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ProgressionStatus status = ProgressionStatus.LOCKED;
+
+    @Column(nullable = false)
+    private Integer bestScore = 0;
+
+    @Column(nullable = false)
+    private Boolean rewardGiven = false;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -70,6 +86,14 @@ public class Progression {
         this.location = location;
         // Premier lieu (Bibliothèque) débloqué par défaut
         this.unlocked = (location == Location.BIBLIOTHEQUE);
+    }
+
+    public Progression(User user, Challenge challenge) {
+        this();
+        this.user = user;
+        this.challenge = challenge;
+        this.location = Location.BIBLIOTHEQUE; // Alias
+        this.unlocked = true;
     }
 
     /**
@@ -143,6 +167,14 @@ public class Progression {
         this.location = location;
     }
 
+    public Challenge getChallenge() {
+        return challenge;
+    }
+
+    public void setChallenge(Challenge challenge) {
+        this.challenge = challenge;
+    }
+
     public Boolean getUnlocked() {
         return unlocked;
     }
@@ -181,6 +213,38 @@ public class Progression {
 
     public void setStars(Integer stars) {
         this.stars = stars;
+    }
+
+    public ProgressionStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(ProgressionStatus status) {
+        this.status = status;
+    }
+
+    public Integer getBestScore() {
+        return bestScore;
+    }
+
+    public void setBestScore(Integer bestScore) {
+        this.bestScore = bestScore;
+    }
+
+    public Boolean isRewardGiven() {
+        return rewardGiven;
+    }
+
+    public void setRewardGiven(Boolean rewardGiven) {
+        this.rewardGiven = rewardGiven;
+    }
+
+    public boolean isActive() {
+        return unlocked;
+    }
+
+    public boolean isCompleted() {
+        return isComplete();
     }
 
     public LocalDateTime getCreatedAt() {

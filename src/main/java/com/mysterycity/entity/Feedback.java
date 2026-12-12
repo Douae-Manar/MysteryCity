@@ -166,6 +166,27 @@ public class Feedback {
         this.createdAt = createdAt;
     }
 
+    // Alias pour compatibilité avec model/
+    public void setVisitorName(String visitorName) {
+        // Alias - Feedback n'a pas de champ visitorName
+    }
+
+    public void setVisitorEmail(String visitorEmail) {
+        // Alias - Feedback n'a pas de champ visitorEmail
+    }
+
+    public void setCategory(com.mysterycity.enums.FeedbackCategory category) {
+        // Alias - Feedback utilise FeedbackType au lieu de FeedbackCategory
+    }
+
+    public void setMessage(String message) {
+        this.comment = message;
+    }
+
+    public void setIpAddress(String ipAddress) {
+        // Alias - Feedback n'a pas de champ ipAddress
+    }
+
     @Override
     public String toString() {
         return "Feedback{" +

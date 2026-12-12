@@ -3,7 +3,7 @@ package com.mysterycity.servlet;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.enums.UserRole;
 import com.mysterycity.filter.AuthFilter;
-import com.mysterycity.model.User;
+import com.mysterycity.entity.User;
 import com.mysterycity.service.AuthService;
 import com.mysterycity.util.PasswordUtil;
 import jakarta.inject.Inject;
@@ -229,7 +229,7 @@ public class AuthServlet extends HttpServlet {
         // (9) Crée l'utilisateur + sa première progression dans UNE transaction.
         //     AuthService.register() est @Transactional : si le INSERT users ou
         //     l'INSERT progression échoue, les deux sont annulés ensemble.
-        User user = new User(username, email.trim().toLowerCase(), hash, UserRole.PLAYER);
+        User user = new User(username, email.trim().toLowerCase(), hash, User.UserRole.USER);
         authService.register(user);
 
         // (10) Connecte immédiatement l'utilisateur

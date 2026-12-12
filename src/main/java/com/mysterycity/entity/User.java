@@ -50,6 +50,12 @@ public class User {
     @Column(length = 255)
     private String providerId; // "sub" Google du compte lié
 
+    @Column(length = 64)
+    private String googleId; // Identifiant Google (OAuth), NULL si compte classique
+
+    @Column(length = 64)
+    private String facebookId; // Identifiant Facebook (OAuth), NULL si compte classique
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserRole role = UserRole.USER;
@@ -128,6 +134,11 @@ public class User {
         this.username = username;
         this.email = email;
         this.password = password;
+    }
+
+    public User(String username, String email, String password, UserRole role) {
+        this(username, email, password);
+        this.role = role;
     }
 
     // Méthodes de gestion XP et niveau
@@ -229,6 +240,15 @@ public class User {
         this.password = password;
     }
 
+    // Alias pour compatibilité avec model/
+    public String getPasswordHash() {
+        return password;
+    }
+
+    public void setPasswordHash(String passwordHash) {
+        this.password = passwordHash;
+    }
+
     public String getProvider() {
         return provider;
     }
@@ -243,6 +263,26 @@ public class User {
 
     public void setProviderId(String providerId) {
         this.providerId = providerId;
+    }
+
+    public String getGoogleId() {
+        return googleId;
+    }
+
+    public void setGoogleId(String googleId) {
+        this.googleId = googleId;
+    }
+
+    public String getFacebookId() {
+        return facebookId;
+    }
+
+    public void setFacebookId(String facebookId) {
+        this.facebookId = facebookId;
+    }
+
+    public boolean isAdmin() {
+        return role == UserRole.ADMIN;
     }
 
     public UserRole getRole() {

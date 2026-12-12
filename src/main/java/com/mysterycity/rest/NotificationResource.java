@@ -1,6 +1,6 @@
 package com.mysterycity.rest;
 
-import com.mysterycity.model.Notification;
+import com.mysterycity.entity.Notification;
 import com.mysterycity.service.NotificationService;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
