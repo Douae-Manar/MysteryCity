@@ -118,7 +118,7 @@ public class GoogleAuthResource {
             jakarta.servlet.http.HttpSession session = httpRequest.getSession();
             utilisateurSession.connecter(user);
             // Attribut lu par le filtre des pages JSP (session unique partagée)
-            session.setAttribute(com.mysterycity.filter.AuthFilter.SESSION_USER,
+            session.setAttribute(SessionUser.SESSION_ATTRIBUTE,
                                  SessionUser.from(user));
             httpRequest.changeSessionId();
             session.setAttribute("role", user.getRole());

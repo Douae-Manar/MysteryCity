@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
     ============================================================================
-    web.xml — Descripteur de déploiement de l'application web
-    Voir cours Partie 1 ("Déployer un Servlet") et Partie 4 (Sécurité).
+    web.xml — Descripteur de déploiement (backend API-only)
     ============================================================================
-    Rôle :
-      - Déclarer les pages d'erreur (404, 500, 403).
-      - Configurer la session (timeout, cookie HttpOnly + Secure) — sécurité
-        anti-XSS et anti-session-hijacking (cours Partie 4).
-      - Déclarer l'ordre des filtres (EncodingFilter avant AuthFilter pour que
-        l'UTF-8 soit appliqué avant la lecture des paramètres).
+    L'application est un backend pur : API REST (/api/*, JAX-RS) et
+    WebSocket (/ws/*). Le frontend est externe (projet séparé) — aucune
+    page JSP, servlet ou filtre de page n'est déclarée ici.
+
+    Conservé :
+      - <distributable/> : sessions HTTP répliquées entre nœuds (cluster
+        WildFly/Infinispan). L'attribut "loggedUser" stocke un
+        com.mysterycity.bean.SessionUser (DTO Serializable, aucun secret).
+      - <session-config> : timeout + cookie JSESSIONID HttpOnly (Secure à
+        activer en production HTTPS).
     ============================================================================
 -->
 <web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
@@ -20,20 +23,14 @@
          metadata-complete="false">
 
     <!-- Cluster : sessions HTTP réplicables entre nœuds WildFly.
-         L'attribut "loggedUser" stocke un com.mysterycity.bean.SessionUser
-         (DTO Serializable, aucun secret) — voir AuthFilter/ServletHelper.
-         Avec standalone-ha.xml, WildFly réplique les sessions via Infinispan.
-         WebSocket : l'état des salles (/ws/rooms) est en mémoire du nœud —
+         L'état des salles WebSocket (/ws/rooms) est en mémoire du nœud —
          le load balancer DOIT appliquer une affinité par code de salle
          (hash cohérent sur l'URI). Configs prêtes : deploy/haproxy.cfg et
          deploy/nginx.conf. -->
     <distributable/>
 
     <!-- ====================================================================
-         Sécurité de la session (cours Partie 4 "Bonnes pratiques")
-         - 30 min d'inactivité
-         - Cookie JSESSIONID : HttpOnly (pas lisible en JS => anti-XSS)
-                               Secure   (envoyé seulement en HTTPS)
+         Sécurité de la session (cookie JSESSIONID HttpOnly)
          ==================================================================== -->
     <session-config>
         <session-timeout>30</session-timeout>
@@ -42,84 +39,4 @@
             <secure>false</secure>  <!-- passer à true en production HTTPS -->
         </cookie-config>
     </session-config>
-
-    <!-- ====================================================================
-         Pages d'erreur personnalisées
-         ==================================================================== -->
-    <error-page>
-        <error-code>404</error-code>
-        <location>/WEB-INF/views/errors/404.jsp</location>
-    </error-page>
-    <error-page>
-        <error-code>403</error-code>
-        <location>/WEB-INF/views/errors/403.jsp</location>
-    </error-page>
-    <error-page>
-        <error-code>500</error-code>
-        <location>/WEB-INF/views/errors/500.jsp</location>
-    </error-page>
-
-    <!-- ====================================================================
-         Déclaration des filtres
-         ==================================================================== -->
-    <filter>
-        <filter-name>EncodingFilter</filter-name>
-        <filter-class>com.mysterycity.filter.EncodingFilter</filter-class>
-        <init-param>
-            <param-name>encoding</param-name>
-            <param-value>UTF-8</param-value>
-        </init-param>
-    </filter>
-    <filter>
-        <filter-name>AuthFilter</filter-name>
-        <filter-class>com.mysterycity.filter.AuthFilter</filter-class>
-    </filter>
-    <filter>
-        <filter-name>AdminFilter</filter-name>
-        <filter-class>com.mysterycity.filter.AdminFilter</filter-class>
-    </filter>
-
-    <!-- ====================================================================
-         Les servlets sont déclarés par annotations @WebServlet (voir
-         com.mysterycity.servlet.*) : pas de doublon ici.
-         ==================================================================== -->
-
-    <!-- ====================================================================
-         Ordre des filtres : EncodingFilter d'abord, puis AuthFilter, AdminFilter
-         ==================================================================== -->
-    <filter-mapping>
-        <filter-name>EncodingFilter</filter-name>
-        <url-pattern>/*</url-pattern>
-    </filter-mapping>
-    <filter-mapping>
-        <filter-name>AuthFilter</filter-name>
-        <url-pattern>/*</url-pattern>
-    </filter-mapping>
-    <filter-mapping>
-        <filter-name>AdminFilter</filter-name>
-        <url-pattern>/admin/*</url-pattern>
-    </filter-mapping>
-
-    <!-- Page d'accueil : la racine redirige vers la servlet d'accueil publique
-         (gérée par le Membre 1) ou /home si déjà connecté -->
-    <welcome-file-list>
-        <welcome-file>index.jsp</welcome-file>
-    </welcome-file-list>
-
-    <!-- Force l'encodage UTF-8 pour toutes les JSP (évite ?? sur Windows/WildFly) -->
-    <jsp-config>
-        <jsp-property-group>
-            <url-pattern>*.jsp</url-pattern>
-            <page-encoding>UTF-8</page-encoding>
-        </jsp-property-group>
-    </jsp-config>
-
-    <!-- ====================================================================
-         Configuration de la langue par défaut (français ou anglais)
-         La préférence de l'utilisateur peut être stockée en session
-         ==================================================================== -->
-    <context-param>
-        <param-name>defaultLanguage</param-name>
-        <param-value>fr</param-value>
-    </context-param>
 </web-app>

@@ -52,22 +52,6 @@
         </dependency>
 
         <!--
-            Implémentation JSTL (Jakarta Tags) pour les vues JSP :
-            <c:forEach>, <c:if>, <c:choose>, <c:out>, fmt:formatNumber...
-            Voir cours Partie 3 (JSP) — section "Bibliothèque core".
-        -->
-        <dependency>
-            <groupId>jakarta.servlet.jsp.jstl</groupId>
-            <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
-            <version>3.0.0</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.web</groupId>
-            <artifactId>jakarta.servlet.jsp.jstl</artifactId>
-            <version>3.0.1</version>
-        </dependency>
-
-        <!--
             Driver MySQL Connector/J — nécessaire uniquement pour la phase de
             test hors WildFly. En production, le pilote est installé dans
             WildFly (module com.mysql) et déclaré comme datasource JNDI

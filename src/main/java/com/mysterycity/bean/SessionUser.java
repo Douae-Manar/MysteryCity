@@ -26,6 +26,9 @@ import java.time.LocalDateTime;
  */
 public class SessionUser implements Serializable {
 
+    /** Nom de l'attribut de session HTTP contenant l'utilisateur connecté. */
+    public static final String SESSION_ATTRIBUTE = "loggedUser";
+
     private static final long serialVersionUID = 1L;
 
     private Long id;
