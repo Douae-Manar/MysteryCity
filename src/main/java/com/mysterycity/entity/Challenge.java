@@ -48,6 +48,9 @@ public class Challenge {
     private Integer xpReward = 10;
 
     @Column(nullable = false)
+    private Integer passingScore = 60; // Score minimum pour réussir le défi
+
+    @Column(nullable = false)
     private Integer timeLimit; // en secondes, null = pas de limite
 
     @Column(nullable = false)
@@ -212,6 +215,14 @@ public class Challenge {
 
     public void setXpReward(Integer xpReward) {
         this.xpReward = xpReward;
+    }
+
+    public Integer getPassingScore() {
+        return passingScore;
+    }
+
+    public void setPassingScore(Integer passingScore) {
+        this.passingScore = passingScore;
     }
 
     public Integer getTimeLimit() {

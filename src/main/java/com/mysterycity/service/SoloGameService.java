@@ -515,11 +515,16 @@ public class SoloGameService {
      */
     private boolean isFirstSuccess(Long userId, Long challengeId, Long currentAttemptId) {
         List<Attempt> previousAttempts = attemptDAO.findByUserAndChallenge(userId, challengeId);
-        // TODO : utiliser challenge.getPassingScore() quand le champ existe (m8)
+        int passingScore = 60; // défaut si non configuré
+        Optional<Challenge> challenge = challengeDAO.findById(challengeId);
+        if (challenge.isPresent() && challenge.get().getPassingScore() != null) {
+            passingScore = challenge.get().getPassingScore();
+        }
+        final int seuil = passingScore;
         return previousAttempts.stream()
                 .noneMatch(a -> !a.getId().equals(currentAttemptId)
                         && Boolean.TRUE.equals(a.getCompleted())
-                        && a.getScore() >= 60); // Score >= 60 = réussi
+                        && a.getScore() >= seuil);
     }
 
     /**

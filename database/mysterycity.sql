@@ -118,6 +118,7 @@ CREATE TABLE `challenges` (
   `type` enum('ENIGME','ESCAPE_ROOM','MEMORY','QUIZ','TRAITOR') NOT NULL,
   `updated_at` datetime(6) DEFAULT NULL,
   `xpReward` int NOT NULL,
+  `passing_score` int NOT NULL DEFAULT 60,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -128,7 +129,7 @@ CREATE TABLE `challenges` (
 
 LOCK TABLES `challenges` WRITE;
 /*!40000 ALTER TABLE `challenges` DISABLE KEYS */;
-INSERT INTO `challenges` VALUES (1,_binary '','2026-12-11 14:39:19.000000','Quiz de culture générale',1,'BIBLIOTHEQUE',1,1,1,60,'Quiz Culture G','QUIZ','2026-12-11 14:39:19.000000',50),(2,_binary '','2026-12-11 14:56:50.000000','Jeu de mémoire dans la forêt',1,'FORET',1,1,2,120,'Memory Forêt','MEMORY','2026-12-11 14:56:50.000000',40),(3,_binary '','2026-12-11 14:56:50.000000','Énigmes logiques du laboratoire',1,'LABORATOIRE',1,1,3,300,'Énigmes du Laboratoire','ENIGME','2026-12-11 14:56:50.000000',60);
+INSERT INTO `challenges` VALUES (1,_binary '','2026-12-11 14:39:19.000000','Quiz de culture générale',1,'BIBLIOTHEQUE',1,1,1,60,'Quiz Culture G','QUIZ','2026-12-11 14:39:19.000000',50,60),(2,_binary '','2026-12-11 14:56:50.000000','Jeu de mémoire dans la forêt',1,'FORET',1,1,2,120,'Memory Forêt','MEMORY','2026-12-11 14:56:50.000000',40,60),(3,_binary '','2026-12-11 14:56:50.000000','Énigmes logiques du laboratoire',1,'LABORATOIRE',1,1,3,300,'Énigmes du Laboratoire','ENIGME','2026-12-11 14:56:50.000000',60,60);
 /*!40000 ALTER TABLE `challenges` ENABLE KEYS */;
 UNLOCK TABLES;
 

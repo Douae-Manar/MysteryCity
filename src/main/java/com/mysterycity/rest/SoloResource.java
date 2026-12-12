@@ -291,6 +291,15 @@ public class SoloResource {
     @POST
     @Path("/{gameType}/submit")
     public Response submitGame(@PathParam("gameType") String gameType, Map<String, Object> body) {
+        // m3 : valider gameType pour éviter des routes parasites
+        if (gameType == null || gameType.isBlank()) {
+            throw new BadRequestException("gameType requis");
+        }
+        String type = gameType.toLowerCase();
+        if (!type.equals("quiz") && !type.equals("memory") && !type.equals("enigme") && !type.equals("arene")) {
+            throw new BadRequestException("gameType invalide");
+        }
+
         Long userId = utilisateurConnecte();
         Object attemptIdObj = body != null ? body.get("attemptId") : null;
         if (attemptIdObj == null) {
