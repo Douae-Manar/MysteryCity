@@ -147,7 +147,7 @@ public class AuthServlet extends HttpServlet {
 
         User user = opt.get();
         // Compte désactivé par l'admin = même message générique (anti-énumération)
-        if (!Boolean.TRUE.equals(user.getActive()) || !passwordUtil.verify(password, user.getPasswordHash())) {
+        if (!Boolean.TRUE.equals(user.getActive()) || !passwordUtil.verify(password, user.getPassword())) {
             forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
                     "Connexion", "Identifiants incorrects.");
             return;

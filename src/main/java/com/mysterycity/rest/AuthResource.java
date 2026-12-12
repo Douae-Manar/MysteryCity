@@ -23,7 +23,8 @@ import java.util.Optional;
 /**
  * AuthResource — API REST d'authentification.
  * Routes publiques (whitelist du filtre) : register, login, logout,
- * forgot-password, reset-password, oauth, me.
+ * forgot-password, reset-password, oauth.
+ * Le profil connecté est exposé par ProfilResource (GET /api/me).
  * La session est le cookie JSESSIONID géré par le bean UtilisateurSession.
  */
 @Path("/auth")
@@ -152,22 +153,6 @@ public class AuthResource {
             return erreur(Response.Status.BAD_REQUEST, "jeton_invalide_ou_expire");
         }
         return Response.ok(Map.of("message", "Mot de passe réinitialisé. Vous pouvez vous connecter.")).build();
-    }
-
-    // ==================================================================
-    // GET /api/auth/me — utilisateur de la session courante
-    // ==================================================================
-    @GET
-    @Path("/me")
-    public Response getCurrentUser() {
-        Long userId = session.getIdUtilisateur();
-        Optional<User> user = userId != null ? userDAO.findById(userId) : Optional.empty();
-        if (user.isEmpty()) {
-            Map<String, Object> vide = new HashMap<>();
-            vide.put("user", null);
-            return Response.ok(vide).build();
-        }
-        return Response.ok(Map.of("user", resumeUser(user.get()))).build();
     }
 
     // ==================================================================

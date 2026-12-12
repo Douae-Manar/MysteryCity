@@ -13,7 +13,7 @@ import java.util.Optional;
  * RESPONSABILITÉ (répartition des tâches, section 3.3 du document de
  * répartition) :
  *   - Le Membre 2 (moi) écrit les LECTURES : findAllActive, findById,
- *     findByOrderIndex, findNext.
+ *     findBySortOrder, findNext.
  *   - Le Membre 1 ajoutera les ÉCRITURES (create, update, delete, setActive)
  *     après la première fusion des branches.
  *
@@ -65,11 +65,11 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
      * Utilisé pour trouver la "première étape" et la "suivante" dans la
      * logique de progression (ProgressionService).
      */
-    public Optional<Challenge> findByOrderIndex(int orderIndex) {
+    public Optional<Challenge> findBySortOrder(int sortOrder) {
         List<Challenge> list = em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.sortOrder = :i AND c.active = true ORDER BY c.id ASC",
                 Challenge.class)
-                .setParameter("i", orderIndex)
+                .setParameter("i", sortOrder)
                 .setMaxResults(1)
                 .getResultList();
         return list.stream().findFirst();
@@ -89,12 +89,12 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
     }
 
     /**
-     * Recherche le défi SUIVANT (order_index + 1). Utilisé pour débloquer
+     * Recherche le défi SUIVANT (sortOrder + 1). Utilisé pour débloquer
      * l'étape suivante quand le joueur réussit (ProgressionService.unlockNext).
      */
     public Optional<Challenge> findNext(Challenge current) {
         if (current == null) return Optional.empty();
-        return findByOrderIndex(current.getOrderIndex() + 1);
+        return findBySortOrder(current.getSortOrder() + 1);
     }
 
     // ==================================================================
@@ -104,7 +104,7 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
         findById(id).ifPresent(c -> c.setActive(active));
     }
 
-    // Méthodes pour compatibilité avec model/
+    /** Défis actifs d'un lieu donné (ex. toutes les énigmes du laboratoire). */
     public List<Challenge> findByLocation(com.mysterycity.entity.Progression.Location location) {
         return em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.location = :location AND c.active = true ORDER BY c.sortOrder ASC",

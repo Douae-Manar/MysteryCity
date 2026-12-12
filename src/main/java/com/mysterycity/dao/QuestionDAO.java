@@ -75,13 +75,12 @@ public class QuestionDAO extends GenericDAO<Question> {
             Question v = new Question();
             v.setId(q.getId());
             // On ne copie PAS correctOption (volontairement).
-            v.setText(q.getText());
+            v.setQuestionText(q.getQuestionText());
             v.setOptionA(q.getOptionA());
             v.setOptionB(q.getOptionB());
             v.setOptionC(q.getOptionC());
             v.setOptionD(q.getOptionD());
             v.setPoints(q.getPoints());
-            v.setWidgetType(q.getWidgetType());
             views.add(v);
         }
         return views;
@@ -135,7 +134,7 @@ public class QuestionDAO extends GenericDAO<Question> {
         return query.getResultList();
     }
 
-    // Méthodes pour compatibilité avec model/
+    /** Toutes les questions d'un défi, triées par ordre. */
     public List<Question> findByChallenge(Long challengeId) {
         return em.createQuery(
                 "SELECT q FROM Question q WHERE q.challenge.id = :cid ORDER BY q.sortOrder ASC",

@@ -1,6 +1,6 @@
 # Mystery City — Guide Frontend (tâches de Manar, de A à Z)
 
-**Backend :** `http://localhost:8080/mystery-city` (context path `/mystery-city`, API sous `/api`)
+**Backend :** `http://localhost:8080/mysterycity` (context path `/mysterycity`, API sous `/api`)
 **Principe :** toute la logique de jeu est côté serveur. Le frontend affiche et relaie — il ne décide JAMAIS des règles (rôles, victoire, temps, solutions restent serveur).
 
 ---

@@ -61,7 +61,7 @@ public class AdminResource {
         stats.put("totalEnigmes", enigmeDAO.count());
         stats.put("totalSessions", gameSessionDAO.count());
         stats.put("totalAttempts", attemptDAO.count());
-        stats.put("totalFeedbacks", feedbackService.countAll());
+        stats.put("totalFeedbacks", feedbackService.count());
         stats.put("averageRating", feedbackService.getAverageRating());
         stats.put("averageRatingSolo", feedbackDAO.getAverageRatingByGameMode(Feedback.GameMode.SOLO));
         stats.put("averageRatingCollective", feedbackDAO.getAverageRatingByGameMode(Feedback.GameMode.COLLECTIVE));

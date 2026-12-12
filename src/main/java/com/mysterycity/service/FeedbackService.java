@@ -28,13 +28,6 @@ public class FeedbackService {
     /**
      * Renvoie tous les feedbacks (pour l'admin)
      */
-    public List<Feedback> getAllFeedbacks() {
-        return feedbackDAO.findAll();
-    }
-
-    /**
-     * Renvoie tous les feedbacks (alias pour compatibilité)
-     */
     public List<Feedback> findAll() {
         return feedbackDAO.findAll();
     }
@@ -42,14 +35,7 @@ public class FeedbackService {
     /**
      * Compte le nombre de feedbacks
      */
-    public long countFeedbacks() {
-        return feedbackDAO.count();
-    }
-
-    /**
-     * Compte le nombre de feedbacks (alias pour compatibilité)
-     */
-    public long countAll() {
+    public long count() {
         return feedbackDAO.count();
     }
 

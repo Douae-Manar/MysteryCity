@@ -240,15 +240,6 @@ public class User {
         this.password = password;
     }
 
-    // Alias pour compatibilité avec model/
-    public String getPasswordHash() {
-        return password;
-    }
-
-    public void setPasswordHash(String passwordHash) {
-        this.password = passwordHash;
-    }
-
     public String getProvider() {
         return provider;
     }

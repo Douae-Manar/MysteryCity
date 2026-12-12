@@ -171,24 +171,6 @@ public class Question {
         this.questionText = questionText;
     }
 
-    // Alias pour compatibilité avec model/
-    public String getText() {
-        return questionText;
-    }
-
-    public void setText(String text) {
-        this.questionText = text;
-    }
-
-    // Alias pour compatibilité avec model/
-    public String getWidgetType() {
-        return "QCM";
-    }
-
-    public void setWidgetType(String widgetType) {
-        // Alias - ne fait rien car Question n'a pas de champ widgetType
-    }
-
     public QuestionCategory getCategory() {
         return category;
     }

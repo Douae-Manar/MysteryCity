@@ -88,9 +88,9 @@
             <c:set var="pinUrl" value="${challenge.type.gameUrl}"/>
             <c:set var="pinPos">
                 <c:choose>
-                    <c:when test="${challenge.orderIndex == 1}">left: 22%; top: 70%;</c:when>
-                    <c:when test="${challenge.orderIndex == 2}">left: 44%; top: 24%;</c:when>
-                    <c:when test="${challenge.orderIndex == 3}">left: 64%; top: 55%;</c:when>
+                    <c:when test="${challenge.sortOrder == 1}">left: 22%; top: 70%;</c:when>
+                    <c:when test="${challenge.sortOrder == 2}">left: 44%; top: 24%;</c:when>
+                    <c:when test="${challenge.sortOrder == 3}">left: 64%; top: 55%;</c:when>
                     <c:otherwise>left: 86%; top: 25%;</c:otherwise>
                 </c:choose>
             </c:set>
@@ -269,7 +269,7 @@
                 </div>
 
                 <div class="challenge-body">
-                    <div class="challenge-eyebrow">Étape ${challenge.orderIndex} &middot; ${submodeLabel}</div>
+                    <div class="challenge-eyebrow">Étape ${challenge.sortOrder} &middot; ${submodeLabel}</div>
                     <h2 class="challenge-title">${challenge.title}</h2>
                     <p class="challenge-desc">${challenge.description}</p>
 

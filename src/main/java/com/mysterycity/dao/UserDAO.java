@@ -178,13 +178,6 @@ public class UserDAO extends GenericDAO<User> {
     }
 
     /**
-     * Recherche un utilisateur par son pseudo (ancien nom pour compatibilité).
-     */
-    public Optional<User> rechercherParPseudo(String username) {
-        return findByUsername(username);
-    }
-
-    /**
      * Recherche des utilisateurs par début de pseudo (pour invitation en room).
      */
     public java.util.List<User> rechercherParPseudoDebut(String debut) {

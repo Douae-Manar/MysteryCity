@@ -71,7 +71,7 @@ public class ProfileServlet extends HttpServlet {
 
         // (4) Statistiques dérivées (calculées côté serveur, jamais trustées du client)
         long totalAttempts   = attempts.size();
-        long successCount    = attempts.stream().filter(Attempt::isSuccess).count();
+        long successCount    = attempts.stream().filter(a -> Boolean.TRUE.equals(a.getPassed())).count();
         int  completedStages = progressionService.countCompletedStages(user);
         int  bestScoreOverall = attempts.stream().mapToInt(Attempt::getScore).max().orElse(0);
 

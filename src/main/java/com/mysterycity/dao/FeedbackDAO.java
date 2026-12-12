@@ -65,7 +65,7 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
         return avg != null ? avg : 0.0;
     }
 
-    // Méthodes pour compatibilité avec model/
+    /** Vrai si un feedback existe déjà pour ce joueur sur cette session. */
     public boolean existsByUserAndSession(Long userId, Long sessionId) {
         Long count = em.createQuery(
                 "SELECT COUNT(f) FROM Feedback f WHERE f.user.id = :uid AND f.sessionId = :sid",

@@ -157,7 +157,7 @@
         </div>
 
         <div class="challenge-body">
-            <div class="challenge-eyebrow">Étape ${challenge.orderIndex} &middot; ${submodeLabel}</div>
+            <div class="challenge-eyebrow">Étape ${challenge.sortOrder} &middot; ${submodeLabel}</div>
             <h2 class="challenge-title">${challenge.title}</h2>
             <p class="challenge-desc">${challenge.description}</p>
 

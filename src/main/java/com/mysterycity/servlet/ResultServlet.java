@@ -89,7 +89,7 @@ public class ResultServlet extends HttpServlet {
         //     si l'étape actuelle est réussie et qu'il y a une suite).
         Challenge nextChallenge = null;
         if (progression != null && progression.isCompleted()) {
-            nextChallenge = challengeDAO.findByOrderIndex(challenge.getOrderIndex() + 1)
+            nextChallenge = challengeDAO.findBySortOrder(challenge.getSortOrder() + 1)
                                         .orElse(null);
         }
 

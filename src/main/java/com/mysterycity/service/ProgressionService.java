@@ -137,7 +137,7 @@ public class ProgressionService {
                                                         List<Challenge> activeChallenges,
                                                         Map<Long, Progression> existing) {
         for (Challenge prev : activeChallenges) {
-            if (prev.getOrderIndex() >= target.getOrderIndex()) break;
+            if (prev.getSortOrder() >= target.getSortOrder()) break;
             Progression p = existing.get(prev.getId());
             if (p == null || p.getStatus() != ProgressionStatus.COMPLETED) {
                 return ProgressionStatus.LOCKED;
@@ -181,7 +181,7 @@ public class ProgressionService {
         List<Challenge> active = challengeDAO.findAllActive();
         Map<Long, Progression> existing = loadProgressionMap(user.getId());
         return active.stream()
-                .filter(prev -> prev.getOrderIndex() < challenge.getOrderIndex())
+                .filter(prev -> prev.getSortOrder() < challenge.getSortOrder())
                 .allMatch(prev -> {
                     Progression p = existing.get(prev.getId());
                     return p != null && p.getStatus() == ProgressionStatus.COMPLETED;

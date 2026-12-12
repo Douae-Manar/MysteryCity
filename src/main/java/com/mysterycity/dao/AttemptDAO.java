@@ -116,7 +116,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
                 .getSingleResult();
     }
 
-    // Méthodes pour compatibilité avec model/
+    /** Tentatives récentes d'un joueur, triées par date décroissante. */
     public List<Attempt> findRecentByUser(Long userId, int limit) {
         return em.createQuery(
                 "SELECT a FROM Attempt a WHERE a.user.id = :uid ORDER BY a.startedAt DESC",
@@ -126,7 +126,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
                 .getResultList();
     }
 
-    // Méthodes pour compatibilité avec model/
+    /** Historique des tentatives d'un joueur sur un défi donné. */
     public List<Attempt> findByUserAndChallenge(Long userId, Long challengeId) {
         return em.createQuery(
                 "SELECT a FROM Attempt a WHERE a.user.id = :uid AND a.challenge.id = :cid ORDER BY a.startedAt DESC",

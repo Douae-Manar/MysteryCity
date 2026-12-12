@@ -108,11 +108,11 @@ public class ProgressionDAO extends GenericDAO<Progression> {
     public void unlockNext(Challenge current, com.mysterycity.entity.User user) {
         if (current == null) return;
 
-        // Récupère le défi suivant (order_index + 1)
+        // Récupère le défi suivant (sortOrder + 1)
         List<Challenge> nextList = em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.sortOrder = :i AND c.active = true",
                 Challenge.class)
-                .setParameter("i", current.getOrderIndex() + 1)
+                .setParameter("i", current.getSortOrder() + 1)
                 .getResultList();
 
         if (nextList.isEmpty()) return; // pas d'étape suivante (dernière étape)
@@ -176,9 +176,14 @@ public class ProgressionDAO extends GenericDAO<Progression> {
         return n != null ? n.intValue() : 0;
     }
 
+    /**
+     * Progression agrégée d'un LIEU (challenge_id NULL) — distincte des
+     * lignes de progression par défi. Sans le filtre, une ligne défi
+     * pourrait être retournée à la place de la ligne lieu.
+     */
     public Optional<Progression> findByUserAndLocation(Long userId, com.mysterycity.entity.Progression.Location location) {
         List<Progression> list = em.createQuery(
-                "SELECT p FROM Progression p WHERE p.user.id = :uid AND p.location = :loc",
+                "SELECT p FROM Progression p WHERE p.user.id = :uid AND p.location = :loc AND p.challenge IS NULL",
                 Progression.class)
                 .setParameter("uid", userId)
                 .setParameter("loc", location)

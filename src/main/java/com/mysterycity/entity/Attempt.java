@@ -226,15 +226,6 @@ public class Attempt {
         this.answers = answers;
     }
 
-    // Alias pour compatibilité avec model/
-    public boolean isSuccess() {
-        return passed;
-    }
-
-    public void setSuccess(boolean success) {
-        this.passed = success;
-    }
-
     @Override
     public String toString() {
         return "Attempt{" +

@@ -33,7 +33,7 @@ public class Progression {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "challenge_id")
-    private Challenge challenge; // Alias pour compatibilité avec model/
+    private Challenge challenge;
 
     @Column(nullable = false)
     private Boolean unlocked = false;
@@ -92,7 +92,8 @@ public class Progression {
         this();
         this.user = user;
         this.challenge = challenge;
-        this.location = Location.BIBLIOTHEQUE; // Alias
+        this.location = challenge != null && challenge.getLocation() != null
+                ? challenge.getLocation() : Location.BIBLIOTHEQUE;
         this.unlocked = true;
     }
 

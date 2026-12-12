@@ -1,8 +1,8 @@
 # Mystery City — Tâches Administrateur (backend → frontend)
 
 > Espace **séparé** du joueur. **Chaque** endpoint `/api/admin/*` exige le rôle `ADMIN`
-> (vérifié côté serveur : `@RolesAllowed("ADMIN")` + `AdminSecurityFilter` → **403** sinon).
-> Base : `http://localhost:8080/mystery-city/api` — cookie `JSESSIONID` obligatoire (`credentials:"include"`).
+> (vérifié côté serveur par `AdminSecurityFilter` → **401/403** sinon).
+> Base : `http://localhost:8080/mysterycity/api` — cookie `JSESSIONID` obligatoire (`credentials:"include"`).
 
 ---
 

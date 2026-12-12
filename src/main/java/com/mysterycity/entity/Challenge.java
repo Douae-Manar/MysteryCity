@@ -246,15 +246,6 @@ public class Challenge {
         this.sortOrder = sortOrder;
     }
 
-    // Alias pour compatibilité avec model/
-    public Integer getOrderIndex() {
-        return sortOrder;
-    }
-
-    public void setOrderIndex(Integer orderIndex) {
-        this.sortOrder = orderIndex;
-    }
-
     public Boolean getActive() {
         return active;
     }
