@@ -18,11 +18,11 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * CLUSTER : la voie principale est l'attribut "userId" de la session HTTP
  * (posée par connecter()), lue directement au handshake WebSocket via
- * HandshakeRequest.getHttpSession(). Pour que les sessions soient
- * répliquées entre nœuds il faudra : (1) remplacer l'entité User stockée
- * en session par un DTO Serializable, (2) activer <distributable/> dans
- * web.xml, (3) démarrer avec standalone-ha.xml. La map locale
- * USER_PAR_SESSION reste le fallback tant que ce n'est pas fait.
+ * HandshakeRequest.getHttpSession(). Les prérequis cluster sont en place :
+ * l'entité User n'est plus stockée en session (DTO SessionUser Serializable)
+ * et <distributable/> est activé dans web.xml — avec standalone-ha.xml les
+ * sessions sont répliquées via Infinispan. La map locale USER_PAR_SESSION
+ * reste le fallback mono-instance (cookie→sessionId sans getHttpSession).
  */
 @WebListener
 public class WsAuth implements HttpSessionListener {

@@ -55,11 +55,17 @@ public class AdminFilter implements Filter {
             return;
         }
 
-        User user = (User) session.getAttribute(AuthFilter.SESSION_USER);
-
+        // L'attribut contient un SessionUser (DTO Serializable, voir AuthFilter)
+        // ou une entité User legacy d'avant le refactor — les deux exposent getId().
+        Object attr = session.getAttribute(AuthFilter.SESSION_USER);
+        Long userId = attr instanceof com.mysterycity.bean.SessionUser s ? s.getId()
+                : attr instanceof User u ? u.getId() : null;
+        if (userId == null) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Connexion requise");
+            return;
+        }
         // RG08 + SA06 : rôle revérifié en base (le rôle en session date du
         // login — un admin rétrogradé ne doit pas garder l'accès).
-        Long userId = user.getId();
         boolean admin = false;
         try {
             admin = CDI.current().select(UserDAO.class).get().findById(userId)

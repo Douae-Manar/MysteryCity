@@ -19,11 +19,15 @@
          version="6.0"
          metadata-complete="false">
 
-    <!-- NOTE cluster : <distributable/> n'est PAS activé volontairement —
-         l'entité User est stockée en attribut de session (loggedUser)
-         et n'est pas Serializable. Pour un déploiement cluster il faut
-         d'abord stocker un DTO serializable, puis activer cet élément
-         avec standalone-ha.xml (sessions Infinispan distribuées). -->
+    <!-- Cluster : sessions HTTP réplicables entre nœuds WildFly.
+         L'attribut "loggedUser" stocke un com.mysterycity.bean.SessionUser
+         (DTO Serializable, aucun secret) — voir AuthFilter/ServletHelper.
+         Avec standalone-ha.xml, WildFly réplique les sessions via Infinispan.
+         ATTENTION : le clustering des SALLES de jeu WebSocket (/ws/rooms)
+         reste impossible — une Session WebSocket appartient au nœud qui a
+         accepté le handshake. Un load balancer DOIT donc utiliser du
+         sticky-session (ou le routage JGroups d'Infinispan pour les WS). -->
+    <distributable/>
 
     <!-- ====================================================================
          Sécurité de la session (cours Partie 4 "Bonnes pratiques")

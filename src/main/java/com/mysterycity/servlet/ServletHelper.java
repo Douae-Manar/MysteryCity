@@ -1,5 +1,6 @@
 package com.mysterycity.servlet;
 
+import com.mysterycity.bean.SessionUser;
 import com.mysterycity.entity.User;
 import com.mysterycity.entity.Challenge;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,10 +29,23 @@ public final class ServletHelper {
      * mais on reste défensif).
      */
     public static User getLoggedUser(HttpServletRequest request) {
+        SessionUser s = getSessionUser(request);
+        return s != null ? s.toUser() : null;
+    }
+
+    /**
+     * Récupère le DTO Serializable de l'utilisateur connecté (ce qui est
+     * réellement stocké dans l'attribut de session — voir AuthFilter).
+     * Tolère aussi une entité User legacy (sessions d'avant le déploiement
+     * du DTO) pour éviter de déconnecter les utilisateurs en cours.
+     */
+    public static SessionUser getSessionUser(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session == null) return null;
         Object o = session.getAttribute("loggedUser");
-        return (o instanceof User) ? (User) o : null;
+        if (o instanceof SessionUser s) return s;
+        if (o instanceof User u) return SessionUser.from(u);
+        return null;
     }
 
     /**
@@ -76,14 +90,17 @@ public final class ServletHelper {
      * immédiatement après chaque partie (évite les valeurs obsolètes en session).
      */
     public static User refreshLoggedUser(HttpServletRequest request, com.mysterycity.dao.UserDAO userDAO) {
-        User sessionUser = getLoggedUser(request);
+        SessionUser sessionUser = getSessionUser(request);
         if (sessionUser == null || sessionUser.getId() == null) {
             return null;
         }
-        User fresh = userDAO.findById(sessionUser.getId()).orElse(sessionUser);
+        User fresh = userDAO.findById(sessionUser.getId()).orElse(sessionUser.toUser());
         HttpSession session = request.getSession(false);
         if (session != null) {
-            session.setAttribute(com.mysterycity.filter.AuthFilter.SESSION_USER, fresh);
+            // On stocke le DTO Serializable (jamais l'entité JPA) : c'est ce
+            // qui rend la session réplicable en cluster (voir web.xml).
+            session.setAttribute(com.mysterycity.filter.AuthFilter.SESSION_USER,
+                                 SessionUser.from(fresh));
         }
         return fresh;
     }
