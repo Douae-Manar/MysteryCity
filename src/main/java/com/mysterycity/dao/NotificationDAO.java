@@ -39,6 +39,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 "SELECT n FROM Notification n WHERE n.user.id = :uid AND n.isRead = false " +
                 "ORDER BY n.createdAt DESC", Notification.class)
                 .setParameter("uid", userId)
+                .setMaxResults(100) // m16 : borne mémoire
                 .getResultList();
     }
 

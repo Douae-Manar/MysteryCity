@@ -253,6 +253,10 @@ public class SalleWebSocket {
 
     /** M1-12 / M2-07 : état Prêt du lobby. */
     private void gererReady(String codeNorm, GameSession salle, SessionPlayer joueur, JsonObject json) {
+        if (joueur.getStatus() == SessionPlayer.PlayerStatus.LEFT
+                || joueur.getStatus() == SessionPlayer.PlayerStatus.REPLACED_BY_BOT) {
+            return; // un joueur parti ne peut plus se déclarer prêt
+        }
         boolean pret = json.getBoolean("value", false);
         if (joueur.getPlayer() == null) return; // les IA sont toujours prêtes
         salleService.setPret(salle.getId(), joueur.getPlayer().getId(), pret);
@@ -263,6 +267,14 @@ public class SalleWebSocket {
     /** P10 / M2-06 : chat public — 200 car. max, 1 msg / 2 s, texte nettoyé (TB-06). */
     private void gererChat(String codeNorm, Session session, GameSession salle,
                            SessionPlayer joueur, JsonObject json) {
+        // m15 : un joueur parti (LEFT) ou remplacé par l'IA ne peut plus
+        // chatter — sinon ses messages alimenteraient les votes des IA
+        // via noterAccusations. Il reste connecté en spectateur.
+        if (joueur.getStatus() == SessionPlayer.PlayerStatus.LEFT
+                || joueur.getStatus() == SessionPlayer.PlayerStatus.REPLACED_BY_BOT) {
+            envoyerErreur(session, "forbidden_action");
+            return;
+        }
         // D.7 : un joueur exclu reste spectateur jusqu'à la fin — il a un chat
         // privé réservé aux autres exclus, pendant toutes les phases de la partie.
         if (joueur.getStatus() == SessionPlayer.PlayerStatus.EXCLUDED) {

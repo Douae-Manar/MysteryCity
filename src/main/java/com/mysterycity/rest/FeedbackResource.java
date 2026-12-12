@@ -7,6 +7,7 @@ import com.mysterycity.dao.SessionPlayerDAO;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.Feedback;
 import com.mysterycity.entity.GameSession;
+import com.mysterycity.entity.SessionPlayer;
 import com.mysterycity.entity.User;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -204,7 +205,8 @@ public class FeedbackResource {
     /** Retourne 403 si l'utilisateur n'a pas participé à la partie, sinon null. */
     private Response verifierParticipant(GameSession partie, Long userId) {
         boolean participant = partie.getPlayers().stream()
-                .anyMatch(p -> p.getPlayer() != null && p.getPlayer().getId().equals(userId));
+                .anyMatch(p -> p.getPlayer() != null && p.getPlayer().getId().equals(userId)
+                        && p.getStatus() == SessionPlayer.PlayerStatus.ALIVE);
         return participant ? null
                 : Response.status(Response.Status.FORBIDDEN)
                         .entity(Map.of("erreur", "non_joueur")).build();

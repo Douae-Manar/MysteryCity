@@ -17,12 +17,13 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
     }
 
     /**
-     * Renvoie tous les feedbacks, triés par date décroissante
+     * Renvoie les feedbacks, triés par date décroissante (borné à 500 — m17).
      */
     public List<Feedback> findAll() {
         return em.createQuery(
                 "SELECT f FROM Feedback f ORDER BY f.createdAt DESC",
                 Feedback.class)
+                .setMaxResults(500)
                 .getResultList();
     }
 
