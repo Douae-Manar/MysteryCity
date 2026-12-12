@@ -2,6 +2,7 @@ package com.mysterycity.entity;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +55,10 @@ public class EscapePuzzle {
 
     @Column(name = "solved_at")
     private LocalDateTime solvedAt;
+
+    // Essais ratés par l'équipe sur cette énigme (partagés — pas par joueur)
+    @Column(name = "wrong_attempts")
+    private Integer wrongAttempts = 0;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -115,9 +120,25 @@ public class EscapePuzzle {
 
     /**
      * Vérifie si la solution fournie est correcte.
+     * Plusieurs réponses acceptées : séparées par | ; ou saut de ligne
+     * dans le champ solution. Comparaison tolérante : casse, accents
+     * et espaces multiples ignorés.
      */
     public boolean checkSolution(String userSolution) {
-        return solution != null && solution.equalsIgnoreCase(userSolution);
+        if (solution == null || userSolution == null) return false;
+        String saisie = normaliser(userSolution);
+        if (saisie.isEmpty()) return false;
+        for (String alternative : solution.split("[|;\\n]")) {
+            if (normaliser(alternative).equals(saisie)) return true;
+        }
+        return false;
+    }
+
+    /** Minuscule, sans accents ni espaces superflus — comparaison tolérante. */
+    private static String normaliser(String s) {
+        return Normalizer.normalize(s.trim().toLowerCase(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replaceAll("\\s+", " ");
     }
 
     /**
@@ -222,6 +243,15 @@ public class EscapePuzzle {
 
     public void setSolvedAt(LocalDateTime solvedAt) {
         this.solvedAt = solvedAt;
+    }
+
+    /** Essais ratés par l'équipe (0 si jamais initialisé). */
+    public int getWrongAttempts() {
+        return wrongAttempts == null ? 0 : wrongAttempts;
+    }
+
+    public void setWrongAttempts(Integer wrongAttempts) {
+        this.wrongAttempts = wrongAttempts;
     }
 
     public LocalDateTime getCreatedAt() {

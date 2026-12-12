@@ -19,6 +19,9 @@ import jakarta.websocket.server.HandshakeRequest;
 import jakarta.websocket.server.PathParam;
 import jakarta.websocket.server.ServerEndpoint;
 import jakarta.websocket.server.ServerEndpointConfig;
+
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.io.StringReader;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -54,6 +57,7 @@ public class SalleWebSocket {
     private ManagedScheduledExecutorService executeur;
 
     private static final Jsonb JSONB = JsonbBuilder.create();
+    private static final Logger LOG = Logger.getLogger(SalleWebSocket.class.getName());
 
     // Dernière instance créée : les services injectés sont des singletons
     // applicatifs, donc n'importe quelle instance peut diffuser l'état.
@@ -83,6 +87,9 @@ public class SalleWebSocket {
     private static final int MAX_CARACTERES_CHAT = 200;
     private static final long DELAI_MIN_CHAT_MS = 2000;
     private static final int DELAI_RECONNEXION_IA_SECONDES = 30;
+    // code de salle → derniers messages chat (restitués dans room_state après reconnexion)
+    private static final Map<String, Deque<Map<String, Object>>> HISTORIQUE_CHAT = new ConcurrentHashMap<>();
+    private static final int MAX_HISTORIQUE_CHAT = 50;
 
     /**
      * Authentifie le handshake via le cookie JSESSIONID : le userId retenu
@@ -142,7 +149,7 @@ public class SalleWebSocket {
             envoyerEtatComplet(session, salle, userId);
             diffuser(codeNorm, Map.of("type", "player_joined", "userId", userId));
         } catch (Exception e) {
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Erreur envoi état complet room " + code, e);
         }
     }
 
@@ -187,7 +194,10 @@ public class SalleWebSocket {
         if (userId != null && SESSIONS_PAR_JOUEUR.get(userId) == session) {
             SESSIONS_PAR_JOUEUR.remove(userId);
         }
-        if (salle.isEmpty()) SALLES.remove(codeNorm);
+        if (salle.isEmpty()) {
+            SALLES.remove(codeNorm);
+            HISTORIQUE_CHAT.remove(codeNorm);
+        }
 
         if (userId != null) {
             GameSession sessionJeu = salleService.getGameSessionDAO().findBySessionCode(codeNorm).orElse(null);
@@ -210,7 +220,7 @@ public class SalleWebSocket {
 
     @OnError
     public void onError(Session session, Throwable error, @PathParam("code") String code) {
-        error.printStackTrace();
+        LOG.log(Level.WARNING, "Erreur WebSocket room " + code, error);
     }
 
     // ------------------------------------------------------------------
@@ -229,6 +239,12 @@ public class SalleWebSocket {
     /** P10 / M2-06 : chat public — 200 car. max, 1 msg / 2 s, texte nettoyé (TB-06). */
     private void gererChat(String codeNorm, Session session, GameSession salle,
                            SessionPlayer joueur, JsonObject json) {
+        // D.7 : un joueur exclu reste spectateur jusqu'à la fin — il a un chat
+        // privé réservé aux autres exclus, pendant toutes les phases de la partie.
+        if (joueur.getStatus() == SessionPlayer.PlayerStatus.EXCLUDED) {
+            gererChatSpectateur(codeNorm, session, salle, joueur, json);
+            return;
+        }
         TraitorRound round = jeuTraitreService.roundCourant(salle);
         boolean phaseDebat = salle.getStatus() == GameSession.SessionStatus.RUNNING
                 && round != null
@@ -240,11 +256,6 @@ public class SalleWebSocket {
                 || salle.getStatus() == GameSession.SessionStatus.WAITING;
         if (!lobby && !phaseDebat && !escapeEnCours) {
             envoyerErreur(session, "invalid_phase");
-            return;
-        }
-        // Les joueurs exclus ont un chat séparé — le chat public leur est interdit (D.7)
-        if (joueur.getStatus() == SessionPlayer.PlayerStatus.EXCLUDED) {
-            envoyerErreur(session, "forbidden_action");
             return;
         }
 
@@ -273,6 +284,63 @@ public class SalleWebSocket {
         if (salle.getGameType() == GameSession.GameType.TRAITOR) {
             jeuTraitreService.noterAccusations(salle, texte);
         }
+    }
+
+    /**
+     * D.7 : chat privé des joueurs exclus (spectateurs) — Traître uniquement,
+     * toutes phases de la partie. Le message est rediffusé sous le type
+     * "spectator_chat" uniquement aux autres exclus : il n'entre ni dans
+     * l'historique public ni dans la logique de vote des IA.
+     */
+    private void gererChatSpectateur(String codeNorm, Session session, GameSession salle,
+                                     SessionPlayer joueur, JsonObject json) {
+        if (salle.getGameType() != GameSession.GameType.TRAITOR
+                || salle.getStatus() != GameSession.SessionStatus.RUNNING) {
+            envoyerErreur(session, "forbidden_action");
+            return;
+        }
+        long maintenant = System.currentTimeMillis();
+        Long dernier = DERNIER_MESSAGE.get(session);
+        if (dernier != null && maintenant - dernier < DELAI_MIN_CHAT_MS) {
+            envoyerErreur(session, "rate_limited");
+            return;
+        }
+        String texte = nettoyerTexte(json.getString("text", ""));
+        if (texte.isEmpty()) {
+            envoyerErreur(session, "message_invalide");
+            return;
+        }
+        DERNIER_MESSAGE.put(session, maintenant);
+
+        Map<String, Object> msg = new HashMap<>();
+        msg.put("type", "spectator_chat");
+        msg.put("userId", joueur.getPlayer() != null ? joueur.getPlayer().getId() : joueur.getId());
+        msg.put("pseudo", joueur.getDisplayName());
+        msg.put("text", texte);
+        msg.put("time", LocalDateTime.now().toString());
+        diffuserSpectateurs(codeNorm, msg);
+    }
+
+    /** Diffuse un message uniquement aux sessions WS des joueurs exclus de la salle. */
+    private void diffuserSpectateurs(String codeNorm, Map<String, Object> message) {
+        Map<Session, Long> membres = SALLES.get(codeNorm);
+        if (membres == null) return;
+        Set<Long> exclus = salleService.getGameSessionDAO().findBySessionCode(codeNorm)
+                .map(s -> {
+                    Set<Long> ids = new HashSet<>();
+                    for (SessionPlayer p : s.getPlayers()) {
+                        if (p.getStatus() == SessionPlayer.PlayerStatus.EXCLUDED
+                                && p.getPlayer() != null) {
+                            ids.add(p.getPlayer().getId());
+                        }
+                    }
+                    return ids;
+                })
+                .orElse(Set.of());
+        if (exclus.isEmpty()) return;
+        membres.forEach((s, uid) -> {
+            if (s.isOpen() && exclus.contains(uid)) envoyer(s, message);
+        });
     }
 
     /** P09 : enquête du détective — réponse privée investigation_result. */
@@ -419,6 +487,11 @@ public class SalleWebSocket {
         // État commun via le builder partagé + "type" + indices Escape du joueur
         Map<String, Object> etat = salleService.etatJson(salle);
         etat.put("type", "room_state");
+        // Historique chat : permet de restaurer la conversation après reconnexion
+        Deque<Map<String, Object>> historique = HISTORIQUE_CHAT.get(salle.getSessionCode());
+        if (historique != null && !historique.isEmpty()) {
+            etat.put("messages", new ArrayList<>(historique));
+        }
 
         if (salle.getGameType() == GameSession.GameType.ESCAPE_ROOM
                 && salle.getStatus() == GameSession.SessionStatus.RUNNING) {
@@ -440,6 +513,13 @@ public class SalleWebSocket {
     /** Diffuse un message à tous les membres d'une salle (statique : aussi appelé par le moteur de phases). */
     public static void diffuser(String codeNorm, Map<String, Object> message) {
         Map<Session, Long> membres = SALLES.get(codeNorm);
+        // Mémorise les messages chat pour restituer l'historique à la reconnexion
+        if ("chat".equals(message.get("type")) && membres != null) {
+            Deque<Map<String, Object>> historique = HISTORIQUE_CHAT.computeIfAbsent(
+                    codeNorm, k -> new java.util.concurrent.ConcurrentLinkedDeque<>());
+            historique.addLast(new HashMap<>(message));
+            while (historique.size() > MAX_HISTORIQUE_CHAT) historique.pollFirst();
+        }
         if (membres == null) return;
         membres.keySet().stream().filter(Session::isOpen).forEach(s -> envoyer(s, message));
     }

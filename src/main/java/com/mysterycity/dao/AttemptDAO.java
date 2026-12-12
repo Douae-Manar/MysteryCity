@@ -1,109 +1,127 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.entity.Attempt;
+import com.mysterycity.model.Attempt;
+import com.mysterycity.model.AttemptAnswer;
 import jakarta.enterprise.context.ApplicationScoped;
+
 import java.util.List;
 import java.util.Optional;
 
 /**
- * DAO pour l'entité Attempt.
- * Gère les opérations de persistance pour les tentatives de jeu.
+ * ============================================================================
+ * AttemptDAO — Accès aux tentatives des joueurs.
+ * ============================================================================
+ * RESPONSABILITÉ (document de répartition, section 3.3 — tâche 3) :
+ *   - create      : insère une nouvelle tentative (à chaque partie terminée).
+ *   - saveAnswer  : enregistre le détail des réponses (attempt_answers).
+ *   - findById    : charge une tentative (page de résultat).
+ *   - findByUser  : historique d'un joueur (BF13 — utilisé par Membre 1
+ *                   dans la page profile.jsp).
+ *
+ * CDI : @ApplicationScoped (stateless, EntityManager géré par le conteneur).
+ * ============================================================================
  */
 @ApplicationScoped
-@jakarta.transaction.Transactional
-public class AttemptDAO extends GenericDAO<Attempt> {
+public class AttemptDAO extends AbstractDAO {
 
-    public AttemptDAO() {
-        super(Attempt.class);
+    /**
+     * Persiste une nouvelle tentative (sans ses réponses détaillées).
+     * La méthode renvoie l'objet avec son id généré.
+     *
+     * L'appelant (ProgressionService) gère la transaction @Transactional.
+     */
+    public Attempt create(Attempt a) {
+        em.persist(a);
+        // flush pour récupérer l'id auto-généré
+        em.flush();
+        return a;
     }
 
     /**
-     * Trouve une tentative par son ID.
-     * @param id L'ID de la tentative
-     * @return Optional contenant la tentative si trouvée
+     * Persiste une réponse donnée à une question (ligne attempt_answers).
+     * Utilisé dans une boucle après chaque question du quiz/logic.
+     */
+    public AttemptAnswer saveAnswer(AttemptAnswer ans) {
+        em.persist(ans);
+        return ans;
+    }
+
+    /**
+     * Persiste en une fois toutes les réponses d'une tentative.
+     * Plus performant que saveAnswer en boucle : un seul flush.
+     */
+    public void saveAnswers(Attempt attempt, List<AttemptAnswer> answers) {
+        for (AttemptAnswer ans : answers) {
+            ans.setAttempt(attempt);
+            em.persist(ans);
+        }
+        em.flush();
+    }
+
+    /**
+     * Recherche une tentative par son ID, avec ses réponses détaillées
+     * (pour la page de résultat). Utilise LEFT JOIN FETCH pour tout charger
+     * en une seule requête (optimisation, voir cours Partie 5 sur le lazy
+     * loading et le N+1 problem).
      */
     public Optional<Attempt> findById(Long id) {
-        return Optional.ofNullable(em.find(Attempt.class, id));
+        if (id == null) return Optional.empty();
+        try {
+            Attempt a = em.createQuery(
+                    "SELECT DISTINCT a FROM Attempt a " +
+                    "LEFT JOIN FETCH a.user " +
+                    "LEFT JOIN FETCH a.challenge " +
+                    "WHERE a.id = :id", Attempt.class)
+                    .setParameter("id", id)
+                    .getSingleResult();
+            return Optional.of(a);
+        } catch (jakarta.persistence.NoResultException e) {
+            return Optional.empty();
+        }
     }
 
     /**
-     * Trouve toutes les tentatives d'un utilisateur.
-     * @param userId L'ID de l'utilisateur
-     * @return Liste des tentatives de l'utilisateur
+     * Récupère l'historique des tentatives d'un joueur, trié du plus récent
+     * au plus ancien. Utilisé par ProfileServlet (Membre 1) et la page
+     * profile.jsp.
+     *
+     * On limite à 50 résultats pour la performance (Cahier §8).
      */
     public List<Attempt> findByUser(Long userId) {
-        return em.createNamedQuery("Attempt.findByUser", Attempt.class)
-                .setParameter("userId", userId)
+        return em.createQuery(
+                "SELECT a FROM Attempt a " +
+                "JOIN FETCH a.challenge " +
+                "WHERE a.user.id = :uid " +
+                "ORDER BY a.completedAt DESC", Attempt.class)
+                .setParameter("uid", userId)
+                .setMaxResults(50)
                 .getResultList();
     }
 
     /**
-     * Trouve toutes les tentatives pour un défi spécifique.
-     * @param challengeId L'ID du défi
-     * @return Liste des tentatives pour ce défi
+     * Renvoie le MEILLEUR score d'un joueur sur un défi (pour best_score
+     * dans la progression). Utilisé par ProgressionService.markCompleted.
      */
-    public List<Attempt> findByChallenge(Long challengeId) {
-        return em.createNamedQuery("Attempt.findByChallenge", Attempt.class)
-                .setParameter("challengeId", challengeId)
-                .getResultList();
+    public int findBestScore(Long userId, Long challengeId) {
+        Integer best = em.createQuery(
+                "SELECT MAX(a.score) FROM Attempt a " +
+                "WHERE a.user.id = :uid AND a.challenge.id = :cid", Integer.class)
+                .setParameter("uid", userId)
+                .setParameter("cid", challengeId)
+                .getSingleResult();
+        return best != null ? best : 0;
     }
 
     /**
-     * Trouve les tentatives d'un utilisateur pour un défi spécifique.
-     * @param userId L'ID de l'utilisateur
-     * @param challengeId L'ID du défi
-     * @return Liste des tentatives correspondantes
+     * Compte le nombre total de tentatives d'un joueur sur un défi (info
+     * statistique pour l'admin, BF18).
      */
-    public List<Attempt> findByUserAndChallenge(Long userId, Long challengeId) {
-        return em.createNamedQuery("Attempt.findByUserAndChallenge", Attempt.class)
-                .setParameter("userId", userId)
-                .setParameter("challengeId", challengeId)
-                .getResultList();
-    }
-
-    /**
-     * Retourne les tentatives récentes d'un utilisateur.
-     * @param userId L'ID de l'utilisateur
-     * @param limit Nombre maximum de résultats
-     * @return Liste des tentatives récentes
-     */
-    public List<Attempt> findRecentByUser(Long userId, int limit) {
-        return em.createNamedQuery("Attempt.findRecentByUser", Attempt.class)
-                .setParameter("userId", userId)
-                .setMaxResults(limit)
-                .getResultList();
-    }
-
-    /**
-     * Vérifie si l'utilisateur a au moins une tentative réussie
-     * sur un défi actif d'un lieu donné.
-     * @param userId L'ID de l'utilisateur
-     * @param location Le lieu (Progression.Location)
-     * @return true si au moins une tentative réussie existe
-     */
-    public boolean existsPassedAttemptForLocation(Long userId, com.mysterycity.entity.Progression.Location location) {
-        Long count = em.createQuery(
+    public long countByUserAndChallenge(Long userId, Long challengeId) {
+        return em.createQuery(
                 "SELECT COUNT(a) FROM Attempt a " +
-                "WHERE a.user.id = :userId AND a.passed = true " +
-                "AND a.challenge.location = :location AND a.challenge.active = true", Long.class)
-                .setParameter("userId", userId)
-                .setParameter("location", location)
-                .getSingleResult();
-        return count != null && count > 0;
-    }
-
-    /**
-     * Compte les tentatives terminées depuis une date (stats admin).
-     * @param debut Début de la période
-     * @param reussies true = réussies seulement, false = toutes
-     * @return Le nombre de tentatives
-     */
-    public long countCompletedSince(java.time.LocalDateTime debut, boolean reussies) {
-        String jpql = "SELECT COUNT(a) FROM Attempt a WHERE a.completed = true " +
-                "AND a.completedAt >= :debut" + (reussies ? " AND a.passed = true" : "");
-        return em.createQuery(jpql, Long.class)
-                .setParameter("debut", debut)
+                "WHERE a.user.id = :uid AND a.challenge.id = :cid", Long.class)
+                .setParameter("uid", userId)
+                .setParameter("cid", challengeId)
                 .getSingleResult();
     }
-
 }

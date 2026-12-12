@@ -1,0 +1,102 @@
+package com.mysterycity.servlet;
+
+import com.mysterycity.service.FeedbackService;
+import com.mysterycity.enums.FeedbackCategory;
+import com.mysterycity.model.Feedback;
+import jakarta.inject.Inject;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import java.io.IOException;
+
+/**
+ * FeedbackServlet — Gère le feedback des visiteurs (mode visiteur)
+ * URLs : GET /feedback (affiche formulaire), POST /feedback (soumet feedback)
+ */
+@WebServlet(name = "FeedbackServlet", urlPatterns = "/feedback")
+public class FeedbackServlet extends HttpServlet {
+
+    @Inject
+    private FeedbackService feedbackService;
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        request.setAttribute("pageTitle", "Feedback");
+        request.getRequestDispatcher("/WEB-INF/views/feedback/feedback.jsp")
+                .forward(request, response);
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        String visitorName = ServletHelper.getParam(request, "visitorName");
+        String visitorEmail = ServletHelper.getParam(request, "visitorEmail");
+        String categoryStr = ServletHelper.getParam(request, "category");
+        String ratingStr = ServletHelper.getParam(request, "rating");
+        String message = ServletHelper.getParam(request, "message");
+
+        // Validation
+        if (categoryStr == null || categoryStr.isEmpty()) {
+            request.setAttribute("errorMessage", "La catégorie est obligatoire");
+            request.setAttribute("pageTitle", "Feedback");
+            request.getRequestDispatcher("/WEB-INF/views/feedback/feedback.jsp")
+                    .forward(request, response);
+            return;
+        }
+
+        if (message == null || message.trim().isEmpty()) {
+            request.setAttribute("errorMessage", "Le message est obligatoire");
+            request.setAttribute("pageTitle", "Feedback");
+            request.getRequestDispatcher("/WEB-INF/views/feedback/feedback.jsp")
+                    .forward(request, response);
+            return;
+        }
+
+        // Créer le feedback
+        Feedback feedback = new Feedback();
+        feedback.setVisitorName(visitorName);
+        feedback.setVisitorEmail(visitorEmail);
+        try {
+            feedback.setCategory(FeedbackCategory.valueOf(categoryStr));
+        } catch (IllegalArgumentException e) {
+            request.setAttribute("errorMessage", "Catégorie invalide");
+            request.setAttribute("pageTitle", "Feedback");
+            request.getRequestDispatcher("/WEB-INF/views/feedback/feedback.jsp")
+                    .forward(request, response);
+            return;
+        }
+
+        if (ratingStr != null && !ratingStr.isEmpty()) {
+            try {
+                int rating = Integer.parseInt(ratingStr);
+                if (rating < 1 || rating > 5) {
+                    request.setAttribute("errorMessage", "La note doit être entre 1 et 5");
+                    request.setAttribute("pageTitle", "Feedback");
+                    request.getRequestDispatcher("/WEB-INF/views/feedback/feedback.jsp")
+                            .forward(request, response);
+                    return;
+                }
+                feedback.setRating(rating);
+            } catch (NumberFormatException e) {
+                // Ignorer si note invalide
+            }
+        }
+
+        feedback.setMessage(message);
+        feedback.setIpAddress(request.getRemoteAddr());
+
+        feedbackService.submitFeedback(feedback);
+
+        // Message de succès
+        request.setAttribute("successMessage", "Merci pour votre feedback !");
+        request.setAttribute("pageTitle", "Feedback");
+        request.getRequestDispatcher("/WEB-INF/views/feedback/feedback.jsp")
+                .forward(request, response);
+    }
+}

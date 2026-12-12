@@ -3,7 +3,6 @@ package com.mysterycity.rest;
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.entity.GameSession;
 import com.mysterycity.entity.SessionPlayer;
-import com.mysterycity.entity.TraitorRound;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.JeuTraitreService;
 import com.mysterycity.service.MoteurPhaseService;
@@ -112,6 +111,22 @@ public class SalleResource {
     // ------------------------------------------------------------------
     // Consultation et lobby — D.10
     // ------------------------------------------------------------------
+
+    /**
+     * GET /api/rooms/mine — Room active du joueur connecté (lobby ou partie en cours).
+     * Permet au frontend de restaurer la salle après un refresh sans stocker le code.
+     * 404 {"erreur":"no_active_room"} si le joueur n'est dans aucune room.
+     */
+    @GET
+    @Path("/mine")
+    public Response maSalle() {
+        User user = utilisateurConnecte();
+        if (user == null) return Reponses.nonAutorise();
+        return salleService.getGameSessionDAO().findActiveSessionByPlayer(user.getId())
+                .map(s -> Response.ok(etatSalle(s)).build())
+                .orElseGet(() -> Response.status(Response.Status.NOT_FOUND)
+                        .entity(Map.of("erreur", "no_active_room")).build());
+    }
 
     /**
      * GET /api/rooms/{code} — Statut, nombre de joueurs, maximum (vérification M2-03).

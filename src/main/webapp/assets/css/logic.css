@@ -1,0 +1,330 @@
+/* ============================================================================
+ * logic.css — Le Laboratoire secret (Objets cachés + Alchimiste compagnon)
+ * ============================================================================ */
+.lab-game-wrap {
+    max-width: 1100px;
+    margin: 0 auto;
+    background: var(--bg-ivory);
+    backdrop-filter: blur(16px);
+    border: 2.5px solid var(--gold-bottom);
+    border-radius: var(--radius-lg);
+    padding: clamp(1rem, 2.5vw, 1.65rem);
+    box-shadow: var(--shadow-lg);
+}
+
+.lab-hud {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.lab-stat {
+    background: #FFFFFF;
+    border: 2px solid #BAE6FD;
+    border-radius: var(--radius-md);
+    padding: 0.7rem 0.9rem;
+    text-align: center;
+    box-shadow: var(--shadow-sm);
+}
+
+.lab-stat .stat-label {
+    display: block;
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.lab-stat .stat-value {
+    font-family: var(--font-mono);
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: #075985;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Plateau de scène interactive + compagnon alchimiste */
+.lab-layout {
+    display: grid;
+    grid-template-columns: 1fr 290px;
+    gap: 1.15rem;
+    align-items: start;
+}
+
+.lab-scene {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    border-radius: var(--radius-md);
+    border: 3px solid var(--gold-bottom);
+    overflow: hidden;
+    background-image: url("../images/bg_lab_logic.jpg");
+    background-size: cover;
+    background-position: center;
+    box-shadow: var(--shadow-md);
+    cursor: crosshair;
+    user-select: none;
+}
+
+.lab-scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 45%, rgba(255, 250, 235, 0.05) 0%, rgba(15, 23, 42, 0.06) 100%);
+    pointer-events: none;
+}
+
+/* Objets cachés fondus directement dans l'atelier sans boîte carrée blanche */
+.lab-hotspot {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: clamp(46px, 5.8vw, 60px);
+    height: clamp(46px, 5.8vw, 60px);
+    border-radius: 50%;
+    border: 2px solid transparent;
+    background: rgba(255, 252, 240, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 5;
+    filter: drop-shadow(0 5px 8px rgba(27, 36, 54, 0.32));
+    transition: transform 0.2s var(--ease-out), opacity 0.25s ease, filter 0.2s ease, background 0.2s ease;
+    padding: 0;
+}
+
+.lab-hotspot:hover {
+    transform: translate(-50%, -50%) scale(1.16);
+    background: rgba(255, 248, 220, 0.62);
+    border-color: var(--gold-mid);
+    filter: drop-shadow(0 0 12px rgba(245, 184, 65, 0.9));
+}
+
+.lab-hotspot svg {
+    width: 78%;
+    height: 78%;
+    pointer-events: none;
+}
+
+.lab-hotspot.found {
+    pointer-events: none;
+    background: rgba(209, 250, 229, 0.92);
+    border-color: var(--emerald-bottom);
+    transform: translate(-50%, -50%) scale(1.22);
+    opacity: 0;
+    transition: transform 0.45s var(--ease-out), opacity 0.45s ease;
+}
+
+.lab-hotspot.hint-pulse {
+    animation: hintSonar 1s ease-in-out infinite;
+    border-color: #F59E0B;
+    background: rgba(254, 243, 199, 0.85);
+}
+
+@keyframes hintSonar {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.85); transform: translate(-50%, -50%) scale(1.08); }
+    50%      { box-shadow: 0 0 0 22px rgba(245, 158, 11, 0); transform: translate(-50%, -50%) scale(1.2); }
+}
+
+.lab-miss-ping {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid #E11D48;
+    background: rgba(251, 113, 133, 0.25);
+    transform: translate(-50%, -50%) scale(0.4);
+    pointer-events: none;
+    z-index: 6;
+    animation: missRipple 0.5s ease-out forwards;
+}
+
+@keyframes missRipple {
+    0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.4); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+}
+
+.lab-found-pop {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    z-index: 8;
+    pointer-events: none;
+    background: #ECFDF5;
+    border: 2px solid var(--emerald-bottom);
+    color: #065F46;
+    font-weight: 800;
+    font-size: 0.82rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 8px;
+    box-shadow: var(--shadow-sm);
+    animation: popRise 0.9s var(--ease-out) forwards;
+    white-space: nowrap;
+}
+
+@keyframes popRise {
+    0%   { opacity: 0; transform: translate(-50%, -40%); }
+    25%  { opacity: 1; transform: translate(-50%, -95%); }
+    100% { opacity: 0; transform: translate(-50%, -155%); }
+}
+
+/* Panneau latéral : Alchimiste automate + Checklist */
+.lab-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+}
+
+.lab-companion-card {
+    background: var(--bg-parchment);
+    border: 2px solid var(--gold-mid);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.lab-companion-img {
+    width: 72px;
+    height: 88px;
+    border-radius: 12px;
+    border: 2px solid var(--gold-bottom);
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.lab-companion-text {
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: #4A2400;
+    line-height: 1.4;
+}
+
+.lab-checklist {
+    background: #FFFFFF;
+    border: 2px solid #BAE6FD;
+    border-radius: var(--radius-md);
+    padding: 1rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.lab-checklist h3 {
+    font-size: 1.02rem;
+    color: #075985;
+    margin-bottom: 0.7rem;
+}
+
+.lab-items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    list-style: none;
+}
+
+.lab-item-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 12px;
+    background: #F8FAFC;
+    border: 1.5px solid #E2E8F0;
+    font-weight: 700;
+    font-size: 0.86rem;
+    color: var(--text-primary);
+    transition: all var(--transition-fast);
+}
+
+.lab-item-chip.is-found {
+    background: #ECFDF5;
+    border-color: #34D399;
+    color: #065F46;
+    text-decoration: line-through;
+    opacity: 0.82;
+}
+
+.lab-item-icon {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+}
+
+.lab-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 1.15rem;
+}
+
+/* Overlay victoire Laboratoire */
+.lab-victory-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(235, 244, 255, 0.78);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+.lab-victory-overlay[hidden] { display: none; }
+.lab-victory-overlay.show { opacity: 1; }
+
+.lab-victory-card {
+    max-width: 440px;
+    width: 100%;
+    background: var(--bg-ivory-solid);
+    border: 3px solid var(--gold-bottom);
+    border-radius: var(--radius-lg);
+    padding: 2rem;
+    text-align: center;
+    box-shadow: var(--shadow-lg), var(--shadow-gold);
+}
+
+.lab-victory-card h2 {
+    font-size: 1.9rem;
+    color: #075985;
+    margin-bottom: 0.35rem;
+}
+
+.lab-victory-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+    margin: 1.25rem 0;
+}
+
+.lab-v-stat {
+    background: #F0F9FF;
+    border: 1.5px solid #BAE6FD;
+    border-radius: var(--radius-sm);
+    padding: 0.65rem 0.5rem;
+}
+.lab-v-stat .label {
+    display: block;
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--text-muted);
+}
+.lab-v-stat .value {
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #075985;
+}
+
+@media (max-width: 920px) {
+    .lab-layout { grid-template-columns: 1fr; }
+    .lab-items-list { display: grid; grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 600px) {
+    .lab-hud { grid-template-columns: repeat(2, 1fr); }
+    .lab-items-list { grid-template-columns: 1fr; }
+}

@@ -1,77 +1,106 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.entity.Challenge;
-import com.mysterycity.entity.Progression;
+import com.mysterycity.model.Challenge;
 import jakarta.enterprise.context.ApplicationScoped;
+
 import java.util.List;
 import java.util.Optional;
 
 /**
- * DAO pour l'entité Challenge.
- * Gère les opérations de persistance pour les défis/mini-jeux.
+ * ============================================================================
+ * ChallengeDAO — Accès aux défis (étapes de la ville).
+ * ============================================================================
+ * RESPONSABILITÉ (répartition des tâches, section 3.3 du document de
+ * répartition) :
+ *   - Le Membre 2 (moi) écrit les LECTURES : findAllActive, findById,
+ *     findByOrderIndex, findNext.
+ *   - Le Membre 1 ajoutera les ÉCRITURES (create, update, delete, setActive)
+ *     après la première fusion des branches.
+ *
+ * CDI : @ApplicationScoped — un seul DAO partagé, sans état.
+ * ============================================================================
  */
 @ApplicationScoped
-@jakarta.transaction.Transactional
-public class ChallengeDAO extends GenericDAO<Challenge> {
+public class ChallengeDAO extends AbstractDAO {
 
-    public ChallengeDAO() {
-        super(Challenge.class);
+    /**
+     * Liste tous les défis ACTIFS, triés par ordre de la ville (RG04).
+     * Utilisé par ChallengeServlet pour afficher la page games/challenges.jsp.
+     *
+     * JPQL : on filtre is_active = true car un défi désactivé n'est pas
+     * visible par les joueurs (RG04).
+     */
+    public List<Challenge> findAllActive() {
+        return em.createQuery(
+                "SELECT c FROM Challenge c WHERE c.active = true ORDER BY c.orderIndex ASC",
+                Challenge.class)
+                .getResultList();
     }
 
     /**
-     * Trouve un défi par son ID.
-     * @param id L'ID du défi
-     * @return Optional contenant le défi si trouvé
+     * Liste TOUS les défis (actifs et inactifs), triés par ordre.
+     * Utilisé par l'admin (Membre 1).
+     */
+    public List<Challenge> findAll() {
+        return em.createQuery(
+                "SELECT c FROM Challenge c ORDER BY c.orderIndex ASC", Challenge.class)
+                .getResultList();
+    }
+
+    /**
+     * Recherche un défi par son ID.
      */
     public Optional<Challenge> findById(Long id) {
+        if (id == null) return Optional.empty();
         return Optional.ofNullable(em.find(Challenge.class, id));
     }
 
     /**
-     * Trouve tous les défis pour un lieu spécifique.
-     * @param location Le lieu
-     * @return Liste des défis pour ce lieu
+     * Recherche un défi par son numéro d'ordre dans la ville (1, 2, 3, 4).
+     * Utilisé pour trouver la "première étape" et la "suivante" dans la
+     * logique de progression (ProgressionService).
      */
-    public List<Challenge> findByLocation(Progression.Location location) {
-        return em.createNamedQuery("Challenge.findByLocation", Challenge.class)
-                .setParameter("location", location)
+    public Optional<Challenge> findByOrderIndex(int orderIndex) {
+        List<Challenge> list = em.createQuery(
+                "SELECT c FROM Challenge c WHERE c.orderIndex = :i AND c.active = true ORDER BY c.id ASC",
+                Challenge.class)
+                .setParameter("i", orderIndex)
+                .setMaxResults(1)
                 .getResultList();
+        return list.stream().findFirst();
     }
 
     /**
-     * Trouve tous les défis d'un type spécifique.
-     * @param type Le type de défi
-     * @return Liste des défis de ce type
+     * Recherche le PREMIER défi actif (ordre le plus petit).
+     * Utilisé à l'inscription (Membre 1) pour débloquer la première étape.
      */
-    public List<Challenge> findByType(Challenge.ChallengeType type) {
-        return em.createNamedQuery("Challenge.findByType", Challenge.class)
-                .setParameter("type", type)
+    public Optional<Challenge> findFirstActive() {
+        List<Challenge> list = em.createQuery(
+                "SELECT c FROM Challenge c WHERE c.active = true " +
+                "ORDER BY c.orderIndex ASC, c.id ASC", Challenge.class)
+                .setMaxResults(1)
                 .getResultList();
+        return list.stream().findFirst();
     }
 
     /**
-     * Trouve tous les défis pour un lieu et un niveau spécifiques.
-     * @param location Le lieu
-     * @param level Le niveau
-     * @return Liste des défis correspondants
+     * Recherche le défi SUIVANT (order_index + 1). Utilisé pour débloquer
+     * l'étape suivante quand le joueur réussit (ProgressionService.unlockNext).
      */
-    public List<Challenge> findByLocationAndLevel(Progression.Location location, Integer level) {
-        return em.createNamedQuery("Challenge.findByLocationAndLevel", Challenge.class)
-                .setParameter("location", location)
-                .setParameter("level", level)
-                .getResultList();
+    public Optional<Challenge> findNext(Challenge current) {
+        if (current == null) return Optional.empty();
+        return findByOrderIndex(current.getOrderIndex() + 1);
     }
 
-    /**
-     * Active ou désactive un défi.
-     * @param challengeId L'ID du défi
-     * @param active Le nouvel état
-     */
-    public void setActive(Long challengeId, Boolean active) {
-        Optional<Challenge> challenge = findById(challengeId);
-        challenge.ifPresent(c -> {
-            c.setActive(active);
-            update(c);
-        });
-    }
+    // ==================================================================
+    // ÉCRITURES (CRUD admin) — écrites par le Membre 1 après fusion.
+    // Je laisse ici les signatures commentées pour fixer le contrat.
+    // ==================================================================
+    // public Challenge create(Challenge c) { em.persist(c); return c; }
+    // public Challenge update(Challenge c) { return em.merge(c); }
+    // public void setActive(Long id, boolean active) { ... }
+    // public boolean delete(Long id) {
+    //     // RG04 : refuser la suppression si des tentatives existent
+    //     // (proposer la désactivation — voir scénario SA04)
+    // }
 }

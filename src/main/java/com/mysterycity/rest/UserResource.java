@@ -72,25 +72,6 @@ public class UserResource {
     }
 
     /**
-     * Récupérer le classement des joueurs — pseudo, XP, niveau uniquement (RG07).
-     * GET /api/users/leaderboard?limit=10 → 200
-     */
-    @GET
-    @Path("/leaderboard")
-    public Response getLeaderboard(@QueryParam("limit") @DefaultValue("10") int limit) {
-        List<java.util.Map<String, Object>> classement = userService.getLeaderboard(limit).stream()
-                .map(u -> {
-                    java.util.Map<String, Object> m = new java.util.HashMap<>();
-                    m.put("id", u.getId());
-                    m.put("pseudo", u.getUsername());
-                    m.put("xp", u.getTotalXp());
-                    m.put("niveau", u.getLevel());
-                    return m;
-                }).toList();
-        return Response.ok(classement).build();
-    }
-
-    /**
      * Mettre à jour SON profil (username, email, lightMode uniquement).
      * PUT /api/users/{id} → 200, 400, 401 ou 403.
      * Le rôle, l'XP et le niveau ne sont jamais modifiables ici.
@@ -146,20 +127,6 @@ public class UserResource {
         }
         boolean leveledUp = userService.addXp(id, xp);
         return Response.ok(java.util.Map.of("leveledUp", leveledUp)).build();
-    }
-
-    /**
-     * Débloquer un nouveau lieu — ADMIN uniquement.
-     * POST /api/users/{id}/unlock-location → 200 ou 403.
-     */
-    @POST
-    @Path("/{id}/unlock-location")
-    public Response unlockLocation(@PathParam("id") Long id) {
-        if (!session.estAdmin()) {
-            throw new ForbiddenException("Réservé aux administrateurs");
-        }
-        userService.unlockLocation(id);
-        return Response.ok().build();
     }
 
 }

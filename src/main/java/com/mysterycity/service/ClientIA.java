@@ -1,5 +1,6 @@
 package com.mysterycity.service;
 
+import com.mysterycity.config.EnvConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.json.Json;
 import jakarta.json.JsonArray;
@@ -53,22 +54,23 @@ public class ClientIA {
         }
         // Provider 1 : clés historiques sans suffixe (rétrocompatible)
         ajouterProvider(props, "", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-3.5-flash-lite");
-        // Providers de secours : ia.api.url.2 / ia.api.key.2 / ia.api.model.2, etc.
+        // Providers de secours : ia.api.url.2 / ia.api.key.2 / ia.api.model.2
+        // (ou variables d'env IA_API_URL_2 / IA_API_KEY_2 / IA_API_MODEL_2), etc.
         for (int i = 2; i <= MAX_PROVIDERS; i++) {
             String suffixe = "." + i;
-            if (props.getProperty("ia.api.url" + suffixe) != null
-                    || props.getProperty("ia.api.key" + suffixe) != null) {
+            if (EnvConfig.get(props, "ia.api.url" + suffixe, null) != null
+                    || EnvConfig.get(props, "ia.api.key" + suffixe, null) != null) {
                 ajouterProvider(props, suffixe, null, null);
             }
         }
     }
 
     private void ajouterProvider(Properties props, String suffixe, String urlDefaut, String modeleDefaut) {
-        String url = props.getProperty("ia.api.url" + suffixe, urlDefaut);
-        String cle = props.getProperty("ia.api.key" + suffixe, "").trim();
-        String modele = props.getProperty("ia.api.model" + suffixe, modeleDefaut);
+        String url = EnvConfig.get(props, "ia.api.url" + suffixe, urlDefaut);
+        String cle = EnvConfig.get(props, "ia.api.key" + suffixe, "");
+        String modele = EnvConfig.get(props, "ia.api.model" + suffixe, modeleDefaut);
         if (url != null && !url.isBlank() && !cle.isEmpty()) {
-            providers.add(new Provider(url.trim(), cle, modele));
+            providers.add(new Provider(url, cle, modele));
         }
     }
 

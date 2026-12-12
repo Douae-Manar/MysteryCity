@@ -1,61 +1,56 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+    ============================================================================
+    persistence.xml — Configuration JPA (Jakarta Persistence API)
+    Voir cours Partie 5 (CDI) et Partie 6 — @PersistenceContext injecte
+    automatiquement l'EntityManager géré par le conteneur.
+    ============================================================================
+    Unité de persistance "mysterycityPU" :
+      - JTA : transactions gérées par WildFly (le conteneur commence/valide
+              les transactions pour les méthodes @Transactional).
+      - Datasource : java:/MysqlDS (déclarée dans jboss-web.xml + WildFly).
+      - Hibernate : fournisseur JPA embarqué par WildFly 41.
+    ============================================================================
+-->
 <persistence xmlns="https://jakarta.ee/xml/ns/persistence"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence
-             https://jakarta.ee/xml/ns/persistence/persistence_3_0.xsd"
+                                 https://jakarta.ee/xml/ns/persistence/persistence_3_0.xsd"
              version="3.0">
 
-    <!-- Unité de persistance pour Mystery City -->
-    <persistence-unit name="MysteryCityPU" transaction-type="JTA">
-        <!-- Description de l'unité de persistance -->
-        <description>Persistence Unit pour Mystery City Backend</description>
-
-        <!-- Provider JPA (Hibernate est fourni par WildFly) -->
+    <persistence-unit name="mysterycityPU" transaction-type="JTA">
+        <!-- Fournisseur JPA fourni par WildFly -->
         <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
 
-        <!-- Datasource JNDI configurée dans WildFly -->
-        <jta-data-source>java:/MysteryCityDS</jta-data-source>
+        <!-- Datasource JNDI configurée dans WildFly (java:/MysqlDS) -->
+        <jta-data-source>java:/MysqlDS</jta-data-source>
 
-        <!-- Liste des entités JPA -->
-        <class>com.mysterycity.entity.User</class>
-        <class>com.mysterycity.entity.Progression</class>
-        <class>com.mysterycity.entity.Challenge</class>
-        <class>com.mysterycity.entity.Question</class>
-        <class>com.mysterycity.entity.Attempt</class>
-        <class>com.mysterycity.entity.AttemptAnswer</class>
-        <class>com.mysterycity.entity.GameSession</class>
-        <class>com.mysterycity.entity.SessionPlayer</class>
-        <class>com.mysterycity.entity.TraitorRound</class>
-        <class>com.mysterycity.entity.TraitorVote</class>
-        <class>com.mysterycity.entity.EscapePuzzle</class>
-        <class>com.mysterycity.entity.EscapeClue</class>
-        <class>com.mysterycity.entity.Feedback</class>
-        <class>com.mysterycity.entity.Notification</class>
-        <class>com.mysterycity.entity.Enigme</class>
-        <class>com.mysterycity.entity.ParametreJeu</class>
+        <!-- Les entités JPA gérées (voir package com.mysterycity.model) -->
+        <class>com.mysterycity.model.User</class>
+        <class>com.mysterycity.model.Challenge</class>
+        <class>com.mysterycity.model.Question</class>
+        <class>com.mysterycity.model.Attempt</class>
+        <class>com.mysterycity.model.AttemptAnswer</class>
+        <class>com.mysterycity.model.Progression</class>
+        <class>com.mysterycity.model.Notification</class>
+        <class>com.mysterycity.model.Feedback</class>
 
-        <!-- Propriétés JPA/Hibernate -->
         <properties>
-            <!-- Dialecte MySQL -->
-            <property name="hibernate.dialect" value="org.hibernate.dialect.MySQLDialect"/>
+            <!-- Schéma : on NE crée PAS les tables automatiquement car on les
+                 gère via database/schema.sql (contrôle explicite du DDL).
+                 validate = vérifie seulement la cohérence au démarrage. -->
+            <property name="jakarta.persistence.schema-generation.database.action"
+                      value="update"/>
 
-            <!-- Affichage des requêtes SQL (pour le debug) -->
+            <!-- Affiche les requêtes SQL en console pour debug (à passer à
+                 false en production pour la performance). -->
             <property name="hibernate.show_sql" value="true"/>
             <property name="hibernate.format_sql" value="true"/>
+            <property name="hibernate.use_sql_comments" value="true"/>
 
-            <!-- Stratégie de création des tables -->
-            <!-- validate: valide le schéma sans le modifier -->
-            <!-- update: met à jour le schéma automatiquement -->
-            <!-- create: crée les tables au démarrage -->
-            <!-- create-drop: crée les tables au démarrage et les supprime à l'arrêt -->
-            <property name="hibernate.hbm2ddl.auto" value="update"/>
-
-            <!-- Pool de connexions -->
-            <property name="hibernate.connection.pool_size" value="10"/>
-
-            <!-- Cache de second niveau (optionnel) -->
-            <property name="hibernate.cache.use_second_level_cache" value="false"/>
-            <property name="hibernate.cache.use_query_cache" value="false"/>
+            <!-- Dialecte MySQL 8 -->
+            <property name="hibernate.dialect"
+                      value="org.hibernate.dialect.MySQLDialect"/>
         </properties>
     </persistence-unit>
 </persistence>

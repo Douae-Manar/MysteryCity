@@ -110,34 +110,32 @@ public class UserService {
     }
 
     /**
-     * Débloque un nouveau lieu pour un utilisateur.
-     * @param userId L'ID de l'utilisateur
-     */
-    @Transactional
-    public void unlockLocation(Long userId) {
-        Optional<User> user = userDAO.findById(userId);
-        user.ifPresent(u -> {
-            u.unlockLocation();
-            userDAO.update(u);
-        });
-    }
-
-    /**
-     * Retourne le classement des utilisateurs par XP.
-     * @param limit Nombre maximum de résultats
-     * @return Liste des utilisateurs classés
-     */
-    public List<User> getLeaderboard(int limit) {
-        return userDAO.findTopByTotalXp(limit);
-    }
-
-    /**
      * Retourne un utilisateur par son ID.
      * @param userId L'ID de l'utilisateur
      * @return Optional contenant l'utilisateur si trouvé
      */
     public Optional<User> getUserById(Long userId) {
         return userDAO.findById(userId);
+    }
+
+    /** Utilisateur par email — pour le flux de réinitialisation de mot de passe. */
+    public Optional<User> getUserByEmail(String email) {
+        return userDAO.findByEmail(email);
+    }
+
+    /**
+     * Définit un nouveau mot de passe sans exiger l'ancien (reset par jeton).
+     * Ne s'applique qu'aux comptes locaux (provider != GOOGLE).
+     */
+    @Transactional
+    public boolean reinitialiserMotDePasse(Long userId, String nouveau) {
+        if (nouveau == null || nouveau.length() < 6) return false;
+        Optional<User> opt = userDAO.findById(userId);
+        if (opt.isEmpty() || "GOOGLE".equals(opt.get().getProvider())) return false;
+        User u = opt.get();
+        u.setPassword(hashPassword(nouveau));
+        userDAO.update(u);
+        return true;
     }
 
     /**
@@ -162,6 +160,35 @@ public class UserService {
     @Transactional
     public User updateUser(User user) {
         return userDAO.update(user);
+    }
+
+    /**
+     * Vrai si le mot de passe fourni correspond au hash du compte.
+     * Utilisé pour les actions sensibles (suppression de compte).
+     */
+    public boolean verifierMotDePasse(Long userId, String password) {
+        return userDAO.findById(userId)
+                .map(u -> password != null && BCrypt.checkpw(password, u.getPassword()))
+                .orElse(false);
+    }
+
+    /**
+     * Change le mot de passe après vérification de l'ancien.
+     * @return true si le changement a réussi, false si l'ancien mdp est incorrect
+     */
+    @Transactional
+    public boolean changerMotDePasse(Long userId, String ancien, String nouveau) {
+        Optional<User> opt = userDAO.findById(userId);
+        if (opt.isEmpty() || ancien == null || nouveau == null || nouveau.length() < 6) {
+            return false;
+        }
+        User u = opt.get();
+        if (!BCrypt.checkpw(ancien, u.getPassword())) {
+            return false;
+        }
+        u.setPassword(hashPassword(nouveau));
+        userDAO.update(u);
+        return true;
     }
 
     /**

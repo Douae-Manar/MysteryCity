@@ -11,6 +11,8 @@ import jakarta.websocket.server.ServerEndpointConfig;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Endpoint WebSocket /ws/notifications/{userId} — notifications temps réel.
@@ -23,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NotificationWebSocket {
 
     private static final Jsonb JSONB = JsonbBuilder.create();
+    private static final Logger LOG = Logger.getLogger(NotificationWebSocket.class.getName());
     private static final Map<Long, Set<Session>> SESSIONS = new ConcurrentHashMap<>();
 
     /** Authentifie le handshake via le cookie JSESSIONID (comme /ws/rooms). */
@@ -66,7 +69,7 @@ public class NotificationWebSocket {
 
     @OnError
     public void onError(Session session, Throwable error) {
-        error.printStackTrace();
+        LOG.log(Level.WARNING, "Erreur WebSocket notifications", error);
     }
 
     /**

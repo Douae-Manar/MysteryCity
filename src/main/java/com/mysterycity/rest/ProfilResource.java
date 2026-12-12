@@ -54,4 +54,27 @@ public class ProfilResource {
         if (donnees.getLightMode() != null) actuel.setLightMode(donnees.getLightMode());
         return Response.ok(userService.updateUser(actuel)).build();
     }
+
+    /**
+     * PUT /api/me/password — change le mot de passe (ancien vérifié).
+     * Corps : {ancienMotDePasse, nouveauMotDePasse} → 204 ou 400.
+     */
+    @PUT
+    @Path("/password")
+    public Response changerMotDePasse(java.util.Map<String, String> donnees) {
+        if (!session.estConnecte()) {
+            throw new NotAuthorizedException("Non authentifié");
+        }
+        if (donnees == null) {
+            throw new BadRequestException("Corps de requête manquant");
+        }
+        boolean ok = userService.changerMotDePasse(session.getIdUtilisateur(),
+                donnees.get("ancienMotDePasse"), donnees.get("nouveauMotDePasse"));
+        if (!ok) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(java.util.Map.of("erreur", "ancien_mot_de_passe_incorrect_ou_nouveau_trop_court"))
+                    .build();
+        }
+        return Response.noContent().build();
+    }
 }

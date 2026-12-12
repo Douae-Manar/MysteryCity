@@ -5,7 +5,7 @@ import com.mysterycity.dao.AttemptDAO;
 import com.mysterycity.entity.Attempt;
 import com.mysterycity.entity.AttemptAnswer;
 import com.mysterycity.entity.Question;
-import com.mysterycity.service.GameService;
+import com.mysterycity.service.SoloGameService;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -28,7 +28,7 @@ public class AttemptResource {
     private UtilisateurSession session;
 
     @Inject
-    private GameService gameService;
+    private SoloGameService gameService;
 
     @Inject
     private AttemptDAO attemptDAO;

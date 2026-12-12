@@ -1,6 +1,7 @@
 package com.mysterycity.rest;
 
 import com.mysterycity.bean.UtilisateurSession;
+import com.mysterycity.config.EnvConfig;
 import com.mysterycity.entity.User;
 import com.mysterycity.security.WsAuth;
 import com.mysterycity.service.UserService;
@@ -58,16 +59,15 @@ public class GoogleAuthResource {
         if (!"google".equalsIgnoreCase(provider)) {
             throw new NotFoundException("Fournisseur OAuth inconnu : " + provider);
         }
-        Properties cfg = chargerConfig();
         // état aléatoire anti-CSRF, vérifié au retour sur /callback
         String stateGenere = java.util.UUID.randomUUID().toString().replace("-", "");
         httpRequest.getSession().setAttribute("oauth_state", stateGenere);
 
         String url = "https://accounts.google.com/o/oauth2/v2/auth"
-                + "?client_id=" + encoder(cfg.getProperty("google.client.id"))
-                + "&redirect_uri=" + encoder(cfg.getProperty("google.redirect.uri"))
+                + "?client_id=" + encoder(cfg("google.client.id", null))
+                + "&redirect_uri=" + encoder(cfg("google.redirect.uri", null))
                 + "&response_type=code"
-                + "&scope=" + encoder(cfg.getProperty("google.scope", "openid email profile"))
+                + "&scope=" + encoder(cfg("google.scope", "openid email profile"))
                 + "&state=" + stateGenere;
         return Response.status(Response.Status.FOUND).header("Location", url).build();
     }
@@ -85,7 +85,7 @@ public class GoogleAuthResource {
         if (!"google".equalsIgnoreCase(provider)) {
             throw new NotFoundException("Fournisseur OAuth inconnu : " + provider);
         }
-        String frontend = chargerConfig().getProperty("app.frontend.url", "http://localhost:3000");
+        String frontend = cfg("app.frontend.url", "http://localhost:3000");
         if (error != null || code == null) {
             return rediriger(frontend + "/login?error=oauth_refuse");
         }
@@ -122,12 +122,11 @@ public class GoogleAuthResource {
 
     /** Échange le code d'autorisation contre un access_token Google. */
     private String echangerCode(String code) throws Exception {
-        Properties cfg = chargerConfig();
         String corps = "grant_type=authorization_code"
                 + "&code=" + encoder(code)
-                + "&client_id=" + encoder(cfg.getProperty("google.client.id"))
-                + "&client_secret=" + encoder(cfg.getProperty("google.client.secret"))
-                + "&redirect_uri=" + encoder(cfg.getProperty("google.redirect.uri"));
+                + "&client_id=" + encoder(cfg("google.client.id", null))
+                + "&client_secret=" + encoder(cfg("google.client.secret", null))
+                + "&redirect_uri=" + encoder(cfg("google.redirect.uri", null));
         HttpRequest requete = HttpRequest.newBuilder(URI.create("https://oauth2.googleapis.com/token"))
                 .timeout(Duration.ofSeconds(15))
                 .header("Content-Type", "application/x-www-form-urlencoded")
@@ -155,16 +154,25 @@ public class GoogleAuthResource {
         return reponse.body();
     }
 
+    /** Cache par requête : oauth.properties n'est lu qu'une fois. */
+    private Properties configCache;
+
     /** Charge oauth.properties depuis le classpath (config externalisable). */
     private Properties chargerConfig() {
+        if (configCache != null) return configCache;
         Properties props = new Properties();
         try (InputStream is = getClass().getClassLoader().getResourceAsStream("oauth.properties")) {
-            if (is == null) throw new IllegalStateException("oauth.properties absent");
-            props.load(is);
-        } catch (Exception e) {
-            throw new IllegalStateException("Configuration OAuth illisible", e);
+            if (is != null) props.load(is); // absent → les variables d'env suffisent
+        } catch (Exception ignored) {
+            // fichier illisible → on continue avec les variables d'env
         }
+        configCache = props;
         return props;
+    }
+
+    /** Valeur de config : variable d'environnement prioritaire sur le fichier. */
+    private String cfg(String cle, String defaut) {
+        return EnvConfig.get(chargerConfig(), cle, defaut);
     }
 
     private Response rediriger(String url) {

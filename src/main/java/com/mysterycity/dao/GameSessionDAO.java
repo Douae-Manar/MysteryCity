@@ -159,13 +159,17 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
      */
     public Optional<GameSession> findActiveSessionByPlayer(Long playerId) {
         try {
-            GameSession session = em.createQuery(
+            // Seuls les joueurs encore dans la partie comptent (pas LEFT/REPLACED_BY_BOT)
+            List<GameSession> resultats = em.createQuery(
                     "SELECT gs FROM GameSession gs JOIN gs.players p " +
                     "WHERE p.player.id = :playerId " +
-                    "AND gs.status IN ('LOBBY', 'WAITING', 'RUNNING', 'IN_PROGRESS')", GameSession.class)
+                    "AND p.status IN ('ALIVE', 'EXCLUDED') " +
+                    "AND gs.status IN ('LOBBY', 'WAITING', 'RUNNING', 'IN_PROGRESS') " +
+                    "ORDER BY gs.createdAt DESC", GameSession.class)
                     .setParameter("playerId", playerId)
-                    .getSingleResult();
-            return Optional.of(session);
+                    .setMaxResults(1)
+                    .getResultList();
+            return resultats.isEmpty() ? Optional.empty() : Optional.of(resultats.get(0));
         } catch (NoResultException e) {
             return Optional.empty();
         }

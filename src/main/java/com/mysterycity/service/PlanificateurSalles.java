@@ -1,16 +1,34 @@
 package com.mysterycity.service;
 
+import com.mysterycity.dao.ChallengeDAO;
+import com.mysterycity.dao.EnigmeDAO;
+import com.mysterycity.dao.FeedbackDAO;
 import com.mysterycity.dao.GameSessionDAO;
+import com.mysterycity.dao.ParametreJeuDAO;
+import com.mysterycity.dao.QuestionDAO;
+import com.mysterycity.dao.UserDAO;
+import com.mysterycity.entity.Challenge;
+import com.mysterycity.entity.Enigme;
+import com.mysterycity.entity.Feedback;
 import com.mysterycity.entity.GameSession;
+import com.mysterycity.entity.Notification;
+import com.mysterycity.entity.Question;
+import com.mysterycity.entity.User;
 import com.mysterycity.websocket.SalleWebSocket;
 import jakarta.annotation.PostConstruct;
 import jakarta.ejb.Schedule;
 import jakarta.ejb.Singleton;
 import jakarta.ejb.Startup;
+import jakarta.ejb.TransactionAttribute;
+import jakarta.ejb.TransactionAttributeType;
 import jakarta.inject.Inject;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Tâches planifiées serveur — TB-01, TB-10, TB-11.
@@ -25,8 +43,17 @@ import java.util.Map;
 @Startup
 public class PlanificateurSalles {
 
+    private static final Logger LOG = Logger.getLogger(PlanificateurSalles.class.getName());
+
     private static final int DUREE_LOBBY_MINUTES = 30;   // TB-01
     private static final int DUREE_FIN_MINUTES = 10;     // TB-11
+
+    // Maintenance catalogue : seuils et plafonds par passage (quotas IA)
+    private static final int MIN_QUESTIONS_PAR_DEFI = 10;
+    private static final int PLAFOND_QUESTIONS = 30;
+    private static final int PLAFOND_ENIGMES = 10;
+    private static final double SEUIL_NOTE_ALERTE = 3.0;
+    private static final long MIN_AVIS_POUR_ALERTE = 5;
 
     @Inject
     private GameSessionDAO gameSessionDAO;
@@ -36,6 +63,30 @@ public class PlanificateurSalles {
 
     @Inject
     private ReglesJeuService regles;
+
+    @Inject
+    private GenerateurQuestionsIA generateurIA;
+
+    @Inject
+    private ChallengeDAO challengeDAO;
+
+    @Inject
+    private QuestionDAO questionDAO;
+
+    @Inject
+    private EnigmeDAO enigmeDAO;
+
+    @Inject
+    private UserDAO userDAO;
+
+    @Inject
+    private FeedbackDAO feedbackDAO;
+
+    @Inject
+    private NotificationService notificationService;
+
+    @Inject
+    private ParametreJeuDAO parametreJeuDAO;
 
     /** Au démarrage : règles admin + annulation des parties interrompues (TB-10). */
     @PostConstruct
@@ -64,7 +115,7 @@ public class PlanificateurSalles {
             }
         } catch (Exception e) {
             // Une erreur ne doit pas interrompre les passages suivants
-            System.err.println("PlanificateurSalles : " + e.getMessage());
+            LOG.log(Level.WARNING, "Erreur PlanificateurSalles", e);
         }
     }
 
@@ -80,5 +131,139 @@ public class PlanificateurSalles {
     /** Informe les clients connectés que la room est fermée. */
     private void diffuserFermeture(GameSession s) {
         SalleWebSocket.diffuser(s.getSessionCode(), Map.of("type", "room_closed"));
+    }
+
+    // ------------------------------------------------------------------
+    // Maintenance automatique — toutes les 6 h (heure :15)
+    // ------------------------------------------------------------------
+
+    /**
+     * Auto-alimente le catalogue (questions/énigmes) via l'IA et prévient
+     * les admins des problèmes détectés. L'admin n'a plus à générer
+     * manuellement : le système complète seul ce qui descend sous le seuil.
+     */
+    // NOT_SUPPORTED : les appels IA (HTTP longs) ne doivent pas retenir
+    // une transaction/connexion BDD — chaque DAO gère la sienne.
+    @TransactionAttribute(TransactionAttributeType.NOT_SUPPORTED)
+    @Schedule(hour = "1,7,13,19", minute = "15", persistent = false)
+    public void maintenanceAutomatique() {
+        try {
+            alimenterCatalogueIA();
+            verifierSantePlateforme();
+        } catch (Exception e) {
+            // Une erreur ne doit pas interrompre les passages suivants
+            LOG.log(Level.WARNING, "Erreur maintenance automatique", e);
+        }
+    }
+
+    /**
+     * Complète les catalogues sous le seuil minimum via l'IA.
+     * Quiz → QCM, Énigmes → devinettes, Escape → énigmes coopératives.
+     * Plafonds par passage pour préserver les quotas API.
+     */
+    private void alimenterCatalogueIA() {
+        if (!generateurIA.disponible()) return;
+        Question.QuestionCategory[] categories = Question.QuestionCategory.values();
+        int budgetQuestions = PLAFOND_QUESTIONS;
+
+        for (Challenge.ChallengeType type : List.of(
+                Challenge.ChallengeType.QUIZ, Challenge.ChallengeType.ENIGME)) {
+            for (Challenge defi : challengeDAO.findByType(type)) {
+                if (budgetQuestions <= 0) return;
+                if (!Boolean.TRUE.equals(defi.getActive())) continue;
+                List<Question> toutes = questionDAO.findByChallenge(defi.getId());
+                long actives = toutes.stream()
+                        .filter(q -> Boolean.TRUE.equals(q.getActive())).count();
+                int manque = MIN_QUESTIONS_PAR_DEFI - (int) actives;
+                if (manque <= 0) continue;
+                int nombre = Math.min(manque, budgetQuestions);
+                // Anti-doublon sur TOUTES les questions du défi (même
+                // désactivées) : une question retirée ne doit pas revenir.
+                List<String> dejaVus = toutes.stream()
+                        .map(Question::getQuestionText).toList();
+                // Catégorie tournante par défi pour varier le contenu
+                Question.QuestionCategory cat =
+                        categories[(int) (defi.getId() % categories.length)];
+                List<Question> generees = type == Challenge.ChallengeType.QUIZ
+                        ? generateurIA.generer(cat, nombre, dejaVus)
+                        : generateurIA.genererEnigmes(nombre, dejaVus);
+                int ordre = toutes.stream()
+                        .mapToInt(q -> q.getSortOrder() != null ? q.getSortOrder() : 0)
+                        .max().orElse(0);
+                for (Question q : generees) {
+                    q.setId(null);
+                    q.setChallenge(defi);
+                    q.setActive(true);
+                    q.setSortOrder(++ordre);
+                    questionDAO.create(q);
+                    budgetQuestions--;
+                }
+            }
+        }
+
+        // Catalogue Escape Room : garder nb_enigmes_escape + marge d'énigmes actives
+        int actives = (int) enigmeDAO.findActives().size();
+        int cible = Math.max(regles.entier("nb_enigmes_escape") + 3, 7);
+        int manqueEnigmes = Math.min(cible - actives, PLAFOND_ENIGMES);
+        if (manqueEnigmes > 0) {
+            List<String> titres = enigmeDAO.findAll().stream()
+                    .map(Enigme::getTitle).toList();
+            for (Enigme e : generateurIA.genererEnigmesEscape(manqueEnigmes, titres)) {
+                e.setId(null);
+                e.setActive(true);
+                enigmeDAO.create(e);
+            }
+        }
+    }
+
+    /**
+     * Détecte les problèmes et notifie les admins (1 alerte / jour max par
+     * type, dédoublonnée via les paramètres de jeu) :
+     *  - IA indisponible (tous providers en échec ou sans clé) ;
+     *  - note moyenne sous 3/5 avec au moins 5 avis sur un mode de jeu.
+     */
+    private void verifierSantePlateforme() {
+        long aujourdhui = LocalDate.now().toEpochDay();
+        if (!generateurIA.disponible()) {
+            alerterAdminsUneFois("alerte_ia_indisponible", aujourdhui,
+                    "IA indisponible",
+                    "Aucun provider IA ne répond — le contenu généré à la volée "
+                            + "et les boutons « Générer par IA » sont désactivés.");
+        }
+        verifierNotesJoueurs(aujourdhui);
+    }
+
+    /** Alerte les admins si la note moyenne d'un mode passe sous le seuil. */
+    private void verifierNotesJoueurs(long aujourdhui) {
+        for (Feedback.GameMode mode : Feedback.GameMode.values()) {
+            List<Feedback> avis = feedbackDAO.findAll().stream()
+                    .filter(f -> f.getGameMode() == mode && f.getRating() != null)
+                    .toList();
+            if (avis.size() < MIN_AVIS_POUR_ALERTE) continue;
+            double moyenne = avis.stream()
+                    .mapToInt(Feedback::getRating).average().orElse(0);
+            if (moyenne >= SEUIL_NOTE_ALERTE) continue;
+            alerterAdminsUneFois("alerte_note_" + mode.name().toLowerCase(), aujourdhui,
+                    "Notes en baisse — " + mode,
+                    "Note moyenne " + String.format(Locale.ROOT, "%.1f", moyenne)
+                            + "/5 sur " + avis.size() + " avis. Des joueurs signalent "
+                            + "des problèmes sur ce mode de jeu.");
+        }
+    }
+
+    /**
+     * Envoie une notification à tous les admins, au plus une fois par jour
+     * pour une même alerte (date du jour stockée en paramètre de jeu).
+     */
+    private void alerterAdminsUneFois(String cleAlerte, long aujourdhui,
+                                      String titre, String message) {
+        if (parametreJeuDAO.getLong(cleAlerte, -1) == aujourdhui) return;
+        parametreJeuDAO.definir(cleAlerte, aujourdhui);
+        for (User u : userDAO.findAll()) {
+            if (u.getRole() == User.UserRole.ADMIN) {
+                notificationService.createNotification(u.getId(),
+                        Notification.NotificationType.ADMIN_MESSAGE, titre, message);
+            }
+        }
     }
 }

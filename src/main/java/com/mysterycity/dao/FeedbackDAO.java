@@ -1,91 +1,77 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.entity.Feedback;
+import com.mysterycity.model.Feedback;
 import jakarta.enterprise.context.ApplicationScoped;
+
 import java.util.List;
 import java.util.Optional;
 
 /**
- * DAO pour l'entité Feedback.
- * Gère les opérations de persistance pour les feedbacks des utilisateurs.
+ * FeedbackDAO — Accès aux feedbacks visiteurs
  */
 @ApplicationScoped
-@jakarta.transaction.Transactional
-public class FeedbackDAO extends GenericDAO<Feedback> {
+public class FeedbackDAO extends AbstractDAO {
 
-    public FeedbackDAO() {
-        super(Feedback.class);
+    /**
+     * Renvoie tous les feedbacks, triés par date décroissante
+     */
+    public List<Feedback> findAll() {
+        return em.createQuery(
+                "SELECT f FROM Feedback f ORDER BY f.createdAt DESC",
+                Feedback.class)
+                .getResultList();
     }
 
     /**
-     * Trouve un feedback par son ID.
-     * @param id L'ID du feedback
-     * @return Optional contenant le feedback si trouvé
+     * Renvoie un feedback par son ID (version Optional - legacy)
      */
     public Optional<Feedback> findById(Long id) {
+        if (id == null) return Optional.empty();
         return Optional.ofNullable(em.find(Feedback.class, id));
     }
 
     /**
-     * Trouve tous les feedbacks d'un utilisateur.
-     * @param userId L'ID de l'utilisateur
-     * @return Liste des feedbacks de l'utilisateur
+     * Renvoie un feedback par son ID (version directe pour service REST)
      */
-    public List<Feedback> findByUser(Long userId) {
-        return em.createNamedQuery("Feedback.findByUser", Feedback.class)
-                .setParameter("userId", userId)
-                .getResultList();
+    public Feedback getById(Long id) {
+        if (id == null) return null;
+        return em.find(Feedback.class, id);
     }
 
     /**
-     * Trouve tous les feedbacks d'un type spécifique.
-     * @param feedbackType Le type de feedback
-     * @return Liste des feedbacks de ce type
+     * Crée un nouveau feedback
      */
-    public List<Feedback> findByType(Feedback.FeedbackType feedbackType) {
-        return em.createNamedQuery("Feedback.findByType", Feedback.class)
-                .setParameter("feedbackType", feedbackType)
-                .getResultList();
+    public Feedback create(Feedback feedback) {
+        em.persist(feedback);
+        em.flush();
+        return feedback;
     }
 
     /**
-     * Vérifie si un utilisateur a déjà donné un avis sur une partie — BK-18.
-     * @param userId L'ID de l'utilisateur
-     * @param sessionId L'ID de la session de jeu
-     * @return true si un feedback existe déjà
+     * Supprime un feedback
      */
-    public boolean existsByUserAndSession(Long userId, Long sessionId) {
-        Long count = em.createQuery(
-                "SELECT COUNT(f) FROM Feedback f WHERE f.user.id = :userId AND f.sessionId = :sessionId",
-                Long.class)
-                .setParameter("userId", userId)
-                .setParameter("sessionId", sessionId)
+    public void delete(Long id) {
+        Feedback feedback = getById(id);
+        if (feedback != null) {
+            em.remove(feedback);
+        }
+    }
+
+    /**
+     * Compte le nombre de feedbacks
+     */
+    public long count() {
+        return em.createQuery("SELECT COUNT(f) FROM Feedback f", Long.class)
                 .getSingleResult();
-        return count != null && count > 0;
     }
 
     /**
-     * Trouve les feedbacks liés à une session de jeu.
-     * @param sessionId L'ID de la session
-     * @return Liste des feedbacks de la partie
+     * Calcule la note moyenne des feedbacks
      */
-    public List<Feedback> findBySession(Long sessionId) {
-        return em.createQuery(
-                "SELECT f FROM Feedback f WHERE f.sessionId = :sessionId ORDER BY f.createdAt DESC",
-                Feedback.class)
-                .setParameter("sessionId", sessionId)
-                .getResultList();
-    }
-
-    /**
-     * Calcule la note moyenne pour un mode de jeu.
-     * @param gameMode Le mode de jeu
-     * @return La note moyenne
-     */
-    public double getAverageRating(Feedback.GameMode gameMode) {
+    public Double getAverageRating() {
         Double avg = em.createQuery(
-                "SELECT AVG(f.rating) FROM Feedback f WHERE f.gameMode = :gameMode", Double.class)
-                .setParameter("gameMode", gameMode)
+                "SELECT AVG(f.rating) FROM Feedback f WHERE f.rating IS NOT NULL",
+                Double.class)
                 .getSingleResult();
         return avg != null ? avg : 0.0;
     }

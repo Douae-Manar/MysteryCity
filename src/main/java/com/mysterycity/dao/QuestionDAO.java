@@ -1,192 +1,126 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.entity.Question;
+import com.mysterycity.model.Question;
 import jakarta.enterprise.context.ApplicationScoped;
+
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * DAO pour l'entité Question.
- * Gère les opérations de persistance pour les questions.
+ * ============================================================================
+ * QuestionDAO — Accès aux questions des défis.
+ * ============================================================================
+ * RESPONSABILITÉ (document de répartition, section 3.3 — tâche 1) :
+ *   - Le Membre 2 (moi) écrit les LECTURES :
+ *       * findByChallengeId         : pour afficher les questions au joueur
+ *                                     SANS la bonne réponse (RG02).
+ *       * findCorrectOptions        : pour que le serveur corrige (jamais
+ *                                     envoyé au navigateur).
+ *   - Le Membre 1 ajoutera les ÉCRITURES (create, update, delete) pour l'admin.
+ *
+ * SÉCURITÉ — RG02 (cahier des charges) :
+ *   On expose DEUX méthodes distinctes :
+ *     1) findByChallengeId     → ne sélectionne QUE les colonnes publiques
+ *        (id, text, options). On utilise un SELECT NEW DTO ou un constructeur
+ *        partiel pour ne jamais charger correctOption dans la vue.
+ *     2) findCorrectOptions    → charge correctOption, mais utilisée
+ *        UNIQUEMENT dans le service côté serveur pour la correction.
+ *
+ *   En JPQL, faire "SELECT q FROM Question q WHERE q.challenge.id = :cid"
+ *   chargerait aussi correctOption. On utilise donc un SELECT NEW
+ *   com.mysterycity.model.Question(...) partiel via un constructeur qui ne
+ *   fixe PAS correctOption.
+ * ============================================================================
  */
 @ApplicationScoped
-@jakarta.transaction.Transactional
-public class QuestionDAO extends GenericDAO<Question> {
+public class QuestionDAO extends AbstractDAO {
 
-    public QuestionDAO() {
-        super(Question.class);
+    /**
+     * Constructeur partiel : on utilise un SELECT NEW pour ne charger que
+     * les colonnes publiques. La classe Question a un constructeur 4-args
+     * (text, optionA..D) qu'on va invoquer ici.
+     *
+     * Remarque : JPQL "SELECT NEW" exige un constructeur correspondant. On
+     * l'a ajouté à la classe Question.
+     */
+    /**
+     * Renvoie les questions d'un défi, SANS la bonne réponse.
+     * Utilisé par QuizServlet/LogicServlet pour afficher les questions.
+     *
+     * Approche : on charge les entités complètes puis on construit des copies
+     * détachées (new Question) SANS copier correctOption. Ainsi :
+     *   - RG02 respectée (la JSP ne voit jamais la bonne réponse),
+     *   - aucune entité managée n'est modifiée (pas de risque d'UPDATE parasite).
+     */
+    public List<Question> findByChallengeId(Long challengeId) {
+        List<Question> managed = em.createQuery(
+                "SELECT q FROM Question q WHERE q.challenge.id = :cid ORDER BY q.id ASC",
+                Question.class)
+                .setParameter("cid", challengeId)
+                .getResultList();
+
+        // IMPORTANT — on ne modifie JAMAIS les entités managées renvoyées par JPA.
+        // Faire q.setCorrectOption(null) sur un objet attaché risquerait de
+        // déclencher un UPDATE en base au prochain flush (Hibernate Dirty
+        // Checking). À la place, on construit des copies "vue" détachées dont
+        // correctOption reste null par construction : RG02 est respectée sans
+        // aucun risque d'effet de bord sur la persistance.
+        List<Question> views = new ArrayList<>(managed.size());
+        for (Question q : managed) {
+            Question v = new Question();
+            v.setId(q.getId());
+            // On ne copie PAS correctOption (volontairement).
+            v.setText(q.getText());
+            v.setOptionA(q.getOptionA());
+            v.setOptionB(q.getOptionB());
+            v.setOptionC(q.getOptionC());
+            v.setOptionD(q.getOptionD());
+            v.setPoints(q.getPoints());
+            v.setWidgetType(q.getWidgetType());
+            views.add(v);
+        }
+        return views;
     }
 
     /**
-     * Trouve une question par son ID.
-     * @param id L'ID de la question
-     * @return Optional contenant la question si trouvée
+     * Renvoie une MAP {id_question -> correct_option} pour un défi.
+     * Utilisé UNIQUEMENT par les services de correction (QuizService,
+     * LogicService), côté serveur. Jamais envoyé au navigateur.
+     *
+     * On renvoie une List au lieu d'un Map car JPQL renvoie des tuples.
+     */
+    public List<Object[]> findCorrectOptions(Long challengeId) {
+        return em.createQuery(
+                "SELECT q.id, q.correctOption, q.points FROM Question q " +
+                "WHERE q.challenge.id = :cid ORDER BY q.id ASC", Object[].class)
+                .setParameter("cid", challengeId)
+                .getResultList();
+    }
+
+    /**
+     * Compte le nombre de questions d'un défi (utile pour vérifier qu'un
+     * défi a bien 5 questions avant de le lancer).
+     */
+    public long countByChallenge(Long challengeId) {
+        return em.createQuery(
+                "SELECT COUNT(q) FROM Question q WHERE q.challenge.id = :cid", Long.class)
+                .setParameter("cid", challengeId)
+                .getSingleResult();
+    }
+
+    /**
+     * Recherche une question par son ID (rarement utilisé côté Membre 2).
      */
     public Optional<Question> findById(Long id) {
+        if (id == null) return Optional.empty();
         return Optional.ofNullable(em.find(Question.class, id));
     }
 
-    /**
-     * Trouve toutes les questions d'un défi.
-     * @param challengeId L'ID du défi
-     * @return Liste des questions du défi
-     */
-    public List<Question> findByChallenge(Long challengeId) {
-        return em.createNamedQuery("Question.findByChallenge", Question.class)
-                .setParameter("challengeId", challengeId)
-                .getResultList();
-    }
-
-    /**
-     * Trouve toutes les questions d'une catégorie.
-     * @param category La catégorie
-     * @return Liste des questions de cette catégorie
-     */
-    public List<Question> findByCategory(Question.QuestionCategory category) {
-        return em.createNamedQuery("Question.findByCategory", Question.class)
-                .setParameter("category", category)
-                .getResultList();
-    }
-
-    /**
-     * Trouve toutes les questions actives d'une catégorie.
-     * @param category La catégorie
-     * @return Liste des questions actives de cette catégorie
-     */
-    public List<Question> findByCategoryAndActive(Question.QuestionCategory category) {
-        return em.createNamedQuery("Question.findByCategoryAndActive", Question.class)
-                .setParameter("category", category)
-                .getResultList();
-    }
-
-    /**
-     * Trouve 5 questions aléatoires d'une catégorie en excluant celles déjà vues par l'utilisateur.
-     * BK-06: Quiz par catégorie avec exclusion des questions déjà vues
-     * @param category La catégorie
-     * @param userId L'ID de l'utilisateur
-     * @param questionIdsToExclude IDs des questions à exclure (déjà vues)
-     * @return Liste de 5 questions mélangées
-     */
-    public List<Question> findRandomByCategoryExcluding(Question.QuestionCategory category, 
-                                                       Long userId, 
-                                                       List<Long> questionIdsToExclude) {
-        String jpql = "SELECT q FROM Question q WHERE q.category = :category AND q.active = true";
-        
-        if (questionIdsToExclude != null && !questionIdsToExclude.isEmpty()) {
-            jpql += " AND q.id NOT IN :excludedIds";
-        }
-        
-        jakarta.persistence.TypedQuery<Question> query = em.createQuery(jpql, Question.class)
-                .setParameter("category", category);
-        
-        if (questionIdsToExclude != null && !questionIdsToExclude.isEmpty()) {
-            query.setParameter("excludedIds", questionIdsToExclude);
-        }
-        
-        List<Question> allQuestions = query.getResultList();
-        
-        // Mélanger les questions et prendre les 5 premières
-        java.util.Collections.shuffle(allQuestions);
-        return allQuestions.stream().limit(5).toList();
-    }
-
-    /**
-     * Mélange les questions actives d'un défi en excluant celles déjà répondues.
-     * Utilisé pour le tirage aléatoire des énigmes (réserve ≥15, 5 par tentative).
-     * @param challengeId L'ID du défi
-     * @param questionIdsToExclude IDs des questions déjà vues
-     * @return Questions mélangées (non limitées — l'appelant choisit le nombre)
-     */
-    public List<Question> findShuffledByChallengeExcluding(Long challengeId,
-                                                           List<Long> questionIdsToExclude) {
-        boolean exclure = questionIdsToExclude != null && !questionIdsToExclude.isEmpty();
-        String jpql = "SELECT q FROM Question q WHERE q.challenge.id = :challengeId AND q.active = true"
-                + (exclure ? " AND q.id NOT IN :excludedIds" : "");
-        jakarta.persistence.TypedQuery<Question> query = em.createQuery(jpql, Question.class)
-                .setParameter("challengeId", challengeId);
-        if (exclure) {
-            query.setParameter("excludedIds", questionIdsToExclude);
-        }
-        List<Question> questions = query.getResultList();
-        java.util.Collections.shuffle(questions);
-        return questions;
-    }
-
-    /**
-     * Textes des questions déjà répondues par l'utilisateur dans une catégorie.
-     * Utilisé pour interdire leur re-proposition au générateur IA.
-     * @param userId L'ID de l'utilisateur
-     * @param category La catégorie
-     * @return Textes distincts déjà vus
-     */
-    public List<String> findQuestionTextsAlreadySeen(Long userId, Question.QuestionCategory category) {
-        return em.createQuery(
-                "SELECT DISTINCT aa.question.questionText FROM AttemptAnswer aa "
-                        + "WHERE aa.attempt.user.id = :userId AND aa.question.category = :category",
-                String.class)
-                .setParameter("userId", userId)
-                .setParameter("category", category)
-                .getResultList();
-    }
-
-    /**
-     * Textes des questions d'un défi déjà répondues par l'utilisateur.
-     * Utilisé pour interdire leur re-proposition au générateur IA (énigmes).
-     */
-    public List<String> findQuestionTextsAlreadySeenInChallenge(Long userId, Long challengeId) {
-        return em.createQuery(
-                "SELECT DISTINCT aa.question.questionText FROM AttemptAnswer aa "
-                        + "JOIN aa.attempt a WHERE a.user.id = :userId AND a.challenge.id = :challengeId",
-                String.class)
-                .setParameter("userId", userId)
-                .setParameter("challengeId", challengeId)
-                .getResultList();
-    }
-
-    /**
-     * IDs des questions d'un défi déjà répondues par l'utilisateur.
-     * @param userId L'ID de l'utilisateur
-     * @param challengeId L'ID du défi
-     * @return Liste des IDs déjà vues dans ce défi
-     */
-    public List<Long> findQuestionIdsAlreadySeenInChallenge(Long userId, Long challengeId) {
-        return em.createQuery(
-                "SELECT DISTINCT aa.question.id FROM AttemptAnswer aa "
-                        + "JOIN aa.attempt a WHERE a.user.id = :userId AND a.challenge.id = :challengeId",
-                Long.class)
-                .setParameter("userId", userId)
-                .setParameter("challengeId", challengeId)
-                .getResultList();
-    }
-
-    /**
-     * Récupère les IDs des questions déjà posées à un utilisateur dans une catégorie.
-     * BK-06: Exclusion des questions déjà vues
-     * @param userId L'ID de l'utilisateur
-     * @param category La catégorie
-     * @return Liste des IDs des questions déjà vues
-     */
-    public List<Long> findQuestionIdsAlreadySeen(Long userId, Question.QuestionCategory category) {
-        String jpql = "SELECT DISTINCT aa.question.id FROM AttemptAnswer aa " +
-                       "WHERE aa.attempt.user.id = :userId AND aa.question.category = :category";
-        
-        jakarta.persistence.TypedQuery<Long> query = em.createQuery(jpql, Long.class)
-                .setParameter("userId", userId)
-                .setParameter("category", category);
-        
-        return query.getResultList();
-    }
-
-    /**
-     * Active ou désactive une question.
-     * @param questionId L'ID de la question
-     * @param active Le nouvel état
-     */
-    public void setActive(Long questionId, Boolean active) {
-        Optional<Question> question = findById(questionId);
-        question.ifPresent(q -> {
-            q.setActive(active);
-            update(q);
-        });
-    }
+    // ==================================================================
+    // ÉCRITURES (CRUD admin) — écrites par le Membre 1 après fusion.
+    // ==================================================================
+    // public Question create(Question q) { em.persist(q); return q; }
+    // public Question update(Question q) { return em.merge(q); }
+    // public void delete(Long id) { findById(id).ifPresent(em::remove); }
 }

@@ -1,77 +1,174 @@
 package com.mysterycity.dao;
 
-import com.mysterycity.entity.Progression;
+import com.mysterycity.enums.ProgressionStatus;
+import com.mysterycity.model.Challenge;
+import com.mysterycity.model.Progression;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.persistence.NoResultException;
+
 import java.util.List;
 import java.util.Optional;
 
 /**
- * DAO pour l'entité Progression.
- * Gère les opérations de persistance pour la progression des utilisateurs.
+ * ============================================================================
+ * ProgressionDAO — Accès à l'état d'avancement d'un joueur.
+ * ============================================================================
+ * RESPONSABILITÉ (document de répartition, section 3.3 — tâche 2) :
+ *   - findByUser      : toutes les progressions d'un joueur (pour home.jsp).
+ *   - findByUserChallenge : progression d'un joueur sur un défi précis.
+ *   - markCompleted    : marque une étape COMPLETED + met à jour bestScore.
+ *   - unlockNext       : passe l'étape suivante de LOCKED à AVAILABLE.
+ *   - isRewardGiven    : vérifie si les XP ont déjà été attribués (RG06).
+ *   - unlockFirst      : débloque la première étape (à l'inscription).
+ *
+ * IMPORTANT : ce DAO est PRÉCOCE dans la répartition (tâche 2 du Membre 2)
+ * car le Membre 1 en a besoin pour afficher les états des étapes dans home.jsp.
+ * ============================================================================
  */
 @ApplicationScoped
-@jakarta.transaction.Transactional
-public class ProgressionDAO extends GenericDAO<Progression> {
-
-    public ProgressionDAO() {
-        super(Progression.class);
-    }
+public class ProgressionDAO extends AbstractDAO {
 
     /**
-     * Trouve la progression d'un utilisateur pour un lieu spécifique.
-     * @param userId L'ID de l'utilisateur
-     * @param location Le lieu
-     * @return Optional contenant la progression si trouvée
-     */
-    public Optional<Progression> findByUserAndLocation(Long userId, Progression.Location location) {
-        try {
-            Progression progression = em.createNamedQuery("Progression.findByUserAndLocation", Progression.class)
-                    .setParameter("userId", userId)
-                    .setParameter("location", location)
-                    .getSingleResult();
-            return Optional.of(progression);
-        } catch (NoResultException e) {
-            return Optional.empty();
-        }
-    }
-
-    /**
-     * Trouve toutes les progressions d'un utilisateur.
-     * @param userId L'ID de l'utilisateur
-     * @return Liste des progressions de l'utilisateur
+     * Renvoie toutes les progressions d'un joueur, triées par ordre de la ville.
+     * Utilisé par HomeServlet (Membre 1) pour afficher l'état de chaque étape.
+     *
+     * JOIN FETCH : on charge le Challenge associé en une seule requête (sinon
+     * il y aurait N requêtes supplémentaires = N+1 problem, mauvais pour la
+     * performance — voir cours Partie 5).
      */
     public List<Progression> findByUser(Long userId) {
-        return em.createNamedQuery("Progression.findByUser", Progression.class)
-                .setParameter("userId", userId)
+        return em.createQuery(
+                "SELECT p FROM Progression p " +
+                "JOIN FETCH p.challenge " +
+                "WHERE p.user.id = :uid " +
+                "ORDER BY p.challenge.orderIndex ASC", Progression.class)
+                .setParameter("uid", userId)
                 .getResultList();
     }
 
     /**
-     * Trouve toutes les progressions pour un lieu spécifique.
-     * @param location Le lieu
-     * @return Liste des progressions pour ce lieu
+     * Renvoie la progression d'un joueur sur un défi précis.
+     * Si elle n'existe pas, on la crée implicitement (LOCKED) — voir
+     * getOrCreate plus bas.
      */
-    public List<Progression> findByLocation(Progression.Location location) {
-        return em.createNamedQuery("Progression.findByLocation", Progression.class)
-                .setParameter("location", location)
+    public Optional<Progression> findByUserChallenge(Long userId, Long challengeId) {
+        if (userId == null || challengeId == null) return Optional.empty();
+        List<Progression> list = em.createQuery(
+                "SELECT p FROM Progression p " +
+                "JOIN FETCH p.challenge " +
+                "WHERE p.user.id = :uid AND p.challenge.id = :cid",
+                Progression.class)
+                .setParameter("uid", userId)
+                .setParameter("cid", challengeId)
+                .setMaxResults(1)
                 .getResultList();
+        return list.stream().findFirst();
     }
 
     /**
-     * Crée ou met à jour la progression d'un utilisateur pour un lieu.
-     * @param progression La progression à créer ou mettre à jour
-     * @return La progression sauvegardée
+     * Récupère ou crée la progression d'un joueur sur un défi.
+     * Si elle n'existe pas, on crée une ligne avec le statut initial indiqué.
      */
-    public Progression saveOrUpdate(Progression progression) {
-        Optional<Progression> existing = findByUserAndLocation(
-                progression.getUser().getId(),
-                progression.getLocation()
-        );
-        if (existing.isPresent()) {
-            progression.setId(existing.get().getId());
-            return update(progression);
+    public Progression getOrCreate(Challenge challenge, com.mysterycity.model.User user) {
+        return getOrCreate(challenge, user, ProgressionStatus.LOCKED);
+    }
+
+    public Progression getOrCreate(Challenge challenge, com.mysterycity.model.User user,
+                                   ProgressionStatus initialStatus) {
+        return findByUserChallenge(user.getId(), challenge.getId())
+                .orElseGet(() -> {
+                    Progression p = new Progression(user, challenge);
+                    p.setStatus(initialStatus != null ? initialStatus : ProgressionStatus.LOCKED);
+                    p.setBestScore(0);
+                    p.setRewardGiven(false);
+                    em.persist(p);
+                    return p;
+                });
+    }
+
+    /**
+     * Marque une étape COMPLETED et met à jour le meilleur score.
+     * Méthode appelée DANS la transaction @Transactional du ProgressionService.
+     */
+    public void markCompleted(Progression p, int bestScore) {
+        p.setStatus(ProgressionStatus.COMPLETED);
+        // best_score = max(ancien, nouveau)
+        if (bestScore > p.getBestScore()) {
+            p.setBestScore(bestScore);
         }
-        return create(progression);
+    }
+
+    /**
+     * Débloque l'étape suivante (passe de LOCKED à AVAILABLE).
+     * Ne fait rien si l'étape passée en paramètre n'existe pas.
+     */
+    public void unlockNext(Challenge current, com.mysterycity.model.User user) {
+        if (current == null) return;
+
+        // Récupère le défi suivant (order_index + 1)
+        List<Challenge> nextList = em.createQuery(
+                "SELECT c FROM Challenge c WHERE c.orderIndex = :i AND c.active = true",
+                Challenge.class)
+                .setParameter("i", current.getOrderIndex() + 1)
+                .getResultList();
+
+        if (nextList.isEmpty()) return; // pas d'étape suivante (dernière étape)
+
+        Challenge next = nextList.get(0);
+        Progression pNext = getOrCreate(next, user);
+        // On passe à AVAILABLE seulement si l'étape n'a pas déjà été terminée
+        if (pNext.getStatus() == ProgressionStatus.LOCKED) {
+            pNext.setStatus(ProgressionStatus.AVAILABLE);
+        }
+    }
+
+    /**
+     * Débloque la première étape pour un nouvel utilisateur (inscription).
+     * Appelé par AuthService (Membre 1) après la création du compte.
+     */
+    public void unlockFirst(com.mysterycity.model.User user) {
+        List<Challenge> firsts = em.createQuery(
+                "SELECT c FROM Challenge c WHERE c.active = true " +
+                "ORDER BY c.orderIndex ASC", Challenge.class)
+                .setMaxResults(1)
+                .getResultList();
+        if (!firsts.isEmpty()) {
+            Progression p = getOrCreate(firsts.get(0), user);
+            // Sécurité : on ne rétrograde JAMAIS un COMPLETED en AVAILABLE.
+            if (p.getStatus() == ProgressionStatus.LOCKED) {
+                p.setStatus(ProgressionStatus.AVAILABLE);
+            }
+        }
+    }
+
+    /**
+     * Vérifie si la récompense XP a déjà été attribuée pour ce défi (RG06).
+     * Si oui, le joueur peut rejouer mais ne gagne plus d'XP (RG06, SC07).
+     */
+    public boolean isRewardGiven(Long userId, Long challengeId) {
+        return findByUserChallenge(userId, challengeId)
+                .map(Progression::isRewardGiven)
+                .orElse(false);
+    }
+
+    /**
+     * Marque la récompense comme attribuée (reward_given = true).
+     * Appelé dans la transaction @Transactional, après l'attribution des XP.
+     */
+    public void markRewardGiven(Progression p) {
+        p.setRewardGiven(true);
+    }
+
+    /**
+     * Compte le nombre d'étapes COMPLETED pour un joueur.
+     * Utilisé pour le classement (LeaderboardDAO) et le tableau de bord.
+     */
+    public int countCompleted(Long userId) {
+        Long n = em.createQuery(
+                "SELECT COUNT(p) FROM Progression p " +
+                "WHERE p.user.id = :uid AND p.status = :st", Long.class)
+                .setParameter("uid", userId)
+                .setParameter("st", ProgressionStatus.COMPLETED)
+                .getSingleResult();
+        return n != null ? n.intValue() : 0;
     }
 }

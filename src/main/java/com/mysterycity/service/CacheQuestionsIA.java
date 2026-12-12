@@ -19,6 +19,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class CacheQuestionsIA {
 
     private static final long TTL_MS = 45 * 60 * 1000;
+    // Plafond mémoire : un joueur qui abandonne sans soumettre laisse une
+    // entrée orpheline — sans borne, le cache gonflerait indéfiniment.
+    private static final int MAX_ENTRIES = 2000;
 
     private record Entree(List<Question> questions, long timestamp) {}
 
@@ -36,7 +39,20 @@ public class CacheQuestionsIA {
 
     /** Mémorise les questions IA sous une clé (attemptId ou cleEnigme). */
     public void put(String cle, List<Question> questions) {
+        if (cache.size() >= MAX_ENTRIES) purger();
         cache.put(cle, new Entree(questions, System.currentTimeMillis()));
+    }
+
+    /** Libère la mémoire : d'abord les expirées, puis les plus anciennes. */
+    private void purger() {
+        long maintenant = System.currentTimeMillis();
+        cache.entrySet().removeIf(e -> maintenant - e.getValue().timestamp() > TTL_MS);
+        if (cache.size() < MAX_ENTRIES) return;
+        cache.entrySet().stream()
+                .sorted(java.util.Comparator.comparingLong(e -> e.getValue().timestamp()))
+                .limit(cache.size() / 10 + 1)
+                .map(Map.Entry::getKey)
+                .forEach(cache::remove);
     }
 
     /** Retourne les questions IA d'une clé, ou null si absentes/expirées. */

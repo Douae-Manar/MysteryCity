@@ -61,9 +61,6 @@ public class User {
     private Integer level = 1;
 
     @Column(nullable = false)
-    private Integer unlockedLocations = 1; // Bibliothèque débloquée par défaut
-
-    @Column(nullable = false)
     private Integer completedChallenges = 0;
 
     @Column(nullable = false)
@@ -159,14 +156,6 @@ public class User {
             return true;
         }
         return false;
-    }
-
-    /**
-     * Débloque un nouveau lieu pour l'utilisateur.
-     */
-    public void unlockLocation() {
-        this.unlockedLocations++;
-        this.updatedAt = LocalDateTime.now();
     }
 
     /**
@@ -278,14 +267,6 @@ public class User {
 
     public void setLevel(Integer level) {
         this.level = level;
-    }
-
-    public Integer getUnlockedLocations() {
-        return unlockedLocations;
-    }
-
-    public void setUnlockedLocations(Integer unlockedLocations) {
-        this.unlockedLocations = unlockedLocations;
     }
 
     public Integer getCompletedChallenges() {

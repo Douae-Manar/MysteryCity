@@ -1,0 +1,329 @@
+/* ============================================================================
+ * arena.css — L'Arène chronométrée (Style Maquette Image 2)
+ * ============================================================================ */
+.arena-shell {
+    max-width: 980px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.arena-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    padding: 0.7rem 1.2rem;
+    background: rgba(255, 253, 248, 0.96);
+    backdrop-filter: blur(12px);
+    border: 2px solid #FDE68A;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+}
+
+.arena-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-weight: 800;
+    font-size: 0.92rem;
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: color var(--transition-fast);
+}
+.arena-back-link:hover {
+    color: #9A5504;
+}
+
+.arena-topbar-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.15rem;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.arena-topbar-metric strong {
+    font-family: var(--font-mono);
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.arena-topbar-metric strong.arena-score-accent {
+    color: #D97706;
+}
+
+.arena-timer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.34rem 0.75rem;
+    border-radius: 10px;
+    background: #FFF9E6;
+    border: 1.5px solid var(--gold-mid);
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: #9A5504;
+    font-variant-numeric: tabular-nums;
+}
+
+.arena-timer-pill.danger {
+    background: #FFF1F2;
+    border-color: #FB7185;
+    color: var(--accent-red);
+}
+
+.arena-wrap {
+    width: 100%;
+    background: rgba(255, 253, 248, 0.96);
+    backdrop-filter: blur(14px);
+    border: 2px solid #FDE68A;
+    border-radius: 22px;
+    padding: clamp(1.1rem, 2.5vw, 1.5rem);
+    box-shadow: var(--shadow-lg);
+}
+
+.arena-card-head {
+    margin-bottom: 0.95rem;
+}
+
+.arena-title {
+    font-size: clamp(1.15rem, 2.2vw, 1.4rem);
+    color: #2A1F14;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    margin-bottom: 0.25rem;
+}
+
+.arena-subtitle {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.arena-stage {
+    position: relative;
+    width: 100%;
+    height: clamp(360px, 56vh, 490px);
+    border-radius: 16px;
+    border: 2.5px solid var(--gold-mid);
+    overflow: hidden;
+    background-image:
+        linear-gradient(180deg, rgba(255, 252, 244, 0.06) 0%, rgba(235, 244, 255, 0.08) 100%),
+        url("../images/bg_arena_challenge.jpg");
+    background-size: cover;
+    background-position: center;
+    box-shadow: inset 0 0 28px rgba(255, 232, 165, 0.28), var(--shadow-md);
+    user-select: none;
+    touch-action: manipulation;
+}
+
+/* Écran de démarrage centré — disparaît totalement au clic */
+.arena-start-screen {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 252, 244, 0.28);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    z-index: 10;
+}
+.arena-start-screen[hidden],
+.arena-start-screen.is-hidden {
+    display: none !important;
+}
+
+.arena-start-card {
+    max-width: 460px;
+    width: 100%;
+    background: linear-gradient(180deg, rgba(255, 253, 246, 0.97) 0%, rgba(252, 240, 210, 0.96) 100%);
+    border: 2px solid var(--gold-mid);
+    border-radius: 18px;
+    padding: clamp(1.35rem, 3vw, 2rem) clamp(1.25rem, 3vw, 1.85rem);
+    text-align: center;
+    box-shadow: 0 18px 36px rgba(92, 56, 12, 0.22);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.85rem;
+}
+
+.arena-start-card h2 {
+    font-size: clamp(1.25rem, 2.5vw, 1.55rem);
+    color: #3B230A;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.arena-start-desc {
+    font-size: 0.92rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.arena-legend-line {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #7A4B12;
+    padding: 0.45rem 0.85rem;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(217, 155, 38, 0.35);
+}
+
+.arena-target {
+    position: absolute;
+    transform: translate(-50%, -50%) scale(0.7);
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    border: 3px solid #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    cursor: pointer;
+    box-shadow: 0 10px 20px rgba(15, 23, 42, 0.26);
+    animation: targetPop 0.2s var(--ease-out) forwards;
+    z-index: 5;
+    padding: 0;
+    touch-action: manipulation;
+    transition: filter var(--transition-fast), transform var(--transition-fast);
+}
+
+.arena-target-svg {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.arena-target-svg svg {
+    width: 100%;
+    height: 100%;
+}
+
+.arena-target-pts {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+@keyframes targetPop {
+    to { transform: translate(-50%, -50%) scale(1); }
+}
+
+.arena-target.type-shield {
+    background: linear-gradient(180deg, #FFE082 0%, #D9820B 100%);
+    color: #4A2400;
+}
+.arena-target.type-crystal {
+    background: linear-gradient(180deg, #7DD3FC 0%, #2563EB 100%);
+    color: #FFFFFF;
+}
+.arena-target.type-trap {
+    background: linear-gradient(180deg, #FB7185 0%, #BE123C 100%);
+    color: #FFFFFF;
+}
+
+.arena-target:hover {
+    filter: brightness(1.08);
+    transform: translate(-50%, -50%) scale(1.07);
+}
+
+.arena-hit-pop {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 9;
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 1.15rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 8px;
+    background: #FFFFFF;
+    box-shadow: var(--shadow-sm);
+    animation: hitFloat 0.65s var(--ease-out) forwards;
+}
+.arena-hit-pop.pos { color: var(--emerald-bottom); border: 1.5px solid #34D399; }
+.arena-hit-pop.neg { color: var(--accent-red); border: 1.5px solid #FB7185; }
+
+@keyframes hitFloat {
+    0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.85); }
+    100% { opacity: 0; transform: translate(-50%, -140%) scale(1.1); }
+}
+
+.arena-actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.arena-victory-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(235, 244, 255, 0.8);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+.arena-victory-overlay[hidden] { display: none !important; }
+.arena-victory-overlay.show { opacity: 1; }
+
+.arena-victory-card {
+    max-width: 440px;
+    width: 100%;
+    background: var(--bg-ivory-solid);
+    border: 3px solid var(--gold-bottom);
+    border-radius: var(--radius-lg);
+    padding: 2rem;
+    text-align: center;
+    box-shadow: var(--shadow-lg), var(--shadow-gold);
+}
+
+.arena-v-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+    margin: 1.25rem 0;
+}
+
+.arena-v-stat {
+    background: #FFF9E8;
+    border: 1.5px solid var(--border-gold);
+    border-radius: var(--radius-sm);
+    padding: 0.65rem 0.45rem;
+}
+.arena-v-stat .label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--text-muted);
+}
+.arena-v-stat .value {
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #9A5504;
+}
+
+@media (max-width: 640px) {
+    .arena-topbar { justify-content: center; }
+    .arena-topbar-stats { justify-content: center; gap: 0.75rem; }
+    .arena-v-stats { grid-template-columns: 1fr; }
+}

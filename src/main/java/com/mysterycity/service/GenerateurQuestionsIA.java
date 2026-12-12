@@ -1,5 +1,6 @@
 package com.mysterycity.service;
 
+import com.mysterycity.entity.Enigme;
 import com.mysterycity.entity.Question;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -101,6 +102,64 @@ public class GenerateurQuestionsIA {
         } catch (Exception e) {
             return List.of();
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Escape Room — énigmes coopératives (énoncé public + solution + indice)
+    // ------------------------------------------------------------------
+
+    /**
+     * Génère des énigmes Escape Room pour compléter le catalogue BDD quand
+     * il contient moins de 3 énigmes actives. Les Enigme retournées sont
+     * transientes (jamais persistées dans le catalogue) : titre, description
+     * (énoncé visible par tous), solution courte et indice d'aide.
+     * @param titresDejaVus Titres déjà présents dans la partie (anti-répétition)
+     */
+    public List<Enigme> genererEnigmesEscape(int nombre, List<String> titresDejaVus) {
+        if (!disponible()) return List.of();
+        try {
+            JsonArray brutes = clientIA.extraireJson(clientIA.demander(
+                    promptEnigmesEscape(nombre, titresDejaVus), 0.8));
+            List<Enigme> result = new ArrayList<>();
+            for (int i = 0; i < brutes.size() && result.size() < nombre; i++) {
+                JsonObject o = brutes.getJsonObject(i);
+                String titre = o.getString("titre", "").trim();
+                String solution = o.getString("solution", "").trim();
+                if (titre.isEmpty() || solution.isEmpty()) continue;
+                Enigme e = new Enigme();
+                e.setTitle(titre.length() > 200 ? titre.substring(0, 200) : titre);
+                String desc = o.getString("description", "").trim();
+                e.setDescription(desc.isEmpty() ? null : desc);
+                e.setSolution(solution.length() > 4000 ? solution.substring(0, 4000) : solution);
+                String indice = o.getString("indice", "").trim();
+                e.setClueText(indice.isEmpty() ? null : indice);
+                result.add(e);
+            }
+            return result;
+        } catch (Exception e) {
+            return List.of(); // IA indisponible → le service retombe sur le catalogue
+        }
+    }
+
+    /** Prompt de génération d'énigmes Escape Room : énoncé public + solution + indice. */
+    private String promptEnigmesEscape(int nombre, List<String> vues) {
+        String interdit = vues.isEmpty() ? "" :
+                "\nNE REPROPOSE PAS ces énigmes : " + String.join(" | ", vues);
+        return """
+                Tu es le game master d'un Escape Room coopératif (jeu vidéo Mystery City).
+                Génère %d énigmes en français, par difficulté croissante.
+                Pour chaque énigme fournis :
+                - "titre" : nom court (max 8 mots)
+                - "description" : l'énoncé complet, visible par tous les joueurs (max 40 mots)
+                - "solution" : la réponse exacte attendue — un seul mot ou une courte
+                  expression, sans ambiguïté (max 5 mots)
+                - "indice" : UN indice qui aide à résoudre SANS révéler la réponse (max 20 mots)
+                Varie les types : logique, mathématiques simples, observation, suites,
+                codes, culture générale.
+                %s
+                Réponds UNIQUEMENT avec un tableau JSON, sans texte autour :
+                [{"titre":"...","description":"...","solution":"...","indice":"..."}]
+                """.formatted(nombre, interdit);
     }
 
     // ------------------------------------------------------------------

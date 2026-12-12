@@ -14,16 +14,19 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Service CDI pour la Salle d'Évasion (Escape Room) — BK-12 à BK-15.
- * 3 à 5 joueurs coopératifs : le serveur tire 3 énigmes du catalogue,
- * répartit les indices (un indice par énigme et par joueur, round-robin),
- * fait tourner un minuteur global de 10 minutes (phase PLAYING) et
- * attribue l'XP une seule fois (150 à la première victoire).
+ * 3 à 5 joueurs coopératifs : le serveur tire N énigmes (7 par défaut,
+ * catalogue BDD complété par l'IA si besoin), répartit les indices entre
+ * tous les joueurs humains (chacun ≥ 1 indice). Chaque énigme donne
+ * 3 essais partagés par l'équipe : 3 fautes → énigme suivante. Il faut
+ * résoudre au moins 4 énigmes pour sortir ; sinon les joueurs restent
+ * prisonniers. Minuteur global de 10 minutes (phase PLAYING) et XP
+ * une seule fois (150 à la première victoire).
  */
 @ApplicationScoped
 public class SalleEvasionService {
 
-    private static final int NB_ENIGMES = 3;
-    // Durée et XP configurables par l'admin (ParametreJeu — BK-20)
+    // Nombre d'énigmes, quota requis et essais : paramétrables (ReglesJeuService)
+    // — défauts : 7 énigmes, 4 requises, 3 essais d'équipe par énigme.
 
     @Inject
     private GameSessionDAO gameSessionDAO;
@@ -55,9 +58,16 @@ public class SalleEvasionService {
     @Inject
     private ServiceChatIA serviceChatIA;
 
+    @Inject
+    private GenerateurQuestionsIA generateurIA;
+
     // Compteur d'indices IA par (énigme, joueur) — plafond anti-abus
     private static final int MAX_INDICES_IA = 3;
     private final Map<String, Integer> indicesIAFournis = new java.util.concurrent.ConcurrentHashMap<>();
+
+    // Anti-spam : délai minimum entre deux soumissions de réponse
+    private static final long DELAI_MIN_REPONSE_MS = 1500;
+    private final Map<String, Long> dernieresReponses = new java.util.concurrent.ConcurrentHashMap<>();
 
     @Resource
     private ManagedScheduledExecutorService executeur;
@@ -80,6 +90,11 @@ public class SalleEvasionService {
             throw new IllegalArgumentException("Ce n'est pas une partie Escape Room");
         }
 
+        // fillWithBots : complète avec des IA jusqu'au minimum (3) — comme Le Traître
+        if (Boolean.TRUE.equals(session.getFillWithBots())) {
+            completerAvecIA(session);
+        }
+
         session.setStatus(GameSession.SessionStatus.RUNNING);
         session.setStartedAt(LocalDateTime.now());
         session.setCurrentPhase("PLAYING");
@@ -99,38 +114,129 @@ public class SalleEvasionService {
     }
 
     /**
-     * Tire NB_ENIGMES énigmes actives du catalogue et les copie dans la session.
-     * Les indices sont répartis round-robin entre les joueurs humains (BK-13).
+     * Tire NB_ENIGMES énigmes (catalogue BDD, complété par l'IA si le
+     * catalogue est insuffisant) et les copie dans la session.
+     * Les indices sont répartis entre TOUS les joueurs humains : chacun
+     * reçoit au moins un indice — aucun spectateur (BK-13).
      */
     private void genererEnigmes(GameSession session) {
+        int nbEnigmes = regles.entier("nb_enigmes_escape");
         List<Enigme> catalogue = new ArrayList<>(enigmeDAO.findActives());
-        if (catalogue.size() < NB_ENIGMES) {
-            throw new IllegalStateException("Catalogue d'énigmes insuffisant (" + catalogue.size() + ")");
-        }
         Collections.shuffle(catalogue);
-        List<Enigme> tirees = catalogue.subList(0, NB_ENIGMES);
+
+        // Catalogue insuffisant → l'IA complète au lieu de bloquer la partie
+        if (catalogue.size() < nbEnigmes && generateurIA.disponible()) {
+            List<String> vues = catalogue.stream().map(Enigme::getTitle).toList();
+            catalogue.addAll(generateurIA.genererEnigmesEscape(
+                    nbEnigmes - catalogue.size(), vues));
+        }
+        if (catalogue.isEmpty()) {
+            throw new IllegalStateException("Aucune énigme disponible");
+        }
 
         // Joueurs pouvant recevoir un indice (humains uniquement : FK vers User)
         List<SessionPlayer> receveurs = session.getPlayers().stream()
                 .filter(p -> !p.getIsBot() && p.getPlayer() != null)
                 .toList();
 
+        // Crée les énigmes et collecte leurs indices
+        List<EscapePuzzle> puzzles = new ArrayList<>();
+        Map<EscapePuzzle, List<String>> indicesParEnigme = new LinkedHashMap<>();
         int ordre = 1;
-        for (Enigme source : tirees) {
+        for (Enigme source : catalogue.stream().limit(nbEnigmes).toList()) {
             EscapePuzzle enigme = new EscapePuzzle(session, source.getTitle(), ordre);
             enigme.setDescription(source.getDescription());
             enigme.setSolution(source.getSolution());
             if (ordre == 1) enigme.start();
             escapePuzzleDAO.create(enigme);
+            puzzles.add(enigme);
 
-            // Un seul joueur reçoit l'indice de cette énigme (coopération obligatoire)
-            if (!receveurs.isEmpty() && source.getClueText() != null && !source.getClueText().isBlank()) {
-                SessionPlayer chanceux = receveurs.get((ordre - 1) % receveurs.size());
-                EscapeClue indice = new EscapeClue(enigme, chanceux.getPlayer(), source.getClueText());
-                escapeClueDAO.create(indice);
+            List<String> textes = new ArrayList<>();
+            if (source.getClueText() != null && !source.getClueText().isBlank()) {
+                textes.add(source.getClueText().trim());
             }
+            indicesParEnigme.put(enigme, textes);
             ordre++;
         }
+
+        // Garde-fou : moins d'énigmes que le quota requis = partie injouable
+        if (puzzles.size() < enigmesRequises()) {
+            throw new IllegalStateException("Énigmes insuffisantes (" + puzzles.size()
+                    + ") pour le quota requis (" + enigmesRequises() + ")");
+        }
+
+        if (receveurs.isEmpty()) return;
+
+        // Ne distribue que les énigmes ayant au moins un indice
+        List<EscapePuzzle> puzzlesAvecIndice = puzzles.stream()
+                .filter(p -> !indicesParEnigme.get(p).isEmpty())
+                .toList();
+        if (puzzlesAvecIndice.isEmpty()) return; // aucun indice → indices IA en jeu
+
+        // Garantit ≥ 1 indice par joueur : complète par IA puis duplique en secours
+        int curseurEnigme = 0;
+        while (totalIndices(indicesParEnigme) < receveurs.size() && serviceChatIA.disponible()) {
+            EscapePuzzle p = puzzlesAvecIndice.get(curseurEnigme++ % puzzlesAvecIndice.size());
+            List<String> textes = indicesParEnigme.get(p);
+            String idx = serviceChatIA.indiceEscape(
+                    p.getTitle(), p.getDescription(), p.getSolution(), textes);
+            if (idx == null) break;
+            textes.add(idx);
+        }
+        while (totalIndices(indicesParEnigme) < receveurs.size()) {
+            EscapePuzzle p = puzzlesAvecIndice.stream()
+                    .min(Comparator.comparingInt(x -> indicesParEnigme.get(x).size()))
+                    .orElseThrow();
+            indicesParEnigme.get(p).add(indicesParEnigme.get(p).get(0));
+        }
+
+        // Distribution round-robin en alternant les énigmes : chaque joueur
+        // reçoit au moins un indice, réparti sur des énigmes différentes.
+        int curseurJoueur = 0;
+        boolean reste = true;
+        while (reste) {
+            reste = false;
+            for (EscapePuzzle p : puzzlesAvecIndice) {
+                List<String> pool = indicesParEnigme.get(p);
+                if (!pool.isEmpty()) {
+                    SessionPlayer receveur = receveurs.get(curseurJoueur % receveurs.size());
+                    curseurJoueur++;
+                    escapeClueDAO.create(new EscapeClue(p, receveur.getPlayer(), pool.remove(0)));
+                    reste = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * Complète la room avec des IA jusqu'au minimum requis (3) — L-03.
+     * Équivalent du completerAvecIA du Traître.
+     */
+    private void completerAvecIA(GameSession session) {
+        int manquants = 3 - session.getPlayers().size();
+        if (manquants <= 0) return;
+
+        String[] noms = SalleService.NOMS_IA; // noms partagés (pas de doublon)
+        Set<String> utilises = new HashSet<>();
+        session.getPlayers().forEach(p -> utilises.add(p.getDisplayName()));
+
+        for (int i = 0; i < manquants; i++) {
+            String nom = noms[i % noms.length];
+            int suffixe = 1;
+            while (utilises.contains(nom)) {
+                nom = noms[i % noms.length] + suffixe++;
+            }
+            utilises.add(nom);
+            SessionPlayer ia = new SessionPlayer(session, nom, true);
+            ia.setIsReady(true);
+            ia.setJoinedAt(LocalDateTime.now());
+            session.getPlayers().add(ia);
+        }
+    }
+
+    /** Total des indices disponibles à distribuer (toutes énigmes confondues). */
+    private int totalIndices(Map<EscapePuzzle, List<String>> indices) {
+        return indices.values().stream().mapToInt(List::size).sum();
     }
 
     // ------------------------------------------------------------------
@@ -170,6 +276,7 @@ public class SalleEvasionService {
         session.setCurrentPhase("FINISHED");
         session.setPhaseEndsAt(null);
         gameSessionDAO.update(session);
+        nettoyerCompteurs(session);
         diffuserFinPartie(session, "TIME_OUT");
     }
 
@@ -195,7 +302,17 @@ public class SalleEvasionService {
             throw new IllegalStateException("Cette énigme n'est pas en cours");
         }
 
+        // Anti-spam : 1 réponse toutes les 1,5 s par joueur et par énigme
+        String cleReponse = idEnigme + ":" + idJoueur;
+        long maintenant = System.currentTimeMillis();
+        Long precedent = dernieresReponses.get(cleReponse);
+        if (precedent != null && maintenant - precedent < DELAI_MIN_REPONSE_MS) {
+            throw new IllegalStateException("Attendez avant de répondre à nouveau");
+        }
+        dernieresReponses.put(cleReponse, maintenant);
+
         Map<String, Object> resultat = new HashMap<>();
+        int maxEssais = regles.entier("essais_par_enigme");
         if (enigme.checkSolution(solution)) {
             enigme.solve();
             escapePuzzleDAO.update(enigme);
@@ -207,15 +324,49 @@ public class SalleEvasionService {
             msg.put("type", "puzzle_solved");
             msg.put("puzzleId", enigme.getId());
             msg.put("order", enigme.getPuzzleOrder());
+            msg.put("resolues", nbEnigmesResolues(session));
+            msg.put("requises", enigmesRequises());
             SalleWebSocket.diffuser(session.getSessionCode(), msg);
 
-            debloquerEnigmeSuivante(enigme);
-            if (toutesEnigmesResolues(session)) {
-                terminerAvecSucces(session);
+            if (nbEnigmesResolues(session) >= enigmesRequises()) {
+                terminerAvecSucces(session); // assez d'énigmes → sortie de la room
+            } else {
+                debloquerEnigmeSuivante(enigme);
+                evaluerFinPartie(session); // dernière énigme résolue mais pas assez → échec
             }
         } else {
+            // Essais partagés par l'équipe : 3 fautes → énigme suivante
+            int tentatives = enigme.getWrongAttempts() + 1;
+            enigme.setWrongAttempts(tentatives);
+            escapePuzzleDAO.update(enigme);
+            int restants = maxEssais - tentatives;
             resultat.put("succes", false);
-            resultat.put("message", "Solution incorrecte");
+            resultat.put("attemptsLeft", Math.max(0, restants));
+
+            // Toute l'équipe voit le compteur d'essais restants
+            SalleWebSocket.diffuser(session.getSessionCode(), Map.of(
+                    "type", "puzzle_wrong_attempt",
+                    "puzzleId", enigme.getId(),
+                    "order", enigme.getPuzzleOrder(),
+                    "attemptsLeft", Math.max(0, restants)));
+
+            if (tentatives >= maxEssais) {
+                enigme.skip();
+                escapePuzzleDAO.update(enigme);
+                resultat.put("message", "Essais épuisés — énigme suivante !");
+                resultat.put("puzzleSkipped", true);
+
+                SalleWebSocket.diffuser(session.getSessionCode(), Map.of(
+                        "type", "puzzle_skipped",
+                        "puzzleId", enigme.getId(),
+                        "order", enigme.getPuzzleOrder(),
+                        "reason", "MAX_ATTEMPTS"));
+
+                debloquerEnigmeSuivante(enigme);
+                evaluerFinPartie(session);
+            } else {
+                resultat.put("message", "Solution incorrecte (" + restants + " essai(s) restant(s))");
+            }
         }
         return resultat;
     }
@@ -317,6 +468,8 @@ public class SalleEvasionService {
                     pj.put("status", p.getStatus().name());
                     pj.put("order", p.getPuzzleOrder());
                     pj.put("timeLimit", p.getTimeLimit());
+                    pj.put("attempts", p.getWrongAttempts());
+                    pj.put("maxAttempts", regles.entier("essais_par_enigme"));
                     pj.put("startedAt", p.getStartedAt() != null ? p.getStartedAt().toString() : null);
                     var indices = idJoueur != null ? indicesDuJoueur(p.getId(), idJoueur) : List.<EscapeClue>of();
                     pj.put("clues", indices.stream()
@@ -348,9 +501,48 @@ public class SalleEvasionService {
                 });
     }
 
-    private boolean toutesEnigmesResolues(GameSession session) {
+    /** Nombre d'énigmes résolues dans la session. */
+    private long nbEnigmesResolues(GameSession session) {
         return escapePuzzleDAO.findBySession(session.getId()).stream()
-                .allMatch(p -> p.getStatus() == EscapePuzzle.PuzzleStatus.SOLVED);
+                .filter(p -> p.getStatus() == EscapePuzzle.PuzzleStatus.SOLVED)
+                .count();
+    }
+
+    /** Nombre d'énigmes à résoudre pour sortir de la room (paramétrable). */
+    private int enigmesRequises() {
+        return regles.entier("enigmes_requises_escape");
+    }
+
+    /**
+     * Évalue la fin de partie quand toutes les énigmes sont traitées
+     * (résolues ou épuisées) : si le quota requis n'est pas atteint,
+     * les joueurs restent prisonniers → échec.
+     */
+    private void evaluerFinPartie(GameSession session) {
+        List<EscapePuzzle> puzzles = escapePuzzleDAO.findBySession(session.getId());
+        boolean toutesTerminees = puzzles.stream().allMatch(p ->
+                p.getStatus() == EscapePuzzle.PuzzleStatus.SOLVED
+                        || p.getStatus() == EscapePuzzle.PuzzleStatus.SKIPPED);
+        if (toutesTerminees && nbEnigmesResolues(session) < enigmesRequises()) {
+            terminerAvecEchec(session);
+        }
+    }
+
+    /** Échec : énigmes épuisées sans assez de réussites — les joueurs restent prisonniers. */
+    private void terminerAvecEchec(GameSession session) {
+        session.setStatus(GameSession.SessionStatus.FINISHED);
+        session.setEndedAt(LocalDateTime.now());
+        session.setGameResult("FAILED");
+        session.setCurrentPhase("FINISHED");
+        session.setPhaseEndsAt(null);
+        gameSessionDAO.update(session);
+        nettoyerCompteurs(session);
+
+        for (SessionPlayer joueur : session.getPlayers()) {
+            if (joueur.getIsBot() || joueur.getPlayer() == null) continue;
+            notificationService.notifyGameCompleted(joueur.getPlayer().getId(), "FAILED");
+        }
+        diffuserFinPartie(session, "FAILED");
     }
 
     /**
@@ -364,6 +556,7 @@ public class SalleEvasionService {
         session.setCurrentPhase("FINISHED");
         session.setPhaseEndsAt(null);
         gameSessionDAO.update(session);
+        nettoyerCompteurs(session);
 
         // XP : 150 à la première victoire, 50 aux suivantes — une fois par joueur
         for (SessionPlayer joueur : session.getPlayers()) {
@@ -387,6 +580,15 @@ public class SalleEvasionService {
             SalleWebSocket.envoyerXpAwarded(userId, xp);
         }
         diffuserFinPartie(session, "ESCAPED");
+    }
+
+    /** Purge les compteurs anti-abus de la session (indices IA, anti-spam). */
+    private void nettoyerCompteurs(GameSession session) {
+        escapePuzzleDAO.findBySession(session.getId()).forEach(p -> {
+            String prefixe = p.getId() + ":";
+            indicesIAFournis.keySet().removeIf(k -> k.startsWith(prefixe));
+            dernieresReponses.keySet().removeIf(k -> k.startsWith(prefixe));
+        });
     }
 
     /** Diffuse game_ended à la room (victoire ou échec). */

@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+    ============================================================================
+    beans.xml — Activation de CDI (Contexts and Dependency Injection)
+    Voir cours Partie 5 (CDI) — section "Activer CDI : beans.xml".
+    ============================================================================
+    Rôle : signaler au conteneur CDI (Weld, livré avec WildFly) qu'il doit
+           scanner les classes de l'archive pour détecter les beans
+           (@ApplicationScoped, @RequestScoped, @SessionScoped, @Inject...).
+
+    bean-discovery-mode="all" => toutes les classes sont des beans potentiels.
+    Version 4.0 = CDI 4.0 (Jakarta EE 10).
+    ============================================================================
+-->
 <beans xmlns="https://jakarta.ee/xml/ns/jakartaee"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
                            https://jakarta.ee/xml/ns/jakartaee/beans_4_0.xsd"
        version="4.0"
-       bean-discovery-mode="annotated">
+       bean-discovery-mode="all">
 </beans>

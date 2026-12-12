@@ -1,103 +1,69 @@
 package com.mysterycity.rest;
 
-import com.mysterycity.bean.UtilisateurSession;
-import com.mysterycity.dao.UserDAO;
-import com.mysterycity.entity.User;
-import jakarta.enterprise.context.RequestScoped;
+import com.mysterycity.dao.LeaderboardDAO;
+import com.mysterycity.model.LeaderboardEntry;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.*;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.util.HashMap;
+
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
- * Endpoint REST pour le classement — BK-16.
- * Retourne uniquement pseudo, XP et niveau (RG07).
- * Base path: /api/leaderboard
+ * ============================================================================
+ * LeaderboardResource — Ressource REST du classement (bonus — cours Partie 6).
+ * ============================================================================
+ * URL complète : http://localhost:8080/mysterycity/api/leaderboard
+ *
+ * Annotations JAX-RS (cours Partie 6) :
+ *   - @Path("/leaderboard") : chemin de la ressource (après /api).
+ *   - @GET                  : répond à la méthode HTTP GET.
+ *   - @Produces(JSON)       : renvoie du JSON (conversion automatique par
+ *                             WildFly/RESTEasy via JSON-B).
+ *   - @QueryParam("limit")  : paramètre d'URL optionnel ?limit=10.
+ *
+ * Différence avec une Servlet (cours Partie 6) :
+ *   Pas de doGet/doPost, pas de PrintWriter, pas de JSON écrit à la main.
+ *   Le runtime JAX-RS fait le pont entre HTTP et la méthode Java.
+ * ============================================================================
  */
-@RequestScoped
 @Path("/leaderboard")
-@Produces(MediaType.APPLICATION_JSON)
-@Consumes(MediaType.APPLICATION_JSON)
 public class LeaderboardResource {
 
+    /** DAO injecté par CDI (cours Partie 5 — @Inject) */
     @Inject
-    private UserDAO userDAO;
-
-    @Inject
-    private UtilisateurSession session;
+    private LeaderboardDAO leaderboardDAO;
 
     /**
-     * GET /api/leaderboard?limit=10 — Top joueurs par XP.
+     * GET /api/leaderboard?limit=10
+     * Renvoie le classement des joueurs en JSON, triés par XP décroissants.
+     *
+     * Exemple de réponse :
+     * [
+     *   {"rank":1,"userId":2,"username":"ali","totalXp":220,"level":4,"completedStages":3},
+     *   {"rank":2,"userId":3,"username":"sara","totalXp":120,"level":3,"completedStages":2}
+     * ]
+     *
+     * @param limit nombre maximum de joueurs (10 par défaut, max 100)
      */
     @GET
-    public Response getLeaderboard(@QueryParam("limit") @DefaultValue("10") int limit) {
-        List<Map<String, Object>> classement = userDAO.findTopByTotalXp(limit).stream()
-                .map(this::entreeClassement)
-                .collect(Collectors.toList());
-        return Response.ok(classement).build();
-    }
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response list(
+            @QueryParam("limit")
+            @jakarta.ws.rs.DefaultValue("10")
+            int limit) {
 
-    /**
-     * GET /api/leaderboard/rank — Rang de l'utilisateur connecté.
-     */
-    @GET
-    @Path("/rank")
-    public Response getUserRank() {
-        Long userId = session.getIdUtilisateur();
-        if (userId == null) return Reponses.nonAutorise();
+        // Sécurité : on borne le paramètre pour éviter une requête trop lourde
+        if (limit < 1)   limit = 10;
+        if (limit > 100) limit = 100;
 
-        List<User> allUsers = userDAO.findTopByTotalXp(1000);
-        int rang = -1;
-        for (int i = 0; i < allUsers.size(); i++) {
-            if (allUsers.get(i).getId().equals(userId)) {
-                rang = i + 1;
-                break;
-            }
-        }
-        return Response.ok(Map.of("userId", userId, "rank", rang)).build();
-    }
+        List<LeaderboardEntry> entries = leaderboardDAO.findTop(limit);
 
-    /**
-     * GET /api/leaderboard/around?count=5 — Joueurs autour de l'utilisateur connecté.
-     */
-    @GET
-    @Path("/around")
-    public Response getAroundUser(@QueryParam("count") @DefaultValue("5") int count) {
-        Long userId = session.getIdUtilisateur();
-        if (userId == null) return Reponses.nonAutorise();
-
-        List<User> allUsers = userDAO.findTopByTotalXp(1000);
-        int index = -1;
-        for (int i = 0; i < allUsers.size(); i++) {
-            if (allUsers.get(i).getId().equals(userId)) {
-                index = i;
-                break;
-            }
-        }
-        if (index == -1) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
-
-        int debut = Math.max(0, index - count);
-        int fin = Math.min(allUsers.size(), index + count + 1);
-        List<Map<String, Object>> autour = allUsers.subList(debut, fin).stream()
-                .map(this::entreeClassement)
-                .collect(Collectors.toList());
-        return Response.ok(autour).build();
-    }
-
-    // ------------------------------------------------------------------
-
-    /** Entrée de classement publique : pseudo, XP, niveau uniquement (RG07). */
-    private Map<String, Object> entreeClassement(User u) {
-        Map<String, Object> e = new HashMap<>();
-        e.put("pseudo", u.getUsername());
-        e.put("xp", u.getTotalXp());
-        e.put("niveau", u.getLevel());
-        return e;
+        // Response.ok().entity().build() : cours Partie 6 (classe Response)
+        // Code 200 OK, corps = liste sérialisée en JSON par JAX-RS/JSON-B.
+        return Response.ok(entries).build();
     }
 }

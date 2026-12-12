@@ -15,7 +15,7 @@ import java.util.Optional;
  * Contient la logique métier pour les quiz, Le Traître et l'Escape Room.
  */
 @ApplicationScoped
-public class GameService {
+public class SoloGameService {
 
     /** Énigmes servies par tentative (réserve ≥15 en base, tirage aléatoire). */
     private static final int NB_ENIGMES_PAR_TENTATIVE = 5;
@@ -216,8 +216,8 @@ public class GameService {
     }
 
     /**
-     * Même tirage, avec génération IA en option — réservée au quiz solo
-     * (l'Arène, les énigmes et le Memory ne sont pas des quiz : BDD seule).
+     * Même tirage, avec génération IA en option — quiz et Arène l'activent
+     * (les énigmes et le Memory ont leurs propres générateurs IA).
      * @param avecIA true → questions générées par IA si la clé est configurée
      *               (jamais stockées en BDD, id synthétique négatif)
      */
@@ -381,7 +381,10 @@ public class GameService {
         att.complete();
 
         // BK-10: Vérifier si c'est la première réussite pour ce jeu
-        boolean isFirstSuccess = isFirstSuccess(att.getUser().getId(), att.getChallenge().getId());
+        // (on exclut la tentative en cours : elle est déjà persistée avec
+        // son score et se compterait elle-même comme réussite antérieure)
+        boolean isFirstSuccess = isFirstSuccess(
+                att.getUser().getId(), att.getChallenge().getId(), att.getId());
         
         // Calculer l'XP gagné (seulement si première réussite)
         int xpEarned = 0;
@@ -478,11 +481,15 @@ public class GameService {
      * BK-10: Vérifie si c'est la première réussite d'un utilisateur pour un défi.
      * @param userId L'ID de l'utilisateur
      * @param challengeId L'ID du défi
-     * @return true si aucune tentative réussie n'existe pour ce défi
+     * @param currentAttemptId La tentative en cours (exclue du calcul)
+     * @return true si aucune tentative réussie antérieure n'existe pour ce défi
      */
-    private boolean isFirstSuccess(Long userId, Long challengeId) {
+    private boolean isFirstSuccess(Long userId, Long challengeId, Long currentAttemptId) {
         List<Attempt> previousAttempts = attemptDAO.findByUserAndChallenge(userId, challengeId);
-        return previousAttempts.stream().noneMatch(a -> a.getScore() >= 60); // Score >= 60 = réussi
+        return previousAttempts.stream()
+                .noneMatch(a -> !a.getId().equals(currentAttemptId)
+                        && Boolean.TRUE.equals(a.getCompleted())
+                        && a.getScore() >= 60); // Score >= 60 = réussi
     }
 
     /**

@@ -11,7 +11,7 @@ import com.mysterycity.entity.Attempt;
 import com.mysterycity.entity.Challenge;
 import com.mysterycity.entity.Question;
 import com.mysterycity.service.CacheQuestionsIA;
-import com.mysterycity.service.GameService;
+import com.mysterycity.service.SoloGameService;
 import com.mysterycity.service.GenerateurQuestionsIA;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -38,7 +38,7 @@ public class SoloResource {
     private UtilisateurSession utilisateurSession;
 
     @Inject
-    private GameService gameService;
+    private SoloGameService gameService;
 
     @Inject
     private QuestionDAO questionDAO;
@@ -239,7 +239,8 @@ public class SoloResource {
         Long userId = utilisateurConnecte();
         Question.QuestionCategory cat = parserCategorie(category);
 
-        List<Question> questions = gameService.tirerQuestionsQuiz(userId, cat, NB_QUESTIONS_QUIZ);
+        // Arène : questions fraîches par IA comme le quiz (fallback BDD si indisponible)
+        List<Question> questions = gameService.tirerQuestionsQuiz(userId, cat, NB_QUESTIONS_QUIZ, true);
         if (questions.isEmpty()) {
             throw new NotFoundException("Aucune question disponible pour " + cat);
         }

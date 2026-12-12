@@ -28,6 +28,9 @@ public class ReglesJeuService {
         DEFAUTS.put("duree_vote", 30L);              // Phase de vote
         DEFAUTS.put("duree_resultat", 10L);          // Affichage du résultat
         DEFAUTS.put("duree_escape", 600L);           // Escape Room : 10 min
+        DEFAUTS.put("nb_enigmes_escape", 7L);        // Escape : énigmes par partie
+        DEFAUTS.put("enigmes_requises_escape", 4L);  // Escape : min résolues pour sortir
+        DEFAUTS.put("essais_par_enigme", 3L);        // Escape : essais d'équipe par énigme
         DEFAUTS.put("xp_par_niveau", 100L);          // Base XP du calcul de niveau
         DEFAUTS.put("xp_pre_victoire", 120L);        // Traître : 1re victoire
         DEFAUTS.put("xp_victoire_suivante", 30L);    // Traître : victoires suivantes
