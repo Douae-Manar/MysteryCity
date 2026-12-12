@@ -23,10 +23,10 @@
          L'attribut "loggedUser" stocke un com.mysterycity.bean.SessionUser
          (DTO Serializable, aucun secret) — voir AuthFilter/ServletHelper.
          Avec standalone-ha.xml, WildFly réplique les sessions via Infinispan.
-         ATTENTION : le clustering des SALLES de jeu WebSocket (/ws/rooms)
-         reste impossible — une Session WebSocket appartient au nœud qui a
-         accepté le handshake. Un load balancer DOIT donc utiliser du
-         sticky-session (ou le routage JGroups d'Infinispan pour les WS). -->
+         WebSocket : l'état des salles (/ws/rooms) est en mémoire du nœud —
+         le load balancer DOIT appliquer une affinité par code de salle
+         (hash cohérent sur l'URI). Configs prêtes : deploy/haproxy.cfg et
+         deploy/nginx.conf. -->
     <distributable/>
 
     <!-- ====================================================================

@@ -43,11 +43,14 @@ import java.util.concurrent.TimeUnit;
  * <distributable/> dans jboss-web.xml et standalone-ha.xml (sessions
  * Infinispan distribuées), l'auth fonctionne sur n'importe quel nœud.
  *
- * ATTENTION cluster : SALLES et les Session WebSocket restent liées au
- * nœud qui a accepté le handshake — c'est physique (la connexion WS
- * appartient au nœud). En multi-nœuds il faut donc une affinité de
- * session (sticky sessions) au niveau du load balancer pour que tous
- * les joueurs d'une même room arrivent sur le même nœud.
+ * CLUSTER : SALLES et les Session WebSocket restent liées au nœud qui a
+ * accepté le handshake — c'est physique (la connexion WS appartient au
+ * nœud). Toute la logique de jeu (votes Traître, indices IA, timers,
+ * historique chat) est en mémoire du nœud : une salle NE PEUT PAS être
+ * répartie sur plusieurs nœuds. La solution est l'AFFINITÉ PAR CODE DE
+ * SALLE au load balancer : le hash cohérent sur /ws/rooms/{code} envoie
+ * toutes les connexions d'une même salle sur le même nœud. Configs prêtes
+ * dans deploy/haproxy.cfg et deploy/nginx.conf (backend mc_ws_rooms).
  */
 @ServerEndpoint(value = "/ws/rooms/{code}", configurator = SalleWebSocket.Configurateur.class)
 public class SalleWebSocket {
