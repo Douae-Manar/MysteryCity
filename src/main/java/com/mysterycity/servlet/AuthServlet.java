@@ -3,6 +3,7 @@ package com.mysterycity.servlet;
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.filter.AuthFilter;
+import com.mysterycity.security.LoginThrottle;
 import com.mysterycity.security.WsAuth;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.AuthService;
@@ -52,6 +53,7 @@ public class AuthServlet extends HttpServlet {
     @Inject private AuthService authService;
     @Inject private PasswordUtil passwordUtil;
     @Inject private UtilisateurSession utilisateurSession;
+    @Inject private LoginThrottle loginThrottle;
 
     // Regex de validation (RG11 + conventions RGPD-like)
     private static final Pattern EMAIL_RE =
@@ -137,9 +139,18 @@ public class AuthServlet extends HttpServlet {
             return;
         }
 
+        // Anti brute-force : trop d'échecs depuis cette IP → message d'attente
+        String ip = request.getRemoteAddr();
+        if (loginThrottle.estBloque(ip)) {
+            forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
+                    "Connexion", "Trop de tentatives. Réessayez dans quelques minutes.");
+            return;
+        }
+
         // Recherche l'utilisateur par email (insensible à la casse côté DAO)
         Optional<User> opt = userDAO.findByEmail(email);
         if (opt.isEmpty()) {
+            loginThrottle.enregistrerEchec(ip);
             // Message volontairement générique : anti énumération d'utilisateurs
             forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
                     "Connexion", "Identifiants incorrects.");
@@ -149,10 +160,12 @@ public class AuthServlet extends HttpServlet {
         User user = opt.get();
         // Compte désactivé par l'admin = même message générique (anti-énumération)
         if (!Boolean.TRUE.equals(user.getActive()) || !passwordUtil.verify(password, user.getPassword())) {
+            loginThrottle.enregistrerEchec(ip);
             forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
                     "Connexion", "Identifiants incorrects.");
             return;
         }
+        loginThrottle.reinitialiser(ip);
 
         // Succès : on crée la session et on y dépose l'utilisateur
         HttpSession session = request.getSession(true);

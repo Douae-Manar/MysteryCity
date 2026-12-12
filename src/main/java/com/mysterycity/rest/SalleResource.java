@@ -65,12 +65,22 @@ public class SalleResource {
         User user = utilisateurConnecte();
         if (user == null) return Reponses.nonAutorise();
 
+        String game = texte(donnees, "game");
+        Integer maxPlayers = entier(donnees, "maxPlayers");
+        if (game == null || maxPlayers == null) {
+            return erreurBadRequest("game et maxPlayers requis");
+        }
+        GameSession.GameType type;
+        try {
+            type = GameSession.GameType.valueOf(game.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return erreurBadRequest("game invalide");
+        }
+
         try {
             GameSession sessionJeu = salleService.creerSalle(
-                    user.getId(),
-                    GameSession.GameType.valueOf((String) donnees.get("game")),
-                    ((Number) donnees.get("maxPlayers")).intValue(),
-                    donnees.get("debateSeconds") != null ? ((Number) donnees.get("debateSeconds")).intValue() : null,
+                    user.getId(), type, maxPlayers,
+                    entier(donnees, "debateSeconds"),
                     Boolean.TRUE.equals(donnees.get("fillWithBots")));
 
             URI location = uriInfo.getAbsolutePathBuilder()
@@ -78,7 +88,7 @@ public class SalleResource {
             return Response.created(location).entity(etatSalle(sessionJeu)).build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+                    .entity(Map.of("erreur", msgErreur(e, "erreur"))).build();
         }
     }
 
@@ -92,19 +102,29 @@ public class SalleResource {
         User user = utilisateurConnecte();
         if (user == null) return Reponses.nonAutorise();
 
+        String game = texte(donnees, "game");
+        Integer totalPlayers = entier(donnees, "totalPlayers");
+        if (game == null || totalPlayers == null) {
+            return erreurBadRequest("game et totalPlayers requis");
+        }
+        GameSession.GameType type;
+        try {
+            type = GameSession.GameType.valueOf(game.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return erreurBadRequest("game invalide");
+        }
+
         try {
             GameSession sessionJeu = salleService.creerSalleAvecIA(
-                    user.getId(),
-                    GameSession.GameType.valueOf((String) donnees.get("game")),
-                    ((Number) donnees.get("totalPlayers")).intValue(),
-                    donnees.get("debateSeconds") != null ? ((Number) donnees.get("debateSeconds")).intValue() : null);
+                    user.getId(), type, totalPlayers,
+                    entier(donnees, "debateSeconds"));
 
             URI location = uriInfo.getAbsolutePathBuilder()
                     .path(sessionJeu.getSessionCode()).build();
             return Response.created(location).entity(etatSalle(sessionJeu)).build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+                    .entity(Map.of("erreur", msgErreur(e, "erreur"))).build();
         }
     }
 
@@ -134,8 +154,16 @@ public class SalleResource {
     @GET
     @Path("/{code}")
     public Response obtenirSalle(@PathParam("code") String code) {
+        Long userId = session.getIdUtilisateur();
         return salleService.getGameSessionDAO().findBySessionCode(code.toUpperCase().trim())
-                .map(s -> Response.ok(etatSalle(s)).build())
+                .map(s -> {
+                    // Membre → état complet ; visiteur (page /join) → aperçu
+                    // public sans la liste des joueurs ni les données de jeu.
+                    if (userId != null && estJoueurDeLaSalle(s, userId)) {
+                        return Response.ok(etatSalle(s)).build();
+                    }
+                    return Response.ok(apercuSalle(s)).build();
+                })
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND)
                         .entity(Map.of("erreur", "not_found")).build());
     }
@@ -147,8 +175,16 @@ public class SalleResource {
     @GET
     @Path("/{code}/etat")
     public Response etat(@PathParam("code") String code) {
+        Long userId = session.getIdUtilisateur();
         return salleService.getGameSessionDAO().findBySessionCode(code.toUpperCase().trim())
                 .map(s -> {
+                    // Réservé aux membres : l'état complet contient les énigmes
+                    // et déclenche les minuteurs de phase — un non-membre ne
+                    // doit ni les lire ni les faire avancer.
+                    if (userId == null || !estJoueurDeLaSalle(s, userId)) {
+                        return Response.status(Response.Status.FORBIDDEN)
+                                .entity(Map.of("erreur", "non_membre")).build();
+                    }
                     // Filet de sécurité des minuteurs (TB-04/BK-25), selon le jeu
                     if (s.getGameType() == GameSession.GameType.ESCAPE_ROOM) {
                         salleEvasionService.verifierEtAvancer(s.getId());
@@ -161,7 +197,7 @@ public class SalleResource {
                     // Escape Room : énigmes + indices du joueur connecté
                     if (frais.getGameType() == GameSession.GameType.ESCAPE_ROOM
                             && frais.getStatus() == GameSession.SessionStatus.RUNNING) {
-                        etat.put("puzzles", salleEvasionService.puzzlesJson(frais, session.getIdUtilisateur()));
+                        etat.put("puzzles", salleEvasionService.puzzlesJson(frais, userId));
                     }
                     return Response.ok(etat).build();
                 })
@@ -184,10 +220,10 @@ public class SalleResource {
             return Response.ok(etatSalle(sessionJeu)).build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.NOT_FOUND)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+                    .entity(Map.of("erreur", msgErreur(e, "erreur"))).build();
         } catch (IllegalStateException e) {
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+                    .entity(Map.of("erreur", msgErreur(e, "erreur"))).build();
         }
     }
 
@@ -237,7 +273,10 @@ public class SalleResource {
                         return Response.status(Response.Status.FORBIDDEN)
                                 .entity(Map.of("erreur", "hote_requis")).build();
                     }
-                    Long idJoueur = ((Number) donnees.get("playerId")).longValue();
+                    Long idJoueur = entierLong(donnees, "playerId");
+                    if (idJoueur == null) {
+                        return erreurBadRequest("playerId requis");
+                    }
                     salleService.retirerJoueur(s.getId(), idJoueur);
                     String codeNorm = s.getSessionCode();
                     SalleWebSocket.diffuser(codeNorm, Map.of("type", "player_kicked",
@@ -272,9 +311,9 @@ public class SalleResource {
                                 .entity(Map.of("erreur", "partie_lancee")).build();
                     }
                     salleService.modifierReglages(s.getId(),
-                            donnees.get("maxPlayers") != null ? ((Number) donnees.get("maxPlayers")).intValue() : null,
-                            donnees.get("debateSeconds") != null ? ((Number) donnees.get("debateSeconds")).intValue() : null,
-                            donnees.get("fillWithBots") != null ? (Boolean) donnees.get("fillWithBots") : null);
+                            entier(donnees, "maxPlayers"),
+                            entier(donnees, "debateSeconds"),
+                            booleen(donnees, "fillWithBots"));
                     GameSession frais = salleService.getGameSessionDAO().findById(s.getId()).orElse(s);
                     // debateSeconds peut être null (Escape Room) : HashMap l'accepte
                     Map<String, Object> modif = new HashMap<>();
@@ -304,8 +343,11 @@ public class SalleResource {
                         return Response.status(Response.Status.FORBIDDEN)
                                 .entity(Map.of("erreur", "hote_requis")).build();
                     }
+                    Long idInvite = entierLong(donnees, "userId");
+                    if (idInvite == null) {
+                        return erreurBadRequest("userId requis");
+                    }
                     try {
-                        Long idInvite = ((Number) donnees.get("userId")).longValue();
                         salleService.inviterJoueur(s.getId(), user.getId(), idInvite);
                         // Notification temps réel si l'invité est connecté
                         SalleWebSocket.envoyerPrive(idInvite, Map.of("type", "room_invitation",
@@ -313,7 +355,7 @@ public class SalleResource {
                         return Response.ok(Map.of("statut", "INVITE_ENVOYEE")).build();
                     } catch (IllegalStateException e) {
                         return Response.status(Response.Status.CONFLICT)
-                                .entity(Map.of("erreur", e.getMessage())).build();
+                                .entity(Map.of("erreur", msgErreur(e, "erreur"))).build();
                     }
                 })
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND)
@@ -389,10 +431,12 @@ public class SalleResource {
         User user = utilisateurConnecte();
         if (user == null) return Reponses.nonAutorise();
 
+        Long idSession = entierLong(donnees, "sessionId");
+        if (idSession == null) {
+            return erreurBadRequest("sessionId requis");
+        }
         try {
-            Long idSession = ((Number) donnees.get("sessionId")).longValue();
-            Long idCible = donnees.get("targetPlayerId") != null
-                    ? ((Number) donnees.get("targetPlayerId")).longValue() : null;
+            Long idCible = entierLong(donnees, "targetPlayerId");
             // Le votant est résolu depuis la session (jamais depuis le corps)
             SessionPlayer votant = sessionPlayerDe(idSession, user.getId());
             if (votant == null) {
@@ -403,10 +447,9 @@ public class SalleResource {
             return Response.ok(Map.of("statut", "vote_ack")).build();
         } catch (IllegalStateException e) {
             return Response.status(Response.Status.FORBIDDEN)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+                    .entity(Map.of("erreur", msgErreur(e, "vote_refuse"))).build();
         } catch (Exception e) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+            return erreurBadRequest(msgErreur(e, "vote_invalide"));
         }
     }
 
@@ -420,9 +463,12 @@ public class SalleResource {
         User user = utilisateurConnecte();
         if (user == null) return Reponses.nonAutorise();
 
+        Long idSession = entierLong(donnees, "sessionId");
+        Long idCible = entierLong(donnees, "targetPlayerId");
+        if (idSession == null || idCible == null) {
+            return erreurBadRequest("sessionId et targetPlayerId requis");
+        }
         try {
-            Long idSession = ((Number) donnees.get("sessionId")).longValue();
-            Long idCible = ((Number) donnees.get("targetPlayerId")).longValue();
             // Le détective est résolu depuis la session (jamais depuis le corps)
             SessionPlayer detective = sessionPlayerDe(idSession, user.getId());
             if (detective == null) {
@@ -432,10 +478,9 @@ public class SalleResource {
             return Response.ok(jeuTraitreService.enquete(idSession, detective.getId(), idCible)).build();
         } catch (IllegalStateException e) {
             return Response.status(Response.Status.FORBIDDEN)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+                    .entity(Map.of("erreur", msgErreur(e, "enquete_refusee"))).build();
         } catch (Exception e) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+            return erreurBadRequest(msgErreur(e, "enquete_invalide"));
         }
     }
 
@@ -453,6 +498,11 @@ public class SalleResource {
                     if (!estJoueurDeLaSalle(s, user.getId())) {
                         return Response.status(Response.Status.FORBIDDEN)
                                 .entity(Map.of("erreur", "non_membre")).build();
+                    }
+                    // Le retour au lobby n'est implémenté que pour Le Traître ;
+                    // appeler le moteur Traître sur une Escape Room casserait la partie.
+                    if (s.getGameType() != GameSession.GameType.TRAITOR) {
+                        return erreurBadRequest("replay_non_supporte_pour_ce_jeu");
                     }
                     jeuTraitreService.rejouer(s.getId());
                     return Response.ok(Map.of("statut", "LOBBY")).build();
@@ -474,14 +524,16 @@ public class SalleResource {
         User user = utilisateurConnecte();
         if (user == null) return Reponses.nonAutorise();
 
+        Long idEnigme = entierLong(donnees, "puzzleId");
+        if (idEnigme == null) {
+            return erreurBadRequest("puzzleId requis");
+        }
         try {
-            Long idEnigme = ((Number) donnees.get("puzzleId")).longValue();
             // Le joueur agit pour lui-même : userId de la session, pas du corps
             return Response.ok(salleEvasionService.soumettreSolution(
-                    idEnigme, user.getId(), (String) donnees.get("solution"))).build();
+                    idEnigme, user.getId(), texte(donnees, "solution"))).build();
         } catch (Exception e) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+            return erreurBadRequest(msgErreur(e, "solution_invalide"));
         }
     }
 
@@ -494,8 +546,11 @@ public class SalleResource {
         User user = utilisateurConnecte();
         if (user == null) return Reponses.nonAutorise();
 
+        Long idEnigme = entierLong(donnees, "puzzleId");
+        if (idEnigme == null) {
+            return erreurBadRequest("puzzleId requis");
+        }
         try {
-            Long idEnigme = ((Number) donnees.get("puzzleId")).longValue();
             // Le joueur révèle SON indice : userId de la session
             var indice = salleEvasionService.revelerIndice(idEnigme, user.getId());
             // id null = indice généré par IA (non persisté) → flag ia=true
@@ -505,8 +560,7 @@ public class SalleResource {
             rep.put("ia", indice.getId() == null);
             return Response.ok(rep).build();
         } catch (Exception e) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", e.getMessage())).build();
+            return erreurBadRequest(msgErreur(e, "indice_indisponible"));
         }
     }
 
@@ -540,8 +594,59 @@ public class SalleResource {
         return etat;
     }
 
+    /**
+     * Vue publique d'une room pour la page /join (non-membre) : uniquement
+     * ce qui sert à décider de rejoindre — pas de roster, pseudos ni phases.
+     */
+    private Map<String, Object> apercuSalle(GameSession s) {
+        Map<String, Object> a = new HashMap<>();
+        a.put("code", s.getSessionCode());
+        a.put("game", s.getGameType().name());
+        a.put("status", s.getStatus().name());
+        a.put("maxPlayers", s.getMaxPlayers());
+        a.put("minPlayers", s.getMinPlayers());
+        a.put("nbJoueurs", s.getPlayers().stream()
+                .filter(p -> p.getStatus() != SessionPlayer.PlayerStatus.LEFT).count());
+        a.put("lien", "/join/" + s.getSessionCode());
+        return a;
+    }
+
     private boolean estJoueurDeLaSalle(GameSession s, Long idJoueur) {
         return s.getPlayers().stream()
                 .anyMatch(p -> p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur));
+    }
+
+    // ------------------------------------------------------------------
+    // Extraction sûre du corps JSON (évite les NPE/CCE → 500)
+    // ------------------------------------------------------------------
+
+    private String texte(Map<String, Object> d, String cle) {
+        Object v = d != null ? d.get(cle) : null;
+        return v instanceof String s && !s.isBlank() ? s.trim() : null;
+    }
+
+    private Integer entier(Map<String, Object> d, String cle) {
+        Object v = d != null ? d.get(cle) : null;
+        return v instanceof Number n ? n.intValue() : null;
+    }
+
+    private Long entierLong(Map<String, Object> d, String cle) {
+        Object v = d != null ? d.get(cle) : null;
+        return v instanceof Number n ? n.longValue() : null;
+    }
+
+    private Boolean booleen(Map<String, Object> d, String cle) {
+        Object v = d != null ? d.get(cle) : null;
+        return v instanceof Boolean b ? b : null;
+    }
+
+    private Response erreurBadRequest(String message) {
+        return Response.status(Response.Status.BAD_REQUEST)
+                .entity(Map.of("erreur", message)).build();
+    }
+
+    /** Message d'erreur jamais null (Map.of refuse les valeurs null). */
+    private static String msgErreur(Exception e, String defaut) {
+        return e.getMessage() != null ? e.getMessage() : defaut;
     }
 }

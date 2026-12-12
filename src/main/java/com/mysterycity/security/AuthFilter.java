@@ -27,16 +27,21 @@ public class AuthFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
-        String path = httpRequest.getRequestURI();
+        String uri = httpRequest.getRequestURI();
         String method = httpRequest.getMethod();
 
-        // Routes publiques : health, auth, login, register, logout, OPTIONS (CORS)
-        if (method.equals("OPTIONS")
-                || path.contains("/health")
-                || path.contains("/auth/")
-                || path.endsWith("/login")
-                || path.endsWith("/register")
-                || path.endsWith("/logout")) {
+        // Chemin relatif à /api : la whitelist porte sur des segments
+        // explicites, jamais sur des sous-chaînes de l'URI complète.
+        int idx = uri.indexOf("/api/");
+        String apiPath = idx >= 0 ? uri.substring(idx + 5) : uri;
+
+        // Routes publiques : health, toute l'API /auth/*, notifications
+        // système en GET (la page /notifications est publique), OPTIONS (CORS)
+        boolean publique = method.equals("OPTIONS")
+                || apiPath.equals("health")
+                || apiPath.startsWith("auth/")
+                || (method.equals("GET") && apiPath.equals("notifications"));
+        if (publique) {
             chain.doFilter(request, response);
             return;
         }

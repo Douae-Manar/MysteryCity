@@ -5,6 +5,7 @@ import com.mysterycity.config.EnvConfig;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.User;
 import com.mysterycity.filter.AuthFilter;
+import com.mysterycity.security.LoginThrottle;
 import com.mysterycity.security.WsAuth;
 import com.mysterycity.service.AuthService;
 import com.mysterycity.util.PasswordUtil;
@@ -47,6 +48,9 @@ public class AuthResource {
 
     @Inject
     private UtilisateurSession session;
+
+    @Inject
+    private LoginThrottle loginThrottle;
 
     // ==================================================================
     // POST /api/auth/register — inscription compte local
@@ -100,10 +104,21 @@ public class AuthResource {
                 : texte(body, "email");
         String password = texte(body, "password");
 
+        // Anti brute-force : trop d'échecs depuis cette IP → 429
+        String ip = httpRequest.getRemoteAddr();
+        if (loginThrottle.estBloque(ip)) {
+            return Response.status(429)
+                    .entity(Map.of("error", "too_many_attempts",
+                            "retryAfterSeconds", loginThrottle.secondesRestantes(ip)))
+                    .build();
+        }
+
         Optional<User> user = authService.authentifier(identifiant, password);
         if (user.isEmpty()) {
+            loginThrottle.enregistrerEchec(ip);
             return erreur(Response.Status.UNAUTHORIZED, "identifiants_invalides");
         }
+        loginThrottle.reinitialiser(ip);
         // Anti session-fixation : nouvel id de session après login
         HttpSession ancienne = httpRequest.getSession(false);
         if (ancienne != null) httpRequest.changeSessionId();

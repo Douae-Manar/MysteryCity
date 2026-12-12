@@ -35,11 +35,11 @@ public class FeedbackServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        String visitorName = ServletHelper.getParam(request, "visitorName");
-        String visitorEmail = ServletHelper.getParam(request, "visitorEmail");
+        String visitorName = tronquer(ServletHelper.getParam(request, "visitorName"), 100);
+        String visitorEmail = tronquer(ServletHelper.getParam(request, "visitorEmail"), 100);
         String categoryStr = ServletHelper.getParam(request, "category");
         String ratingStr = ServletHelper.getParam(request, "rating");
-        String message = ServletHelper.getParam(request, "message");
+        String message = tronquer(ServletHelper.getParam(request, "message"), 2000);
 
         // Validation
         if (categoryStr == null || categoryStr.isEmpty()) {
@@ -110,5 +110,10 @@ public class FeedbackServlet extends HttpServlet {
         request.setAttribute("pageTitle", "Feedback");
         request.getRequestDispatcher("/WEB-INF/views/feedback/feedback.jsp")
                 .forward(request, response);
+    }
+
+    /** Plafonne une saisie libre (anti spam / débordement de colonne). */
+    private static String tronquer(String s, int max) {
+        return s != null && s.length() > max ? s.substring(0, max) : s;
     }
 }

@@ -94,7 +94,9 @@ public class AuthFilter implements Filter {
     private boolean isPublic(String path) {
         if (path == null || path.isEmpty() || "/".equals(path)) return true;
         for (String prefix : excludedPrefixes) {
-            if (path.startsWith(prefix.trim())) return true;
+            String p = prefix.trim();
+            // Segment entier uniquement : "/login" ne doit pas exclure "/loginxxx"
+            if (path.equals(p) || path.startsWith(p + "/")) return true;
         }
         return false;
     }
