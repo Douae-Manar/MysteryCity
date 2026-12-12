@@ -25,6 +25,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * ============================================================================
@@ -48,6 +50,7 @@ public class FacebookAuthServlet extends HttpServlet {
     private static final String TOKEN_ENDPOINT = "https://graph.facebook.com/v19.0/oauth/access_token";
     private static final String PROFILE_ENDPOINT = "https://graph.facebook.com/v19.0/me";
     private static final String SCOPE = "email,public_profile";
+    private static final Logger LOG = Logger.getLogger(FacebookAuthServlet.class.getName());
 
     @Inject private AuthService authService;
 @Inject private UtilisateurSession utilisateurSession;
@@ -202,7 +205,7 @@ public class FacebookAuthServlet extends HttpServlet {
             response.sendRedirect(request.getContextPath() + "/home");
 
         } catch (Exception e) {
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Erreur connexion Facebook", e);
             redirectLogin(request, response, "Erreur lors de la connexion Facebook");
         }
     }

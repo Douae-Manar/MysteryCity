@@ -46,17 +46,18 @@
         <class>com.mysterycity.entity.LoginThrottleEntry</class>
 
         <properties>
-            <!-- Schéma : on NE crée PAS les tables automatiquement car on les
-                 gère via database/schema.sql (contrôle explicite du DDL).
-                 validate = vérifie seulement la cohérence au démarrage. -->
+            <!-- Schéma : action "update" = crée les tables/colonnes manquantes
+                 au démarrage (ddl-auto), sans jamais détruire de données.
+                 Les tables sont aussi versionnées dans database/mysterycity.sql. -->
             <property name="jakarta.persistence.schema-generation.database.action"
                       value="update"/>
 
-            <!-- Affiche les requêtes SQL en console pour debug (à passer à
-                 false en production pour la performance). -->
-            <property name="hibernate.show_sql" value="true"/>
-            <property name="hibernate.format_sql" value="true"/>
-            <property name="hibernate.use_sql_comments" value="true"/>
+            <!-- Logs SQL désactivés en production : chaque requête serait
+                 écrite en console (données personnelles dans les logs) et
+                 le formatage coûte du CPU. Réactiver uniquement en debug. -->
+            <property name="hibernate.show_sql" value="false"/>
+            <property name="hibernate.format_sql" value="false"/>
+            <property name="hibernate.use_sql_comments" value="false"/>
 
             <!-- Dialecte MySQL 8 -->
             <property name="hibernate.dialect"

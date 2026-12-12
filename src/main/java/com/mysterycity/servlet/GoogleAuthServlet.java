@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.logging.Level;
 
 /**
  * ============================================================================
@@ -47,6 +48,8 @@ public class GoogleAuthServlet extends HttpServlet {
     private static final String TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
     private static final String USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo";
     private static final String SCOPE = "openid email profile";
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(GoogleAuthServlet.class.getName());
 
     @Inject private com.mysterycity.service.AuthService authService;
 @Inject private UtilisateurSession utilisateurSession;
@@ -206,7 +209,7 @@ public class GoogleAuthServlet extends HttpServlet {
             response.sendRedirect(request.getContextPath() + "/home");
 
         } catch (Exception e) {
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Erreur connexion Google", e);
             redirectLogin(request, response, "Erreur lors de la connexion Google");
         }
     }
