@@ -9,7 +9,8 @@ import java.time.LocalDateTime;
  * target peut être null pour un vote "Passer".
  */
 @Entity
-@Table(name = "traitor_votes")
+@Table(name = "traitor_votes",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"round_id", "voter_player_id"}))
 @NamedQueries({
     @NamedQuery(name = "TraitorVote.findAll", query = "SELECT tv FROM TraitorVote tv"),
     @NamedQuery(name = "TraitorVote.findById", query = "SELECT tv FROM TraitorVote tv WHERE tv.id = :id"),

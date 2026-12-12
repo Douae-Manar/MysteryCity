@@ -33,6 +33,9 @@ public class SoloGameService {
     private ProgressionDAO progressionDAO;
 
     @Inject
+    private ProgressionService progressionService;
+
+    @Inject
     private UserService userService;
 
     @Inject
@@ -72,6 +75,13 @@ public class SoloGameService {
 
         if (user.isEmpty() || challenge.isEmpty()) {
             throw new IllegalArgumentException("Utilisateur ou défi introuvable");
+        }
+        // M4 : le défi doit être actif et débloqué pour le joueur
+        if (!Boolean.TRUE.equals(challenge.get().getActive())) {
+            throw new IllegalStateException("Ce défi n'est pas actif");
+        }
+        if (!progressionService.canStart(challengeId, user.get())) {
+            throw new IllegalStateException("Ce défi n'est pas débloqué");
         }
 
         Attempt attempt = new Attempt(user.get(), challenge.get());
@@ -176,6 +186,18 @@ public class SoloGameService {
 
     /** Enregistre la réponse notée (normalisée) et met à jour les compteurs. */
     private AttemptAnswer enregistrerReponse(Attempt attempt, Question question, String userAnswer) {
+        // M3 : la question doit appartenir au challenge de la tentative
+        if (question.getChallenge() == null
+                || !question.getChallenge().getId().equals(attempt.getChallenge().getId())) {
+            throw new IllegalStateException("Cette question n'appartient pas à ce défi");
+        }
+        // M3 : pas de double réponse à la même question
+        boolean dejaRepondu = attempt.getAnswers().stream()
+                .anyMatch(a -> a.getQuestion() != null && a.getQuestion().getId().equals(question.getId()));
+        if (dejaRepondu) {
+            throw new IllegalStateException("Question déjà répondue");
+        }
+
         AttemptAnswer answer = new AttemptAnswer(
                 attempt, question, userAnswer, question.getCorrectAnswer());
         boolean correct = checkAnswerNormalized(userAnswer, question.getCorrectAnswer());
@@ -273,6 +295,7 @@ public class SoloGameService {
                         .orElseThrow(() -> new IllegalArgumentException("Question inconnue"));
                 q.setId(null); // la clé synthétique est remplacée par l'ID réel
                 if (q.getChallenge() == null) q.setChallenge(attempt.getChallenge());
+                q.setActive(false); // M6 : questions IA non curées → actives=false
                 Question persistee = questionDAO.create(q);
                 enregistrerReponse(attempt, persistee, a.getAnswer());
             }
@@ -361,6 +384,7 @@ public class SoloGameService {
         }
         ia.setId(null);
         ia.setChallenge(attempt.getChallenge());
+        ia.setActive(false); // M6 : questions IA non curées → actives=false
         return questionDAO.create(ia);
     }
 
@@ -378,6 +402,11 @@ public class SoloGameService {
         }
 
         Attempt att = attempt.get();
+        // M5 : idempotent — si déjà terminé, retourner l'état sans refaire le travail
+        if (Boolean.TRUE.equals(att.getCompleted())) {
+            return att;
+        }
+
         att.complete();
 
         // BK-10: Vérifier si c'est la première réussite pour ce jeu
@@ -486,6 +515,7 @@ public class SoloGameService {
      */
     private boolean isFirstSuccess(Long userId, Long challengeId, Long currentAttemptId) {
         List<Attempt> previousAttempts = attemptDAO.findByUserAndChallenge(userId, challengeId);
+        // TODO : utiliser challenge.getPassingScore() quand le champ existe (m8)
         return previousAttempts.stream()
                 .noneMatch(a -> !a.getId().equals(currentAttemptId)
                         && Boolean.TRUE.equals(a.getCompleted())

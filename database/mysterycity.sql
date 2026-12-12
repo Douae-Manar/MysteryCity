@@ -602,6 +602,7 @@ CREATE TABLE `traitor_votes` (
   `round_id` bigint NOT NULL,
   `voter_player_id` bigint NOT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_round_voter` (`round_id`, `voter_player_id`),
   KEY `FKiyh2y2n8bym1iu63xe7jfjsor` (`target_player_id`),
   KEY `FK7rabtyv9skck2uf3rma6xnc9h` (`round_id`),
   KEY `FKmrodnhkdq6umu7s1w8gp0ssl6` (`voter_player_id`),

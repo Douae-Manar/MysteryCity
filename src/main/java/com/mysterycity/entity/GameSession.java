@@ -210,21 +210,32 @@ public class GameSession {
      * Vérifie si la session peut démarrer (nombre minimum de joueurs atteint).
      */
     public boolean canStart() {
-        return players.size() >= minPlayers && status == SessionStatus.WAITING;
+        return nbJoueursActifs() >= minPlayers && status == SessionStatus.WAITING;
+    }
+
+    /**
+     * Joueurs encore présents dans la room (ni partis, ni remplacés, ni exclus).
+     * Les SessionPlayer LEFT/REPLACED_BY_BOT restent en base pour l'historique
+     * et les votes — ils ne comptent plus dans les places occupées.
+     */
+    public long nbJoueursActifs() {
+        return players.stream()
+                .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE)
+                .count();
     }
 
     /**
      * Vérifie si la session est pleine.
      */
     public boolean isFull() {
-        return players.size() >= maxPlayers;
+        return nbJoueursActifs() >= maxPlayers;
     }
 
     /**
      * Retourne le nombre de joueurs connectés.
      */
     public int getPlayerCount() {
-        return players.size();
+        return (int) nbJoueursActifs();
     }
 
     @PreUpdate

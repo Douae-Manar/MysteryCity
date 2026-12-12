@@ -244,6 +244,20 @@ public class MoteurPhaseService {
                     terminerPartie(fin);
                     return;
                 }
+                // Limite de rounds : si on atteint totalRounds (5), départage
+                // et terminaison pour éviter les parties infinies (M2).
+                if (fin.getCurrentRound() >= fin.getTotalRounds()) {
+                    // Si des traîtres sont encore vivants, ils ont gagné
+                    // (non démasqués) ; sinon les innocents gagnent.
+                    long traitresVivants = fin.getPlayers().stream()
+                            .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE
+                                    && p.getRole() == SessionPlayer.PlayerRole.TRAITOR)
+                            .count();
+                    String campVainqueur = traitresVivants > 0 ? "TRAITORS" : "INNOCENTS";
+                    jeuTraitreService.terminerPartie(fin, campVainqueur);
+                    terminerPartie(fin);
+                    return;
+                }
                 // Round suivant : currentRound + nouveau TraitorRound en DISCUSSION
                 int prochainRound = fin.getCurrentRound() + 1;
                 fin.setCurrentRound(prochainRound);

@@ -153,6 +153,38 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
     }
 
     /**
+     * Sessions TERMINÉES auxquelles le joueur a participé (pas seulement
+     * celles qu'il a créées — un joueur peut gagner dans la room d'un autre).
+     * @param playerId L'ID du joueur (User)
+     * @return Parties FINISHED/COMPLETED avec ce joueur parmi les SessionPlayer
+     */
+    public List<GameSession> findFinishedByPlayer(Long playerId) {
+        return em.createQuery(
+                "SELECT DISTINCT gs FROM GameSession gs JOIN gs.players p " +
+                "WHERE p.player.id = :playerId " +
+                "AND gs.status IN ('FINISHED', 'COMPLETED')", GameSession.class)
+                .setParameter("playerId", playerId)
+                .getResultList();
+    }
+
+    /**
+     * Parties terminées aujourd'hui où le joueur a réellement gagné de l'XP
+     * (SessionPlayer.xpEarned > 0) — pour la limite quotidienne D.8.
+     */
+    public long countXpSessionsByPlayerSince(Long playerId, java.time.LocalDateTime debut) {
+        Long count = em.createQuery(
+                "SELECT COUNT(DISTINCT gs) FROM GameSession gs JOIN gs.players p " +
+                "WHERE p.player.id = :playerId " +
+                "AND p.xpEarned > 0 " +
+                "AND gs.status = 'FINISHED' " +
+                "AND gs.endedAt >= :debut", Long.class)
+                .setParameter("playerId", playerId)
+                .setParameter("debut", debut)
+                .getSingleResult();
+        return count != null ? count : 0;
+    }
+
+    /**
      * Trouve une session active pour un joueur spécifique.
      * @param playerId L'ID du joueur
      * @return Optional contenant la session si trouvée

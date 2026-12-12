@@ -4,15 +4,18 @@ import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.AttemptDAO;
 import com.mysterycity.dao.ChallengeDAO;
 import com.mysterycity.dao.QuestionDAO;
+import com.mysterycity.dao.UserDAO;
 import com.mysterycity.dto.EnigmeSubmission;
 import com.mysterycity.dto.MemorySubmission;
 import com.mysterycity.dto.QuizSubmission;
 import com.mysterycity.entity.Attempt;
 import com.mysterycity.entity.Challenge;
 import com.mysterycity.entity.Question;
+import com.mysterycity.entity.User;
 import com.mysterycity.service.CacheQuestionsIA;
 import com.mysterycity.service.SoloGameService;
 import com.mysterycity.service.GenerateurQuestionsIA;
+import com.mysterycity.service.ProgressionService;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -48,6 +51,12 @@ public class SoloResource {
 
     @Inject
     private ChallengeDAO challengeDAO;
+
+    @Inject
+    private UserDAO userDAO;
+
+    @Inject
+    private ProgressionService progressionService;
 
     @Inject
     private CacheQuestionsIA cacheQuestionsIA;
@@ -103,6 +112,16 @@ public class SoloResource {
         Long userId = utilisateurConnecte();
         Challenge defi = challengeDAO.findById(challengeId)
                 .orElseThrow(() -> new NotFoundException("Défi introuvable"));
+
+        // M4 : défi actif et débloqué requis
+        if (!Boolean.TRUE.equals(defi.getActive())) {
+            throw new WebApplicationException("Ce défi n'est pas actif", 403);
+        }
+        User user = userDAO.findById(userId)
+                .orElseThrow(() -> new WebApplicationException("Utilisateur introuvable", 403));
+        if (!progressionService.canStart(challengeId, user)) {
+            throw new WebApplicationException("Ce défi n'est pas débloqué", 403);
+        }
 
         List<Question> questions;
         if (defi.getType() == Challenge.ChallengeType.ENIGME) {
@@ -196,9 +215,9 @@ public class SoloResource {
             throw new BadRequestException("Temps invalide");
         }
 
-        // Score : 60 pts d'efficacité + 40 pts de rapidité
-        int efficiencyScore = Math.min(60, (12 - submission.getAttempts()) * 10);
-        int speedScore = Math.min(40, (120 - submission.getTimeSeconds()) / 3);
+        // Score : 60 pts d'efficacité + 40 pts de rapidité (plancher 0)
+        int efficiencyScore = Math.max(0, Math.min(60, (12 - submission.getAttempts()) * 10));
+        int speedScore = Math.max(0, Math.min(40, (120 - submission.getTimeSeconds()) / 3));
         int totalScore = efficiencyScore + speedScore;
 
         Challenge challenge = premierDefiActif(Challenge.ChallengeType.MEMORY, null);

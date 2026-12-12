@@ -109,7 +109,8 @@ public class JeuTraitreService {
     private void attribuerMissionsIA(GameSession session) {
         if (!serviceChatIA.disponible()) return;
         List<SessionPlayer> humains = session.getPlayers().stream()
-                .filter(p -> p.getPlayer() != null && !p.getIsBot())
+                .filter(p -> p.getPlayer() != null && !p.getIsBot()
+                        && p.getStatus() == SessionPlayer.PlayerStatus.ALIVE)
                 .collect(Collectors.toList());
         if (humains.isEmpty()) return;
         Collections.shuffle(humains);
@@ -128,7 +129,8 @@ public class JeuTraitreService {
      */
     private void notifierDebutPartie(GameSession session) {
         session.getPlayers().stream()
-                .filter(p -> p.getPlayer() != null && !p.getIsBot())
+                .filter(p -> p.getPlayer() != null && !p.getIsBot()
+                        && p.getStatus() == SessionPlayer.PlayerStatus.ALIVE)
                 .forEach(p -> notificationService.notifyGameStarted(
                         p.getPlayer().getId(), "LE_TRAITRE"));
     }
@@ -138,7 +140,7 @@ public class JeuTraitreService {
      */
     private void completerAvecIA(GameSession session) {
         int minimum = session.getGameType() == GameSession.GameType.TRAITOR ? 6 : 3;
-        int manquants = minimum - session.getPlayers().size();
+        int manquants = minimum - (int) session.nbJoueursActifs();
         if (manquants <= 0) return;
 
         String[] noms = SalleService.NOMS_IA; // noms partagés (pas de doublon)
@@ -178,7 +180,11 @@ public class JeuTraitreService {
             default -> { traitres = 1; detecteurs = 1; }
         }
 
-        List<SessionPlayer> melanges = new ArrayList<>(session.getPlayers());
+        // Seuls les joueurs encore présents (ALIVE) reçoivent un rôle —
+        // les SessionPlayer LEFT/REPLACED_BY_BOT restent en base sans rôle.
+        List<SessionPlayer> melanges = session.getPlayers().stream()
+                .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE)
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         Collections.shuffle(melanges);
 
         List<SessionPlayer> restants = attribuerRoleEquitable(
@@ -381,6 +387,7 @@ public class JeuTraitreService {
         round.setStatus(TraitorRound.RoundStatus.COMPLETED);
         round.setEndedAt(LocalDateTime.now());
         traitorRoundDAO.update(round);
+        ACCUSATIONS.remove(round.getId()); // purge : plus utile après le vote
 
         // D.9 : le compteur d'égalités repart à 0 après chaque exclusion
         if (excluId != null) {
@@ -495,25 +502,33 @@ public class JeuTraitreService {
     }
 
     /**
-     * Vérifie si le joueur a déjà gagné une partie de Traître.
+     * Vérifie si le joueur a déjà GAGNÉ une partie de Traître (peu importe
+     * qui a créé la room — on cherche dans les parties où il a joué).
      */
     private boolean aDejaGagne(Long idSession, Long idJoueur) {
-        return gameSessionDAO.findByCreator(idJoueur).stream()
-                .anyMatch(s -> s.getId() != null && !s.getId().equals(idSession)
-                        && s.getStatus() == GameSession.SessionStatus.FINISHED
-                        && s.getWinnerSide() != null);
+        return gameSessionDAO.findFinishedByPlayer(idJoueur).stream()
+                .filter(s -> s.getId() != null && !s.getId().equals(idSession)
+                        && s.getWinnerSide() != null)
+                .anyMatch(s -> aGagneCettePartie(s, idJoueur));
+    }
+
+    /** Vrai si le joueur faisait partie du camp vainqueur de cette session. */
+    private boolean aGagneCettePartie(GameSession s, Long idJoueur) {
+        boolean innocentsGagnent = "INNOCENTS".equals(s.getWinnerSide());
+        return s.getPlayers().stream()
+                .filter(p -> p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur))
+                .findFirst()
+                .map(p -> (p.getRole() == SessionPlayer.PlayerRole.TRAITOR) != innocentsGagnent)
+                .orElse(false);
     }
 
     /**
-     * Compte les parties avec XP du joueur aujourd'hui (limite D.8).
+     * Compte les parties avec XP du joueur aujourd'hui (limite D.8) —
+     * parties où il a joué ET gagné de l'XP, pas seulement les siennes.
      */
     private int compterPartiesXpAujourdhui(Long idJoueur) {
-        // Approximation : compter les sessions terminées aujourd'hui où le joueur a gagné de l'XP
         LocalDateTime debutJour = LocalDateTime.now().toLocalDate().atStartOfDay();
-        return (int) gameSessionDAO.findByCreator(idJoueur).stream()
-                .filter(s -> s.getEndedAt() != null && s.getEndedAt().isAfter(debutJour)
-                        && s.getStatus() == GameSession.SessionStatus.FINISHED)
-                .count();
+        return (int) gameSessionDAO.countXpSessionsByPlayerSince(idJoueur, debutJour);
     }
 
     // ------------------------------------------------------------------
@@ -538,6 +553,13 @@ public class JeuTraitreService {
 
         SessionPlayer detective = sessionPlayerDAO.findById(idDetective)
                 .orElseThrow(() -> new IllegalArgumentException("Détective introuvable"));
+        // Le détective doit appartenir à CETTE session (défense en profondeur :
+        // le REST filtre déjà, mais le service ne doit pas faire confiance).
+        if (detective.getGameSession() == null
+                || !detective.getGameSession().getId().equals(session.getId())
+                || detective.getLeftAt() != null) {
+            throw new IllegalStateException("forbidden_action");
+        }
         if (detective.getRole() != SessionPlayer.PlayerRole.DETECTIVE
                 || detective.getStatus() != SessionPlayer.PlayerStatus.ALIVE) {
             throw new IllegalStateException("forbidden_action");
@@ -815,6 +837,12 @@ public class JeuTraitreService {
         session.setPhaseEndsAt(null);
 
         for (SessionPlayer joueur : session.getPlayers()) {
+            // Les joueurs partis (LEFT) ou remplacés (REPLACED_BY_BOT) ne
+            // reviennent pas en jeu ; les exclus sont réactivés.
+            if (joueur.getStatus() == SessionPlayer.PlayerStatus.LEFT
+                    || joueur.getStatus() == SessionPlayer.PlayerStatus.REPLACED_BY_BOT) {
+                continue;
+            }
             joueur.setStatus(SessionPlayer.PlayerStatus.ALIVE);
             joueur.setIsAlive(true);
             joueur.setIsEliminated(false);

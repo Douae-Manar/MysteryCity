@@ -44,11 +44,17 @@ public class SalleService {
      * @return Code de la salle
      */
     public String genererCode() {
-        StringBuilder code = new StringBuilder(6);
-        for (int i = 0; i < 6; i++) {
-            code.append(CODE_CARACTERES.charAt(aleatoire.nextInt(CODE_CARACTERES.length())));
+        // Collision possible (rare) : on retente jusqu'à trouver un code libre
+        for (int tentative = 0; tentative < 10; tentative++) {
+            StringBuilder code = new StringBuilder(6);
+            for (int i = 0; i < 6; i++) {
+                code.append(CODE_CARACTERES.charAt(aleatoire.nextInt(CODE_CARACTERES.length())));
+            }
+            if (gameSessionDAO.findBySessionCode(code.toString()).isEmpty()) {
+                return code.toString();
+            }
         }
-        return code.toString();
+        throw new IllegalStateException("Impossible de générer un code de salle unique");
     }
 
     /**
@@ -206,7 +212,8 @@ public class SalleService {
      */
     private void transfererHote(GameSession session) {
         session.getPlayers().stream()
-                .filter(p -> !p.getIsBot() && p.getPlayer() != null)
+                .filter(p -> !p.getIsBot() && p.getPlayer() != null
+                        && p.getStatus() == SessionPlayer.PlayerStatus.ALIVE)
                 .min(Comparator.comparing(SessionPlayer::getJoinedAt))
                 .ifPresent(p -> session.setCreator(p.getPlayer()));
     }
@@ -225,18 +232,32 @@ public class SalleService {
         GameSession gs = session.get();
         boolean etaitHote = gs.getCreator() != null && gs.getCreator().getId().equals(idJoueur);
 
-        gs.getPlayers().stream()
-                .filter(p -> p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur))
-                .findFirst()
-                .ifPresent(p -> {
-                    p.setStatus(SessionPlayer.PlayerStatus.LEFT);
-                    p.setLeftAt(java.time.LocalDateTime.now());
-                    sessionPlayerDAO.update(p);
-                    gs.getPlayers().remove(p);
-                });
+        // Le SessionPlayer reste en base avec statut LEFT : l'historique et
+        // les votes le référencent (FK) et estExclu() doit le retrouver pour
+        // empêcher un joueur expulsé de revenir. On ne le retire JAMAIS de
+        // la collection (orphanRemoval supprimerait la ligne).
+        boolean trouve = false;
+        for (SessionPlayer p : gs.getPlayers()) {
+            // ALIVE ou EXCLUDED (éliminé mais spectateur) peuvent partir ;
+            // LEFT/REPLACED_BY_BOT sont déjà hors jeu.
+            if (p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur)
+                    && p.getStatus() != SessionPlayer.PlayerStatus.LEFT
+                    && p.getStatus() != SessionPlayer.PlayerStatus.REPLACED_BY_BOT) {
+                p.setStatus(SessionPlayer.PlayerStatus.LEFT);
+                p.setLeftAt(java.time.LocalDateTime.now());
+                sessionPlayerDAO.update(p);
+                trouve = true;
+                break;
+            }
+        }
+        if (!trouve) {
+            throw new IllegalStateException("not_in_room");
+        }
 
         // Si plus aucun humain : annulation — D.9 / TR32
-        boolean resteHumain = gs.getPlayers().stream().anyMatch(p -> !p.getIsBot() && p.getPlayer() != null);
+        boolean resteHumain = gs.getPlayers().stream()
+                .anyMatch(p -> !p.getIsBot() && p.getPlayer() != null
+                        && p.getStatus() == SessionPlayer.PlayerStatus.ALIVE);
         if (!resteHumain) {
             gs.setStatus(GameSession.SessionStatus.CANCELLED);
         } else if (etaitHote) {
@@ -257,14 +278,17 @@ public class SalleService {
             throw new IllegalArgumentException("Session introuvable");
         }
         GameSession gs = session.get();
+        // Même règle que quitterSalle : statut LEFT conservé en base
+        // (FK votes/historique + blocage réadmission via estExclu).
         gs.getPlayers().stream()
-                .filter(p -> p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur))
+                .filter(p -> p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur)
+                        && p.getStatus() != SessionPlayer.PlayerStatus.LEFT
+                        && p.getStatus() != SessionPlayer.PlayerStatus.REPLACED_BY_BOT)
                 .findFirst()
                 .ifPresent(p -> {
                     p.setStatus(SessionPlayer.PlayerStatus.LEFT);
                     p.setLeftAt(java.time.LocalDateTime.now());
                     sessionPlayerDAO.update(p);
-                    gs.getPlayers().remove(p);
                 });
         gameSessionDAO.update(gs);
     }
@@ -283,7 +307,19 @@ public class SalleService {
             throw new IllegalArgumentException("Session introuvable");
         }
         GameSession gs = session.get();
-        if (maxJoueurs != null) gs.setMaxPlayers(maxJoueurs);
+        // Bornes par type de jeu (mêmes règles que creerSalle)
+        if (maxJoueurs != null) {
+            int mini = gs.getGameType() == GameSession.GameType.TRAITOR ? 6 : 3;
+            int maxi = gs.getGameType() == GameSession.GameType.TRAITOR ? 10 : 5;
+            if (maxJoueurs < mini || maxJoueurs > maxi
+                    || maxJoueurs < gs.nbJoueursActifs()) {
+                throw new IllegalArgumentException("maxPlayers invalide pour ce jeu");
+            }
+            gs.setMaxPlayers(maxJoueurs);
+        }
+        if (dureeDebat != null && (dureeDebat < 30 || dureeDebat > 600)) {
+            throw new IllegalArgumentException("dureeDebat doit être entre 30 et 600 s");
+        }
         if (dureeDebat != null) gs.setDebateSeconds(dureeDebat);
         if (avecRobots != null) gs.setFillWithBots(avecRobots);
         gameSessionDAO.update(gs);
@@ -365,13 +401,14 @@ public class SalleService {
             return "status";
         }
         int minimum = session.getGameType() == GameSession.GameType.TRAITOR ? 6 : 3;
-        int total = session.getPlayers().size();
+        int total = (int) session.nbJoueursActifs();
         boolean peutAtteindreMinimum = session.getFillWithBots() || total >= minimum;
         if (!peutAtteindreMinimum) {
             return "players";
         }
         boolean tousPrets = session.getPlayers().stream()
                 .filter(p -> !p.getIsBot() && p.getPlayer() != null
+                        && p.getStatus() == SessionPlayer.PlayerStatus.ALIVE
                         && !p.getPlayer().getId().equals(session.getCreator().getId()))
                 .allMatch(p -> p.getIsReady());
         if (!tousPrets) {
