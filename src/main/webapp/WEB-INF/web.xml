@@ -19,6 +19,12 @@
          version="6.0"
          metadata-complete="false">
 
+    <!-- NOTE cluster : <distributable/> n'est PAS activé volontairement —
+         l'entité User est stockée en attribut de session (loggedUser)
+         et n'est pas Serializable. Pour un déploiement cluster il faut
+         d'abord stocker un DTO serializable, puis activer cet élément
+         avec standalone-ha.xml (sessions Infinispan distribuées). -->
+
     <!-- ====================================================================
          Sécurité de la session (cours Partie 4 "Bonnes pratiques")
          - 30 min d'inactivité

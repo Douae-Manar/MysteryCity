@@ -16,14 +16,31 @@ import java.util.concurrent.ConcurrentHashMap;
  * ne peut plus usurper un autre joueur via le paramètre userId de l'URL.
  * Le nettoyage est automatique à la destruction/expiration de la session.
  *
- * ATTENTION cluster : la map est locale au nœud. Elle reste correcte tant
- * que le handshake WS arrive sur le même nœud que la session HTTP
- * (affinité de session / sticky sessions obligatoire en multi-nœuds).
+ * CLUSTER : la voie principale est l'attribut "userId" de la session HTTP
+ * (posée par connecter()), lue directement au handshake WebSocket via
+ * HandshakeRequest.getHttpSession(). Pour que les sessions soient
+ * répliquées entre nœuds il faudra : (1) remplacer l'entité User stockée
+ * en session par un DTO Serializable, (2) activer <distributable/> dans
+ * web.xml, (3) démarrer avec standalone-ha.xml. La map locale
+ * USER_PAR_SESSION reste le fallback tant que ce n'est pas fait.
  */
 @WebListener
 public class WsAuth implements HttpSessionListener {
 
     private static final Map<String, Long> USER_PAR_SESSION = new ConcurrentHashMap<>();
+
+    /**
+     * Lit le userId depuis les attributs de la session HTTP — voie
+     * cluster-safe : si les sessions sont répliquées (Infinispan),
+     * l'attribut est accessible depuis n'importe quel nœud.
+     * @param session La session HTTP du handshake (peut être null)
+     * @return Le userId ou null
+     */
+    public static Long userIdDepuisSessionHttp(jakarta.servlet.http.HttpSession session) {
+        if (session == null) return null;
+        Object uid = session.getAttribute("userId");
+        return uid instanceof Long id ? id : null;
+    }
 
     /**
      * À appeler juste après session.setAttribute("userId", ...) au login.

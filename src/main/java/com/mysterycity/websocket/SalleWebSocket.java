@@ -38,11 +38,16 @@ import java.util.concurrent.TimeUnit;
  * Le userId est authentifié par le cookie de session JSESSIONID (WsAuth) :
  * un client ne peut pas usurper un autre joueur via l'URL.
  *
- * ATTENTION déploiement cluster : SALLES et les Session WebSocket sont
- * liées au nœud qui a accepté le handshake — un déploiement multi-nœuds
- * exige l'affinité de session (sticky sessions) au niveau du load
- * balancer, sinon les joueurs d'une même room peuvent être répartis
- * sur des nœuds différents sans se voir.
+ * AUTH CLUSTER : le userId est lu depuis la session HTTP au handshake
+ * (HandshakeRequest.getHttpSession() → attribut "userId"). Avec
+ * <distributable/> dans jboss-web.xml et standalone-ha.xml (sessions
+ * Infinispan distribuées), l'auth fonctionne sur n'importe quel nœud.
+ *
+ * ATTENTION cluster : SALLES et les Session WebSocket restent liées au
+ * nœud qui a accepté le handshake — c'est physique (la connexion WS
+ * appartient au nœud). En multi-nœuds il faut donc une affinité de
+ * session (sticky sessions) au niveau du load balancer pour que tous
+ * les joueurs d'une même room arrivent sur le même nœud.
  */
 @ServerEndpoint(value = "/ws/rooms/{code}", configurator = SalleWebSocket.Configurateur.class)
 public class SalleWebSocket {
@@ -101,14 +106,25 @@ public class SalleWebSocket {
     private static final int MAX_HISTORIQUE_CHAT = 50;
 
     /**
-     * Authentifie le handshake via le cookie JSESSIONID : le userId retenu
-     * est celui de la session serveur, jamais celui fourni par le client.
+     * Authentifie le handshake : le userId retenu est celui de la session
+     * serveur, jamais celui fourni par le client.
+     * Voie principale : attribut "userId" de la session HTTP (répliquée
+     * en cluster via Infinispan). Fallback : cookie JSESSIONID → map
+     * locale WsAuth (mono-instance ou session non résoluble).
      */
     public static class Configurateur extends ServerEndpointConfig.Configurator {
         @Override
         public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request,
                                     HandshakeResponse response) {
-            Long userId = WsAuth.userIdDepuisHeaders(request.getHeaders());
+            // Undertow/WildFly : getHttpSession() retourne la HttpSession
+            // servlet (request.getSession(false)) — attributs répliqués
+            // si l'app est <distributable/> avec caches Infinispan.
+            Long userId = WsAuth.userIdDepuisSessionHttp(
+                    request.getHttpSession() instanceof jakarta.servlet.http.HttpSession http
+                            ? http : null);
+            if (userId == null) {
+                userId = WsAuth.userIdDepuisHeaders(request.getHeaders());
+            }
             if (userId != null) {
                 config.getUserProperties().put("userId", userId);
             }
