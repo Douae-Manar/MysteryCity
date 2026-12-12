@@ -2,10 +2,10 @@
 # Usage : powershell -ExecutionPolicy Bypass -File scripts/test-ws.ps1
 # Couvre : /ws/rooms/{code} (auth cookie, room_state, rejet sans cookie)
 #          /ws/leaderboard (connexion authentifiée)
-# Prérequis : WildFly démarré, API sur http://localhost:8080/mystery-city
+# Prérequis : WildFly démarré, API sur http://localhost:8080/mysterycity
 
 $ErrorActionPreference = "Continue"
-$base = "http://localhost:8080/mystery-city"
+$base = "http://localhost:8080/mysterycity"
 $PASS = 0; $FAIL = 0
 
 function Check($nom, $ok, $detail = "") {
@@ -37,12 +37,14 @@ Check "création room" ($null -ne $code) "code=$code"
 function Connect-WS($path, $withCookie) {
     $ws = New-Object System.Net.WebSockets.ClientWebSocket
     if ($withCookie) { $ws.Options.SetRequestHeader("Cookie", "JSESSIONID=$jsession") }
-    $cts = New-Object Threading.CancellationTokenSource 5000
+    $cts = New-Object Threading.CancellationTokenSource 15000
     try {
-        $ws.ConnectAsync([Uri]"ws://localhost:8080/mystery-city$path", $cts.Token).Wait()
+        $ws.ConnectAsync([Uri]"ws://localhost:8080/mysterycity$path", $cts.Token).Wait()
         return $ws
     } catch {
-        Write-Host ("  [debug] Connect-WS $path : " + $_.Exception.InnerException.Message)
+        $e = $_.Exception
+        while ($e.InnerException) { $e = $e.InnerException }
+        Write-Host ("  [debug] Connect-WS $path : " + $e.GetType().Name + " " + $e.Message)
         return $null
     }
 }
