@@ -45,7 +45,7 @@ WebSocket (JSR-356)  →  Mêmes services que le REST
 - **Chat :** 200 car. max, 1 msg/2s, spectateurs isolés
 - **Vote :** pas de self-vote, pas contre le complice, modifiable, abstention possible, cible cachée pendant le vote
 - **Égalités :** 1ʳᵉ consécutive → rien, 2ᵉ → aléatoire, abstention = égalité
-- **Éliminés = spectateurs** (chat isolé, plus de vote)
+- **Éliminés = spectateurs** (chat isolé, plus de vote, chat privé entre exclus via `spectator_chat`)
 - **Victoire :** innocents si 0 traître vivant ; traîtres si T ≥ innocents
 - **XP (D.8) :** 1ʳᵉ victoire / suivantes / défaite, **max 5 parties payantes/jour**, 0 pour l'IA
 - **Cas particuliers :** lobby 15s → retrait, partie 30s → bot remplace, tous partis → annulation sans XP
@@ -164,4 +164,6 @@ Sécurité : handshake authentifié par cookie `JSESSIONID` (`WsAuth`), un compt
 3. **Minuteur serveur blindé** : scheduler + vérification à chaque `GET /etat` (survit aux restarts)
 4. **Configurable à chaud** : durées, XP, quotas via l'admin
 5. **Auto-gestion** : catalogue complété par l'IA sans intervention, alertes admins automatiques (IA down, notes en baisse)
-5. **Architecture propre** : séparation REST/service/DAO stricte, aucune logique dans les ressources
+6. **Architecture propre** : séparation REST/service/DAO stricte, aucune logique dans les ressources
+7. **Chat spectateur** : éliminés restent connectés, chat isolé entre eux via `spectator_chat`, voient le chat public
+8. **Config hébergement** : variables d'env prioritaires (`EnvConfig`), CORS whitelist, cache borné, SQL logging off
