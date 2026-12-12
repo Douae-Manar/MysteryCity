@@ -38,7 +38,3 @@ Thumbs.db
 # Base de données local (si des fichiers .db locaux)
 *.db
 *.sqlite
-
-# Secrets (fichiers de configuration API - ne jamais commiter)
-src/main/resources/ia.properties
-src/main/resources/oauth.properties
