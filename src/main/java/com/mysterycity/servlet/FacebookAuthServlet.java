@@ -186,8 +186,11 @@ public class FacebookAuthServlet extends HttpServlet {
                 return;
             }
 
-            // 3) Login ou création du compte
-            User user = authService.loginOrRegisterWithFacebook(facebookId, email, name);
+            // 3) Login ou création du compte.
+            //    emailVerifie=false : Facebook ne fournit pas de statut de
+            //    vérification d'email — l'email ne sert JAMAIS à lier un
+            //    compte existant (audit m28, choix sécurité maximale).
+            User user = authService.loginOrRegisterWithFacebook(facebookId, email, name, false);
 
             // Anti session-fixation : nouvel ID de session après login OAuth
             request.changeSessionId();

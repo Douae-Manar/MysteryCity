@@ -104,9 +104,14 @@ public class GoogleAuthResource {
             if (email == null || sub == null) {
                 return rediriger(frontend + "/login?error=oauth_infos");
             }
+            // Claim email_verified du userinfo Google : sans lui, l'email
+            // n'est pas utilisé pour lier un compte existant (audit m28).
+            boolean emailVerifie = infos.containsKey("email_verified")
+                    && infos.get("email_verified").getValueType()
+                            == jakarta.json.JsonValue.ValueType.TRUE;
 
             String nom = infos.getString("name", null);
-            User user = userService.authentifierOuCreerOAuth(email, sub, nom, "GOOGLE");
+            User user = userService.authentifierOuCreerOAuth(email, sub, nom, "GOOGLE", emailVerifie);
 
             // Même sécurisation que le login classique : session + changement d'id (TP3)
             jakarta.servlet.http.HttpSession session = httpRequest.getSession();

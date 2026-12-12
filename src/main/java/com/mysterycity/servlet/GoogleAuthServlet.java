@@ -184,8 +184,14 @@ public class GoogleAuthServlet extends HttpServlet {
                 return;
             }
 
+            // Claim email_verified : sans lui, l'email ne sert pas à lier
+            // un compte existant (audit m28).
+            boolean emailVerifie = profile.containsKey("email_verified")
+                    && profile.get("email_verified").getValueType()
+                            == jakarta.json.JsonValue.ValueType.TRUE;
+
             // 3) Login ou création du compte (transactionnel dans AuthService)
-            User user = authService.loginOrRegisterWithGoogle(googleId, email, name);
+            User user = authService.loginOrRegisterWithGoogle(googleId, email, name, emailVerifie);
 
             // Anti session-fixation : nouvel ID de session après login OAuth
             request.changeSessionId();

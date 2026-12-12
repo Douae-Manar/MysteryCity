@@ -69,16 +69,21 @@ public class AuthService {
     /**
      * Connexion OAuth Google — délègue à UserService (point d'entrée unique,
      * gère googleId + providerId + liaison par email + progression initiale).
+     * @param emailVerifie issu du claim email_verified du userinfo Google.
      */
-    public User loginOrRegisterWithGoogle(String googleId, String email, String name) {
-        return userService.authentifierOuCreerOAuth(email, googleId, name, "GOOGLE");
+    public User loginOrRegisterWithGoogle(String googleId, String email, String name,
+                                          boolean emailVerifie) {
+        return userService.authentifierOuCreerOAuth(email, googleId, name, "GOOGLE", emailVerifie);
     }
 
     /**
      * Connexion OAuth Facebook — même point d'entrée unique que Google.
+     * Facebook ne fournit pas de statut de vérification d'email : le
+     * paramètre reflète la politique choisie pour ce provider.
      */
-    public User loginOrRegisterWithFacebook(String facebookId, String email, String name) {
-        return userService.authentifierOuCreerOAuth(email, facebookId, name, "FACEBOOK");
+    public User loginOrRegisterWithFacebook(String facebookId, String email, String name,
+                                            boolean emailVerifie) {
+        return userService.authentifierOuCreerOAuth(email, facebookId, name, "FACEBOOK", emailVerifie);
     }
 
     // ==================================================================

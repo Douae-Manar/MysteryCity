@@ -34,14 +34,20 @@ public class UserService {
      * provider/providerId → email (liaison du compte existant) → création.
      * Le compte créé reçoit les DEUX schémas d'identifiants pour rester
      * compatible avec les flux servlet (googleId) et REST (providerId).
-     * @param email    Email vérifié du provider (peut être null pour Facebook)
+     * @param email    Email du provider (peut être null pour Facebook)
      * @param providerId Identifiant stable chez le provider ("sub" Google, id FB)
      * @param nom      Nom affiché (sert à dériver le pseudo)
      * @param provider "GOOGLE" ou "FACEBOOK"
+     * @param emailVerifie Le provider atteste-t-il que l'email est vérifié ?
+     *        Sans cette attestation, l'email n'est JAMAIS utilisé pour lier
+     *        un compte existant ni stocké tel quel (audit m28 — sinon un
+     *        compte OAuth à email non vérifié pourrait prendre le compte
+     *        local d'un autre utilisateur).
      * @return L'utilisateur connecté ou créé
      */
     @Transactional
-    public User authentifierOuCreerOAuth(String email, String providerId, String nom, String provider) {
+    public User authentifierOuCreerOAuth(String email, String providerId, String nom,
+                                         String provider, boolean emailVerifie) {
         boolean google = "GOOGLE".equalsIgnoreCase(provider);
         String providerUpper = google ? "GOOGLE" : "FACEBOOK";
 
@@ -52,8 +58,9 @@ public class UserService {
         Optional<User> parGenérique = userDAO.findByProviderAndProviderId(providerUpper, providerId);
         Optional<User> existant = parIdSpecifique.isPresent() ? parIdSpecifique : parGenérique;
 
-        // 2) Sinon, compte existant avec le même email → on le lie
-        if (existant.isEmpty() && email != null && !email.isBlank()) {
+        // 2) Sinon, compte existant avec le même email → on le lie,
+        //    UNIQUEMENT si le provider atteste l'email vérifié.
+        if (existant.isEmpty() && emailVerifie && email != null && !email.isBlank()) {
             existant = userDAO.findByEmail(email.trim().toLowerCase());
         }
 
@@ -68,7 +75,10 @@ public class UserService {
 
         // 3) Création : pseudo dérivé du nom, mdp aléatoire inutilisable,
         //    provider + id spécifique remplis, première progression débloquée.
-        String emailFinal = (email != null && !email.isBlank())
+        //    Email non vérifié → adresse synthétique : on ne stocke pas un
+        //    email que le provider n'a pas confirmé (il pourrait appartenir
+        //    à quelqu'un d'autre et bloquerait sa future inscription locale).
+        String emailFinal = (emailVerifie && email != null && !email.isBlank())
                 ? email.trim().toLowerCase()
                 : providerId + "@" + providerUpper.toLowerCase() + ".mc";
         User user = new User(pseudoUnique(nom, emailFinal), emailFinal,
