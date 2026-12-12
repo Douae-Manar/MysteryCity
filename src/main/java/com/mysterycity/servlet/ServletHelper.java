@@ -101,8 +101,7 @@ public final class ServletHelper {
             case QUIZ -> "/quiz";
             case MEMORY -> "/memory";
             case ENIGME -> "/logic";
-            case TRAITOR -> "/traitor";
-            case ESCAPE_ROOM -> "/escape";
+            case TRAITOR, ESCAPE_ROOM -> "/challenges";
         };
     }
 }

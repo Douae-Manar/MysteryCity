@@ -66,7 +66,8 @@ public class LeaderboardServlet extends HttpServlet {
         //     Comme le classement est global, on cherche la position du joueur.
         int myRank = 0;
         for (int i = 0; i < entries.size(); i++) {
-            if (entries.get(i).getUserId() == user.getId()) {
+            if (entries.get(i).getUserId() != null
+                    && entries.get(i).getUserId().equals(user.getId())) {
                 myRank = i + 1;
                 break;
             }

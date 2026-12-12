@@ -153,17 +153,11 @@ public class MemoryServlet extends HttpServlet {
                     + ",\"score\":" + result.getScore()
                     + ",\"success\":" + result.isSuccess()
                     + ",\"xpEarned\":" + attempt.getXpEarned()
-                    + ",\"message\":\"" + escape(result.getMessage()) + "\"}");
+                    + ",\"message\":\"" + ServletHelper.escapeJson(result.getMessage()) + "\"}");
         } catch (Exception e) {
             getServletContext().log("Erreur MemoryServlet.doPost", e);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             out.print("{\"error\":\"server_error\",\"message\":\"Impossible d'enregistrer la tentative\"}");
         }
-    }
-
-    /** Échappe les guillemets pour JSON (sans bibliothèque externe) */
-    private String escape(String s) {
-        if (s == null) return "";
-        return s.replace("\"", "'");
     }
 }
