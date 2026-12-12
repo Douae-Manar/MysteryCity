@@ -53,3 +53,7 @@ scripts/test_ia_traitre.ps1
 
 # Tests unitaires backend (local au responsable backend, non poussés)
 /src/test/
+/deploy/README-CLUSTER.md
+/docs/API.md
+/docs/TACHES_ADMIN.md
+/guide_FRONTEND.md

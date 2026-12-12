@@ -59,7 +59,7 @@ public class QuestionDAO extends GenericDAO<Question> {
      */
     public List<Question> findByChallengeId(Long challengeId) {
         List<Question> managed = em.createQuery(
-                "SELECT q FROM Question q WHERE q.challenge.id = :cid ORDER BY q.id ASC",
+                "SELECT q FROM Question q WHERE q.challenge.id = :cid AND q.active = true ORDER BY q.id ASC",
                 Question.class)
                 .setParameter("cid", challengeId)
                 .getResultList();
@@ -137,7 +137,7 @@ public class QuestionDAO extends GenericDAO<Question> {
     /** Toutes les questions d'un défi, triées par ordre. */
     public List<Question> findByChallenge(Long challengeId) {
         return em.createQuery(
-                "SELECT q FROM Question q WHERE q.challenge.id = :cid ORDER BY q.sortOrder ASC",
+                "SELECT q FROM Question q WHERE q.challenge.id = :cid AND q.active = true ORDER BY q.sortOrder ASC",
                 Question.class)
                 .setParameter("cid", challengeId)
                 .getResultList();
@@ -165,7 +165,7 @@ public class QuestionDAO extends GenericDAO<Question> {
 
     public List<Question> findShuffledByChallengeExcluding(Long challengeId, List<Long> excludeIds) {
         return em.createQuery(
-                "SELECT q FROM Question q WHERE q.challenge.id = :cid AND q.id NOT IN :excludeIds ORDER BY RANDOM()",
+                "SELECT q FROM Question q WHERE q.challenge.id = :cid AND q.active = true AND q.id NOT IN :excludeIds ORDER BY RANDOM()",
                 Question.class)
                 .setParameter("cid", challengeId)
                 .setParameter("excludeIds", excludeIds)
@@ -194,7 +194,7 @@ public class QuestionDAO extends GenericDAO<Question> {
 
     public List<Question> findRandomByCategoryExcluding(com.mysterycity.entity.Question.QuestionCategory category, Long userId, List<Long> excludeIds) {
         return em.createQuery(
-                "SELECT q FROM Question q WHERE q.category = :category AND q.id NOT IN :excludeIds ORDER BY RANDOM()",
+                "SELECT q FROM Question q WHERE q.category = :category AND q.active = true AND q.id NOT IN :excludeIds ORDER BY RANDOM()",
                 Question.class)
                 .setParameter("category", category)
                 .setParameter("excludeIds", excludeIds)

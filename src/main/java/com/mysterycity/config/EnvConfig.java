@@ -24,6 +24,11 @@ public final class EnvConfig {
         String env = System.getenv(cle.toUpperCase(java.util.Locale.ROOT)
                 .replace('.', '_'));
         if (env != null && !env.isBlank()) return env.trim();
+        // Propriété système JVM en second (ex. <system-property name="app.env"/>
+        // dans standalone.xml) — utile quand la variable d'env n'est pas
+        // disponible sur l'hôte.
+        String prop = System.getProperty(cle);
+        if (prop != null && !prop.isBlank()) return prop.trim();
         if (props != null) {
             String v = props.getProperty(cle);
             if (v != null && !v.isBlank()) return v.trim();
