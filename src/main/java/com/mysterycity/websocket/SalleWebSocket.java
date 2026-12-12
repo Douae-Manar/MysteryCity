@@ -570,18 +570,46 @@ public class SalleWebSocket {
         });
     }
 
-    /** Diffuse un message à tous les membres d'une salle (statique : aussi appelé par le moteur de phases). */
+    /**
+     * Diffuse un message à tous les membres d'une salle (statique : aussi
+     * appelé par le moteur de phases et les resources REST).
+     * CLUSTER : le message est publié sur le topic JMS wsEvents — chaque
+     * nœud le livre à SES sessions locales de la salle (le nœud hôte de la
+     * salle est le seul à en avoir, grâce à l'affinité par code au LB).
+     * Si le bus est indisponible → livraison locale directe (mono-nœud).
+     */
     public static void diffuser(String codeNorm, Map<String, Object> message) {
+        diffuserJson(codeNorm, JSONB.toJson(message));
+    }
+
+    private static void diffuserJson(String codeNorm, String json) {
+        WsEventBus bus = WsEventBus.get();
+        if (bus != null) {
+            bus.publier("room", codeNorm, json);
+        } else {
+            diffuserLocal(codeNorm, json);
+        }
+    }
+
+    /**
+     * Livraison LOCALE d'un message de salle : historise le chat puis envoie
+     * aux sessions de ce nœud uniquement. Appelé par WsEventBus (émetteur
+     * et relais inter-nœuds) — jamais directement par le code métier.
+     */
+    public static void diffuserLocal(String codeNorm, String json) {
         Map<Session, Long> membres = SALLES.get(codeNorm);
+        if (membres == null) return;
+        @SuppressWarnings("unchecked")
+        Map<String, Object> message = (Map<String, Object>) JSONB.fromJson(json, Map.class);
         // Mémorise les messages chat pour restituer l'historique à la reconnexion
-        if ("chat".equals(message.get("type")) && membres != null) {
+        if ("chat".equals(message.get("type"))) {
             Deque<Map<String, Object>> historique = HISTORIQUE_CHAT.computeIfAbsent(
                     codeNorm, k -> new java.util.concurrent.ConcurrentLinkedDeque<>());
             historique.addLast(new HashMap<>(message));
             while (historique.size() > MAX_HISTORIQUE_CHAT) historique.pollFirst();
         }
-        if (membres == null) return;
-        membres.keySet().stream().filter(Session::isOpen).forEach(s -> envoyer(s, message));
+        membres.keySet().stream().filter(Session::isOpen)
+                .forEach(s -> envoyerJson(s, json));
     }
 
     /** Envoie un message JSON à une session via JSON-B. */
@@ -593,11 +621,36 @@ public class SalleWebSocket {
         }
     }
 
-    /** Envoie un message privé à un utilisateur (toutes ses sessions WS). */
+    /** Envoie un message JSON brut à une session. */
+    private static void envoyerJson(Session session, String json) {
+        try {
+            session.getAsyncRemote().sendText(json);
+        } catch (Exception e) {
+            // Session fermée : ignorée
+        }
+    }
+
+    /**
+     * Envoie un message privé à un utilisateur (toutes ses sessions WS,
+     * tous nœuds confondus via le bus JMS). Utilisé par le REST (kick,
+     * invitation) qui peut tomber sur un nœud différent de celui qui
+     * héberge les connexions du joueur.
+     */
     public static void envoyerPrive(Long userId, Map<String, Object> message) {
+        String json = JSONB.toJson(message);
+        WsEventBus bus = WsEventBus.get();
+        if (bus != null) {
+            bus.publier("user", String.valueOf(userId), json);
+        } else {
+            envoyerPriveLocal(userId, json);
+        }
+    }
+
+    /** Livraison LOCALE d'un message privé (sessions de ce nœud). */
+    public static void envoyerPriveLocal(Long userId, String json) {
         Set<Session> sessions = SESSIONS_PAR_JOUEUR.get(userId);
         if (sessions == null) return;
-        sessions.stream().filter(Session::isOpen).forEach(s -> envoyer(s, message));
+        sessions.stream().filter(Session::isOpen).forEach(s -> envoyerJson(s, json));
     }
 
     /**

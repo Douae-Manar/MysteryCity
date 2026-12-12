@@ -39,10 +39,13 @@ public class LeaderboardWebSocket {
     /**
      * Diffuse le classement courant à tous les clients connectés.
      * Appelé par UserService.addXp à chaque gain d'XP.
+     * CLUSTER : publié sur le topic JMS wsEvents — chaque nœud le diffuse
+     * à SES sessions locales (le gain d'XP peut survenir sur un nœud
+     * différent de celui qui héberge les connexions WS du spectateur).
      * @param top Liste des meilleurs utilisateurs (UserDAO.findTopByTotalXp)
      */
     public static void diffuserClassement(List<User> top) {
-        if (SESSIONS.isEmpty()) return;
+        if (top == null || top.isEmpty()) return;
 
         JsonArrayBuilder classement = Json.createArrayBuilder();
         int rang = 1;
@@ -61,9 +64,27 @@ public class LeaderboardWebSocket {
                 .build()
                 .toString();
 
+        diffuserJson(json);
+    }
+
+    private static void diffuserJson(String json) {
+        WsEventBus bus = WsEventBus.get();
+        if (bus != null) {
+            bus.publier("leaderboard", "", json);
+        } else {
+            diffuserLocal(json);
+        }
+    }
+
+    /** Livraison LOCALE : sessions de ce nœud. */
+    public static void diffuserLocal(String json) {
+        if (SESSIONS.isEmpty()) return;
         for (Session s : SESSIONS) {
             if (s.isOpen()) {
-                s.getAsyncRemote().sendText(json);
+                try {
+                    s.getAsyncRemote().sendText(json);
+                } catch (Exception ignored) {
+                }
             }
         }
     }

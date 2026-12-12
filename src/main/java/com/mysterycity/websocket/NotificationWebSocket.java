@@ -83,11 +83,27 @@ public class NotificationWebSocket {
     /**
      * Pousse une notification à tous les onglets connectés d'un utilisateur.
      * Appelé par NotificationService à chaque création de notification.
+     * CLUSTER : publié sur le topic JMS wsEvents — chaque nœud livre à ses
+     * sessions locales du userId (la notification peut être créée sur un
+     * nœud différent de celui qui héberge la connexion WS du joueur).
      */
     public static void diffuser(Long userId, Map<String, Object> notification) {
+        diffuserJson(userId, JSONB.toJson(notification));
+    }
+
+    private static void diffuserJson(Long userId, String json) {
+        WsEventBus bus = WsEventBus.get();
+        if (bus != null) {
+            bus.publier("notification", String.valueOf(userId), json);
+        } else {
+            diffuserLocal(userId, json);
+        }
+    }
+
+    /** Livraison LOCALE : sessions de ce nœud pour ce userId. */
+    public static void diffuserLocal(Long userId, String json) {
         Set<Session> sessions = SESSIONS.get(userId);
         if (sessions == null) return;
-        String json = JSONB.toJson(notification);
         sessions.removeIf(s -> !s.isOpen());
         for (Session s : sessions) {
             try {
