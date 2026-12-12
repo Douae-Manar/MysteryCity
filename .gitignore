@@ -38,3 +38,14 @@ Thumbs.db
 # Base de données local (si des fichiers .db locaux)
 *.db
 *.sqlite
+
+# Scripts de test locaux (vérification manuelle, non versionnés)
+scripts/test-*.mjs
+scripts/test-ws*.ps1
+scripts/test_ia_traitre.ps1
+
+# Documentation interne (gardée en local, non poussée)
+/BACKEND.md
+/DEPLOY.md
+/GUIDE_DEPLOIEMENT_FINAL.md
+/GUIDE_MYSQL_COMMUNITY.md
