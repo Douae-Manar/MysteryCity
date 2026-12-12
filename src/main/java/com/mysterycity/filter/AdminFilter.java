@@ -1,6 +1,8 @@
 package com.mysterycity.filter;
 
+import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.User;
+import jakarta.enterprise.inject.spi.CDI;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -55,8 +57,18 @@ public class AdminFilter implements Filter {
 
         User user = (User) session.getAttribute(AuthFilter.SESSION_USER);
 
-        // RG08 + SA06 : si l'utilisateur n'est pas ADMIN => 403
-        if (!user.isAdmin()) {
+        // RG08 + SA06 : rôle revérifié en base (le rôle en session date du
+        // login — un admin rétrogradé ne doit pas garder l'accès).
+        Long userId = user.getId();
+        boolean admin = false;
+        try {
+            admin = CDI.current().select(UserDAO.class).get().findById(userId)
+                    .map(u -> Boolean.TRUE.equals(u.getActive()) && u.isAdmin())
+                    .orElse(false);
+        } catch (Exception e) {
+            admin = false; // en cas de doute, on refuse
+        }
+        if (!admin) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
                                 "Accès réservé aux administrateurs");
             return;

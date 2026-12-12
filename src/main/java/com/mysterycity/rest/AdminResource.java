@@ -109,6 +109,9 @@ public class AdminResource {
     @Path("/users/{id}/xp")
     @Transactional
     public Response setXp(@PathParam("id") Long id, Map<String, Object> body) {
+        if (!(body.get("xp") instanceof Number)) {
+            return erreur(Response.Status.BAD_REQUEST, "xp_requis");
+        }
         return userDAO.findById(id).map(u -> {
             u.setTotalXp(((Number) body.get("xp")).intValue());
             userDAO.update(u);
@@ -121,6 +124,9 @@ public class AdminResource {
     @Path("/users/{id}/level")
     @Transactional
     public Response setLevel(@PathParam("id") Long id, Map<String, Object> body) {
+        if (!(body.get("level") instanceof Number)) {
+            return erreur(Response.Status.BAD_REQUEST, "level_requis");
+        }
         return userDAO.findById(id).map(u -> {
             u.setLevel(((Number) body.get("level")).intValue());
             userDAO.update(u);
@@ -172,8 +178,8 @@ public class AdminResource {
     }
 
     private long compterAdmins() {
-        return userDAO.findAll().stream()
-                .filter(u -> u.getRole() == User.UserRole.ADMIN).count();
+        // COUNT SQL : pas de chargement de toutes les entités User en mémoire
+        return userDAO.countAdminsActifs();
     }
 
     // ==================================================================
@@ -311,15 +317,19 @@ public class AdminResource {
         return Response.ok(regles).build();
     }
 
-    /** PUT /api/admin/regles — corps {cle: nombre} pour chaque clé à changer. */
+    /** PUT /api/admin/regles — corps {cle: nombre} ; seules les clés existantes. */
     @PUT
     @Path("/regles")
     @Transactional
     public Response putRegles(Map<String, Object> body) {
         for (Map.Entry<String, Object> e : body.entrySet()) {
-            if (e.getValue() instanceof Number n) {
-                parametreDAO.definir(e.getKey(), n.longValue());
+            if (!(e.getValue() instanceof Number n)) continue;
+            // Pas de création de clés arbitraires : seules les règles connues
+            // (lignes parametres_jeu existantes) peuvent être modifiées.
+            if (!parametreDAO.existe(e.getKey())) {
+                return erreur(Response.Status.BAD_REQUEST, "cle_inconnue:" + e.getKey());
             }
+            parametreDAO.definir(e.getKey(), n.longValue());
         }
         return Response.ok(Map.of("message", "Regles mises a jour")).build();
     }

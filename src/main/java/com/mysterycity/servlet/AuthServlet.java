@@ -151,6 +151,8 @@ public class AuthServlet extends HttpServlet {
         Optional<User> opt = userDAO.findByEmail(email);
         if (opt.isEmpty()) {
             loginThrottle.enregistrerEchec(ip);
+            // Verify factice : même coût PBKDF2 → pas d'énumération par timing
+            passwordUtil.verify(password, PasswordUtil.HASH_BOUCHON);
             // Message volontairement générique : anti énumération d'utilisateurs
             forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
                     "Connexion", "Identifiants incorrects.");
@@ -158,8 +160,9 @@ public class AuthServlet extends HttpServlet {
         }
 
         User user = opt.get();
-        // Compte désactivé par l'admin = même message générique (anti-énumération)
-        if (!Boolean.TRUE.equals(user.getActive()) || !passwordUtil.verify(password, user.getPassword())) {
+        // verify() toujours exécuté (compte désactivé inclus) : timing uniforme
+        boolean mdpOk = passwordUtil.verify(password, user.getPassword());
+        if (!Boolean.TRUE.equals(user.getActive()) || !mdpOk) {
             loginThrottle.enregistrerEchec(ip);
             forwardWithError(request, response, "/WEB-INF/views/auth/login.jsp",
                     "Connexion", "Identifiants incorrects.");
@@ -179,7 +182,8 @@ public class AuthServlet extends HttpServlet {
 
         // Redirige vers /home (PRG pattern)
         String next = ServletHelper.getParam(request, "next");
-        if (next == null || !next.startsWith("/")) next = "/home";
+        // Chemin interne uniquement : "/" oui, "//hote" non (open redirect)
+        if (next == null || !next.startsWith("/") || next.startsWith("//")) next = "/home";
         response.sendRedirect(request.getContextPath() + next);
     }
 

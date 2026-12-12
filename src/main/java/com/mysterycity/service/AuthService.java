@@ -96,8 +96,16 @@ public class AuthService {
         Optional<User> user = id.contains("@")
                 ? userDAO.findByEmail(id.toLowerCase())
                 : userDAO.findByUsername(id);
-        return user.filter(u -> Boolean.TRUE.equals(u.getActive())
-                && passwordUtil.verify(motDePasse, u.getPassword()));
+        if (user.isEmpty()) {
+            // Verify factice : même coût PBKDF2 qu'un vrai compte → pas
+            // d'énumération des identifiants par mesure du temps de réponse.
+            passwordUtil.verify(motDePasse, PasswordUtil.HASH_BOUCHON);
+            return Optional.empty();
+        }
+        User u = user.get();
+        // verify() toujours exécuté (compte désactivé inclus) : timing uniforme
+        boolean mdpOk = passwordUtil.verify(motDePasse, u.getPassword());
+        return Boolean.TRUE.equals(u.getActive()) && mdpOk ? Optional.of(u) : Optional.empty();
     }
 
     /**

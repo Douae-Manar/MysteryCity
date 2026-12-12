@@ -49,6 +49,14 @@ public class PasswordUtil {
     private static final int SALT_LENGTH = 16;
 
     /**
+     * Hash factice au format valide utilisé quand l'identifiant est inconnu :
+     * le verify() coûte le même temps PBKDF2 → pas d'énumération par timing.
+     */
+    public static final String HASH_BOUCHON =
+            "65536:00000000000000000000000000000000"
+            + ":0000000000000000000000000000000000000000000000000000000000000000";
+
+    /**
      * Hache un mot de passe en clair et renvoie la chaîne à stocker en base.
      *
      * @param plainPassword mot de passe en clair (jamais stocké)

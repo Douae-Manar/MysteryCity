@@ -30,6 +30,11 @@ public class ParametreJeuDAO extends GenericDAO<ParametreJeu> {
         return findByCle(cle).map(ParametreJeu::getValeur).orElse(defaut);
     }
 
+    /** Vrai si la clé existe déjà en base. */
+    public boolean existe(String cle) {
+        return cle != null && findByCle(cle).isPresent();
+    }
+
     /** Crée ou met à jour une clé. */
     public void definir(String cle, long valeur) {
         ParametreJeu p = findByCle(cle).orElseGet(() -> new ParametreJeu(cle, valeur));

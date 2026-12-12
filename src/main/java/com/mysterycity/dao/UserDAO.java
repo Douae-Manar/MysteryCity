@@ -167,6 +167,14 @@ public class UserDAO extends GenericDAO<User> {
         }
     }
 
+    /** Nombre de comptes ADMIN actifs (protection du dernier admin). */
+    public long countAdminsActifs() {
+        return em.createQuery(
+                "SELECT COUNT(u) FROM User u WHERE u.role = :role AND u.active = true", Long.class)
+                .setParameter("role", User.UserRole.ADMIN)
+                .getSingleResult();
+    }
+
     /**
      * Récupère les N utilisateurs avec le plus d'XP.
      */

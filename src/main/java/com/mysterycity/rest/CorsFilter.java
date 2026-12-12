@@ -57,10 +57,12 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
         }
     }
 
-    /** Origine autorisée reflétée, "*" si absent (client non-navigateur), null si refusée. */
+    /** Origine autorisée à refléter, ou null si absente/refusée (pas d'ACAO). */
     private String origine(ContainerRequestContext request) {
         String origine = request.getHeaderString("Origin");
-        if (origine == null) return "*";
+        // Pas d'Origin = client non-navigateur : inutile d'émettre ACAO
+        // ("*" combiné à Allow-Credentials serait de toute façon invalide).
+        if (origine == null || origine.isBlank()) return null;
         return ORIGINES.contains(origine) ? origine : null;
     }
 }
