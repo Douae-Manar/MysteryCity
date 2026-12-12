@@ -1,4 +1,4 @@
-# 🏰 Mystery City — Projet Jakarta EE (Membre 2)
+# Mystery City — Projet Jakarta EE (Membre 2)
 
 Plateforme web de mini-jeux développée avec **Jakarta EE 10** (WildFly 41 +
 MySQL + Maven + IntelliJ IDEA Ultimate).
@@ -7,21 +7,21 @@ MySQL + Maven + IntelliJ IDEA Ultimate).
 
 ---
 
-## 📋 Sommaire
+## Sommaire
 
-1. [Périmètre du livrable (Membre 2)](#-périmètre-du-livrable-membre-2)
-2. [Architecture MVC en couches](#-architecture-mvc-en-couches)
-3. [Structure du projet Maven](#-structure-du-projet-maven)
-4. [Concepts JEE utilisés (lien avec le cours)](#-concepts-jee-utilisés-lien-avec-le-cours)
-5. [Installation et déploiement sur WildFly](#-installation-et-déploiement-sur-wildfly)
-6. [Comptes de test](#-comptes-de-test)
-7. [Scénarios couverts (SC05 à SC12)](#-scénarios-couverts-sc05-à-sc12)
-8. [Ce qui reste à faire (Membre 1)](#-ce-qui-reste-à-faire-membre-1)
-9. [Conventions de code](#-conventions-de-code)
+1. [Périmètre du livrable (Membre 2)](#périmètre-du-livrable-membre-2)
+2. [Architecture MVC en couches](#architecture-mvc-en-couches)
+3. [Structure du projet Maven](#structure-du-projet-maven)
+4. [Concepts JEE utilisés (lien avec le cours)](#concepts-jee-utilisés-lien-avec-le-cours)
+5. [Installation et déploiement sur WildFly](#installation-et-déploiement-sur-wildfly)
+6. [Comptes de test](#comptes-de-test)
+7. [Scénarios couverts (SC05 à SC12)](#scénarios-couverts-sc05-à-sc12)
+8. [Ce qui reste à faire (Membre 1)](#ce-qui-reste-à-faire-membre-1)
+9. [Conventions de code](#conventions-de-code)
 
 ---
 
-## 🎯 Périmètre du livrable (Membre 2)
+## Périmètre du livrable (Membre 2)
 
 Ce dépôt contient **toute la partie backend du Membre 2** + les éléments
 **communs** nécessaires à l'intégration avec le Membre 1.
@@ -30,13 +30,13 @@ Ce dépôt contient **toute la partie backend du Membre 2** + les éléments
 
 | BF    | Fonctionnalité              | Statut |
 |-------|-----------------------------|--------|
-| BF06  | Quiz (Bibliothèque)         | ✅ Complet |
-| BF07  | Memory (Forêt)              | ✅ Complet |
-| BF08  | Défi logique (Laboratoire)  | ✅ Complet |
-| BF09  | Arène chronométrée          | ⚠️ Données en base, écran à brancher |
-| BF10  | Calcul des scores et XP     | ✅ Complet (côté serveur uniquement) |
-| BF11  | Progression / déblocage     | ✅ Complet (RG05, RG06) |
-| BF12  | Page de résultat            | ✅ Complet |
+| BF06 | Quiz (Bibliothèque) | Complet |
+| BF07 | Memory (Forêt) | Complet |
+| BF08 | Défi logique (Laboratoire) | Complet |
+| BF09 | Arène chronométrée | Données en base, écran à brancher |
+| BF10 | Calcul des scores et XP | Complet (côté serveur uniquement) |
+| BF11 | Progression / déblocage | Complet (RG05, RG06) |
+| BF12 | Page de résultat | Complet |
 
 ### Composants livrés
 
@@ -62,7 +62,7 @@ Ce dépôt contient **toute la partie backend du Membre 2** + les éléments
 
 ---
 
-## 🏛️ Architecture MVC en couches
+## Architecture MVC en couches
 
 Référence : cahier des charges §12.
 
@@ -108,7 +108,7 @@ Navigateur (HTML/CSS/JS)
 
 ---
 
-## 📁 Structure du projet Maven
+## Structure du projet Maven
 
 ```
 MysteryCity/
@@ -146,7 +146,7 @@ MysteryCity/
 
 ---
 
-## 🎓 Concepts JEE utilisés (lien avec le cours)
+## Concepts JEE utilisés (lien avec le cours)
 
 | Cours | Concept | Où dans le projet |
 |-------|---------|-------------------|
@@ -167,7 +167,7 @@ MysteryCity/
 
 ---
 
-## 🚀 Installation et déploiement sur WildFly
+## Installation et déploiement sur WildFly
 
 ### Prérequis
 
@@ -211,7 +211,7 @@ MysteryCity/
 
 ---
 
-## 🔑 Comptes de test
+## Comptes de test
 
 Le fichier `data.sql` crée automatiquement ces comptes :
 
@@ -227,22 +227,22 @@ Le script qui les a générés est dans `/home/z/my-project/scripts/generate_pbk
 
 ---
 
-## ✅ Scénarios couverts (SC05 à SC12)
+## Scénarios couverts (SC05 à SC12)
 
 | Scénario | Description                                | Statut |
 |----------|--------------------------------------------|--------|
-| SC05     | Quiz réussi (1ère fois) — XP attribués     | ✅      |
-| SC06     | Quiz échoué — étape suivante verrouillée   | ✅      |
-| SC07     | Rejouer une étape réussie — pas de nouvel XP (RG06) | ✅ |
-| SC08     | Étape verrouillée — redirection + message   | ✅      |
-| SC09     | Memory — contrôle de cohérence serveur      | ✅      |
-| SC10     | Énigme — normalisation espaces/casse/nombre | ✅      |
-| SC11     | Abandon — aucune tentative enregistrée     | ✅ (par construction) |
-| SC12     | Session expirée — redirection /login        | ✅ (timeout 30 min) |
+| SC05 | Quiz réussi (1ère fois) — XP attribués | |
+| SC06 | Quiz échoué — étape suivante verrouillée | |
+| SC07 | Rejouer une étape réussie — pas de nouvel XP (RG06) | |
+| SC08 | Étape verrouillée — redirection + message | |
+| SC09 | Memory — contrôle de cohérence serveur | |
+| SC10 | Énigme — normalisation espaces/casse/nombre | |
+| SC11 | Abandon — aucune tentative enregistrée | (par construction) |
+| SC12 | Session expirée — redirection /login | (timeout 30 min) |
 
 ---
 
-## 📝 Ce qui reste à faire (Membre 1)
+## Ce qui reste à faire (Membre 1)
 
 D'après le document de répartition des tâches :
 
@@ -270,7 +270,7 @@ D'après le document de répartition des tâches :
 
 ---
 
-## 📐 Conventions de code
+## Conventions de code
 
 - **Commentaires** : chaque classe et méthode publique est commentée en
   français, avec référence au cours (Partie 1 à 6) et au cahier des charges
@@ -291,7 +291,7 @@ D'après le document de répartition des tâches :
 
 ---
 
-## 🧪 Tester l'API REST (bonus JAX-RS)
+## Tester l'API REST (bonus JAX-RS)
 
 ```bash
 # Récupérer le classement en JSON
@@ -309,4 +309,4 @@ Réponse attendue :
 
 ---
 
-**Bonne aventure dans Mystery City ! 🏰**
+**Bonne aventure dans Mystery City ! **

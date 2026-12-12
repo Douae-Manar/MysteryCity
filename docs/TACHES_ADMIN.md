@@ -24,7 +24,7 @@
 | Consulter les scores | `GET /api/leaderboard?limit=50` | Top XP — accessible à tout user connecté |
 | Modifier le score (XP) | `PUT /api/admin/users/{id}/xp` | `{xp: 500}` → fixe `totalXp` |
 | Modifier le niveau | `PUT /api/admin/users/{id}/level` | `{level: 3}` |
-| Changer le rôle | `PUT /api/admin/users/{id}/role` | `{role:"USER"\|"ADMIN"}` ⚠️ dernier admin ne doit pas se rétrograder |
+| Changer le rôle | `PUT /api/admin/users/{id}/role` | `{role:"USER"\|"ADMIN"}` dernier admin ne doit pas se rétrograder |
 | Supprimer un compte | `DELETE /api/admin/users/{id}` | 204 — irréversible |
 
 ## 3. Gestion des questions — **100% par IA**
@@ -40,7 +40,7 @@ L'admin ne saisit **jamais** de question manuellement : l'IA génère, vérifie 
 | Modérer | `DELETE /api/admin/questions/{id}` | **Soft delete** (`active=false`) → 204 — pour retirer une question IA défectueuse |
 | État IA | `GET /api/admin/ia/statut` | `{disponible:true\|false}` → afficher/masquer les boutons IA |
 
-⚠️ `challengeId` **obligatoire** à la génération (une question appartient à un défi).
+`challengeId` **obligatoire** à la génération (une question appartient à un défi).
 IDs des défis : `GET /api/solo/challenges?location=BIBLIOTHEQUE` (locations : `BIBLIOTHEQUE`, `FORET`, `LABORATOIRE`, `ARENE`).
 Pas de POST/PUT manuel : la création et la modification sont réservées à l'IA.
 
