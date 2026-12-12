@@ -68,6 +68,9 @@ public class SalleEvasionService {
     // Anti-spam : délai minimum entre deux soumissions de réponse
     private static final long DELAI_MIN_REPONSE_MS = 1500;
     private final Map<String, Long> dernieresReponses = new java.util.concurrent.ConcurrentHashMap<>();
+    // Compteur pour purge périodique (m12)
+    private final java.util.concurrent.atomic.AtomicLong compteurReponses = new java.util.concurrent.atomic.AtomicLong(0);
+    private static final long PURGE_EVERY = 256;
 
     @Resource
     private ManagedScheduledExecutorService executeur;
@@ -213,7 +216,7 @@ public class SalleEvasionService {
      * Équivalent du completerAvecIA du Traître.
      */
     private void completerAvecIA(GameSession session) {
-        int manquants = 3 - session.getPlayers().size();
+        int manquants = 3 - (int) session.nbJoueursActifs();
         if (manquants <= 0) return;
 
         String[] noms = SalleService.NOMS_IA; // noms partagés (pas de doublon)
@@ -310,6 +313,11 @@ public class SalleEvasionService {
             throw new IllegalStateException("Attendez avant de répondre à nouveau");
         }
         dernieresReponses.put(cleReponse, maintenant);
+
+        // m12 : purge périodique des compteurs anti-abus pour éviter fuite mémoire
+        if (compteurReponses.incrementAndGet() % PURGE_EVERY == 0) {
+            purgerCompteurs();
+        }
 
         Map<String, Object> resultat = new HashMap<>();
         int maxEssais = regles.entier("essais_par_enigme");
@@ -563,11 +571,10 @@ public class SalleEvasionService {
             if (joueur.getIsBot() || joueur.getPlayer() == null) continue;
             Long userId = joueur.getPlayer().getId();
             // Première victoire = aucune AUTRE session Escape Room terminée
-            boolean premiere = gameSessionDAO.findByCreator(userId).stream()
+            // où le joueur a PARTICIPÉ (pas seulement celles qu'il a créées)
+            boolean premiere = gameSessionDAO.findFinishedByPlayer(userId).stream()
                     .noneMatch(s -> !s.getId().equals(session.getId())
-                            && s.getGameType() == GameSession.GameType.ESCAPE_ROOM
-                            && (s.getStatus() == GameSession.SessionStatus.COMPLETED
-                                || s.getStatus() == GameSession.SessionStatus.FINISHED));
+                            && s.getGameType() == GameSession.GameType.ESCAPE_ROOM);
             int xp = premiere ? regles.entier("xp_escape_pre") : regles.entier("xp_escape_suivante");
 
             boolean leveledUp = userService.addXp(userId, xp);
@@ -589,6 +596,13 @@ public class SalleEvasionService {
             indicesIAFournis.keySet().removeIf(k -> k.startsWith(prefixe));
             dernieresReponses.keySet().removeIf(k -> k.startsWith(prefixe));
         });
+    }
+
+    /** Purge globale périodique (m12) : supprime les entrées anciennes (> 2 h). */
+    private void purgerCompteurs() {
+        long seuil = System.currentTimeMillis() - (2 * 60 * 60 * 1000); // 2 h
+        dernieresReponses.entrySet().removeIf(e -> e.getValue() < seuil);
+        // indicesIAFournis reste : peu volumineux (max 3 par énigme/joueur)
     }
 
     /** Diffuse game_ended à la room (victoire ou échec). */
@@ -694,7 +708,8 @@ public class SalleEvasionService {
 
     private void verifierMembre(GameSession session, Long idJoueur) {
         boolean membre = session.getPlayers().stream()
-                .anyMatch(p -> p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur));
+                .anyMatch(p -> p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur)
+                        && p.getStatus() == SessionPlayer.PlayerStatus.ALIVE);
         if (!membre) throw new IllegalStateException("forbidden_action");
     }
 

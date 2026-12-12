@@ -407,7 +407,11 @@ public class SoloGameService {
             return att;
         }
 
-        att.complete();
+        int passingScore = 60; // défaut si non configuré
+        if (att.getChallenge() != null && att.getChallenge().getPassingScore() != null) {
+            passingScore = att.getChallenge().getPassingScore();
+        }
+        att.complete(passingScore);
 
         // BK-10: Vérifier si c'est la première réussite pour ce jeu
         // (on exclut la tentative en cours : elle est déjà persistée avec

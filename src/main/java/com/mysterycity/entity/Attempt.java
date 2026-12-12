@@ -84,12 +84,21 @@ public class Attempt {
 
     /**
      * Termine la tentative et calcule le résultat final.
+     * @param passingScore Seuil de réussite du challenge (null = défaut 50%)
      */
-    public void complete() {
+    public void complete(Integer passingScore) {
         this.completed = true;
         this.completedAt = LocalDateTime.now();
         this.timeTaken = (int) java.time.Duration.between(this.startedAt, this.completedAt).getSeconds();
-        this.passed = (this.correctAnswers >= (this.totalQuestions / 2));
+        int seuil = (passingScore != null) ? passingScore : (this.totalQuestions / 2);
+        this.passed = (this.score >= seuil);
+    }
+
+    /**
+     * Termine la tentative avec le seuil par défaut (50%).
+     */
+    public void complete() {
+        complete(null);
     }
 
     /**
