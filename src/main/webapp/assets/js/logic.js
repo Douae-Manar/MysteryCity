@@ -214,7 +214,7 @@
         if (!scene) return;
         var pop = document.createElement('div');
         pop.className = 'lab-found-pop';
-        pop.textContent = '✓ ' + item.label;
+        pop.textContent = item.label;
         pop.style.left = item.x + '%';
         pop.style.top  = item.y + '%';
         scene.appendChild(pop);
