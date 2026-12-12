@@ -91,8 +91,35 @@ public class PlanificateurSalles {
     /** Au démarrage : règles admin + annulation des parties interrompues (TB-10). */
     @PostConstruct
     void auDemarrage() {
+        migrerTypesDefis();
+        garantirDefiArene();
         regles.chargerSeuilNiveau();
         annulerPartiesInterrompues();
+    }
+
+    /**
+     * L'Arène est un jeu à part entière (score boucliers/cristaux/pièges),
+     * pas un quiz : la colonne challenges.type (ENUM MySQL) doit accepter
+     * 'ARENA'. ddl-auto=update ne touche pas les ENUM → migration native
+     * idempotente à chaque boot (via le DAO, gérée par le conteneur).
+     */
+    private void migrerTypesDefis() {
+        try {
+            challengeDAO.ajouterArenaALenumType();
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "Migration enum challenges.type", e);
+        }
+    }
+
+    /** Seed : le défi ARENE (localisation Arène) pour enregistrer les scores. */
+    private void garantirDefiArene() {
+        try {
+            challengeDAO.creerDefiAreneSiAbsent(ArenaService.OFFICIAL_DURATION * 2,
+                    ArenaService.PASS_THRESHOLD, ArenaService.OFFICIAL_DURATION);
+        } catch (Exception e) {
+            // Enum pas encore migré (droits BDD insuffisants) → log, on retentera au prochain boot
+            LOG.log(Level.WARNING, "Seed défi ARENE impossible", e);
+        }
     }
 
     /** Passage planifié chaque minute — expiration des rooms (TB-01/TB-11). */

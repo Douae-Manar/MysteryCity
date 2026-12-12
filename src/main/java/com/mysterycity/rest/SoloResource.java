@@ -12,10 +12,12 @@ import com.mysterycity.entity.Attempt;
 import com.mysterycity.entity.Challenge;
 import com.mysterycity.entity.Question;
 import com.mysterycity.entity.User;
+import com.mysterycity.service.ArenaService;
 import com.mysterycity.service.CacheQuestionsIA;
 import com.mysterycity.service.SoloGameService;
 import com.mysterycity.service.GenerateurQuestionsIA;
 import com.mysterycity.service.ProgressionService;
+import com.mysterycity.util.GameResult;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -35,7 +37,6 @@ import java.util.*;
 public class SoloResource {
 
     private static final int NB_QUESTIONS_QUIZ = 5;
-    private static final int TEMPS_DEFAUT_PAR_QUESTION = 20;
 
     @Inject
     private UtilisateurSession utilisateurSession;
@@ -63,6 +64,9 @@ public class SoloResource {
 
     @Inject
     private GenerateurQuestionsIA generateurIA;
+
+    @Inject
+    private ArenaService arenaService;
 
     private Long utilisateurConnecte() {
         return utilisateurSession.exigerUtilisateur();
@@ -250,38 +254,46 @@ public class SoloResource {
     }
 
     /**
-     * POST /api/solo/arena/start?category= — quiz chronométré de l'Arène (BK-09).
+     * POST /api/solo/arena/submit — résultat de l'Arène, jeu de réflexes
+     * chronométré (boucliers / cristaux / pièges en 30 s), joué côté
+     * navigateur comme le Memory. Le serveur recalcule le score et rejette
+     * les données physiquement incohérentes (ArenaService).
+     * Corps : {shieldsHit, crystalsHit, trapsHit, timeSeconds}
      */
     @POST
-    @Path("/arena/start")
-    public Response startArena(@QueryParam("category") String category) {
+    @Path("/arena/submit")
+    public Response submitArena(Map<String, Object> body) {
         Long userId = utilisateurConnecte();
-        Question.QuestionCategory cat = parserCategorie(category);
+        if (body == null) {
+            throw new BadRequestException("Corps de requête manquant");
+        }
+        int shieldsHit = entier(body, "shieldsHit");
+        int crystalsHit = entier(body, "crystalsHit");
+        int trapsHit = entier(body, "trapsHit");
+        long timeSeconds = entier(body, "timeSeconds");
 
-        // Arène : questions fraîches par IA comme le quiz (fallback BDD si indisponible)
-        List<Question> questions = gameService.tirerQuestionsQuiz(userId, cat, NB_QUESTIONS_QUIZ, true);
-        if (questions.isEmpty()) {
-            throw new NotFoundException("Aucune question disponible pour " + cat);
+        if (!arenaService.isResultPlausible(shieldsHit, crystalsHit, trapsHit, timeSeconds)) {
+            throw new BadRequestException("Données d'arène incohérentes");
         }
 
-        // Préférer un défi QUIZ localisé à l'Arène, sinon n'importe quel quiz actif
-        Challenge challenge = premierDefiActif(Challenge.ChallengeType.QUIZ,
+        GameResult result = arenaService.evaluate(shieldsHit, crystalsHit, trapsHit, timeSeconds);
+        Challenge challenge = premierDefiActif(Challenge.ChallengeType.ARENA,
                 com.mysterycity.entity.Progression.Location.ARENE);
-        Attempt attempt = gameService.startCategoryQuiz(userId, challenge.getId(), questions.size());
-        mettreEnCacheSiIA(attempt.getId(), questions);
+        Attempt attempt = gameService.submitArenaResult(
+                userId, challenge.getId(), result.getScore(), (int) timeSeconds);
 
-        // Temps par question adapté à la vitesse réelle du joueur (historique)
-        int tempsBase = challenge.getTimeLimit() != null
-                ? challenge.getTimeLimit() : TEMPS_DEFAUT_PAR_QUESTION;
-        int timePerQuestion = gameService.tempsParQuestionAdapte(userId, tempsBase);
-
-        Map<String, Object> reponse = new HashMap<>();
-        reponse.put("attemptId", attempt.getId());
-        reponse.put("challengeId", challenge.getId());
-        reponse.put("category", cat.name());
-        reponse.put("timePerQuestion", timePerQuestion);
-        reponse.put("questions", questions.stream().map(this::questionSansReponse).toList());
+        Map<String, Object> reponse = new HashMap<>(resultatTentative(attempt));
+        reponse.put("detail", result.getMessage());
         return Response.ok(reponse).build();
+    }
+
+    /** Extrait un entier positif ou nul d'un corps JSON (400 si absent/invalide). */
+    private int entier(Map<String, Object> body, String cle) {
+        Object v = body.get(cle);
+        if (!(v instanceof Number)) {
+            throw new BadRequestException(cle + " requis");
+        }
+        return ((Number) v).intValue();
     }
 
     /**
@@ -296,7 +308,7 @@ public class SoloResource {
             throw new BadRequestException("gameType requis");
         }
         String type = gameType.toLowerCase();
-        if (!type.equals("quiz") && !type.equals("memory") && !type.equals("enigme") && !type.equals("arene")) {
+        if (!type.equals("quiz") && !type.equals("memory") && !type.equals("enigme")) {
             throw new BadRequestException("gameType invalide");
         }
 

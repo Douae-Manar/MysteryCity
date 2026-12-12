@@ -83,7 +83,8 @@ public class Challenge {
         MEMORY("Memory des Runes", "bg_forest_memory.jpg", "memory"),
         ENIGME("Objets Cachés", "bg_lab_logic.jpg", "logic"),
         TRAITOR("Le Traître", "bg_mystery_city.jpg", "arena"),
-        ESCAPE_ROOM("Escape Room", "bg_arena_challenge.jpg", "arena");
+        ESCAPE_ROOM("Escape Room", "bg_arena_challenge.jpg", "arena"),
+        ARENA("Arène", "bg_arena_challenge.jpg", "arena");
 
         private final String submodeLabel;
         private final String bannerImage;

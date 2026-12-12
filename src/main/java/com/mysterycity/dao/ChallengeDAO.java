@@ -2,6 +2,7 @@ package com.mysterycity.dao;
 
 import com.mysterycity.entity.Challenge;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -128,5 +129,43 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
                 .setParameter("location", location)
                 .setParameter("level", level)
                 .getResultList();
+    }
+
+    /**
+     * Migration idempotente : la colonne challenges.type est un ENUM MySQL
+     * que ddl-auto=update ne modifie pas — on ajoute 'ARENA' (jeu de
+     * réflexes de l'Arène, distinct du quiz). Exécutée à chaque boot par
+     * PlanificateurSalles ; sans effet si déjà migrée.
+     */
+    @Transactional
+    public void ajouterArenaALenumType() {
+        em.createNativeQuery("ALTER TABLE challenges MODIFY COLUMN `type` "
+                + "ENUM('ENIGME','ESCAPE_ROOM','MEMORY','QUIZ','TRAITOR','ARENA') NOT NULL")
+                .executeUpdate();
+    }
+
+    /**
+     * Seed idempotent : crée le défi ARENE (localisation Arène) si absent —
+     * nécessaire pour enregistrer les scores du jeu de réflexes.
+     * @return true si un défi a été créé
+     */
+    @Transactional
+    public boolean creerDefiAreneSiAbsent(int xpReward, int passingScore, int timeLimit) {
+        boolean existe = findByType(Challenge.ChallengeType.ARENA).stream()
+                .anyMatch(c -> c.getLocation() == com.mysterycity.entity.Progression.Location.ARENE
+                        && Boolean.TRUE.equals(c.getActive()));
+        if (existe) return false;
+        Challenge c = new Challenge("Arène — Réflexes", Challenge.ChallengeType.ARENA,
+                com.mysterycity.entity.Progression.Location.ARENE, 1);
+        c.setDescription("Jeu de réflexes chronométré : touchez les boucliers et "
+                + "cristaux, évitez les pièges en 30 secondes.");
+        c.setXpReward(xpReward);
+        c.setPassingScore(passingScore);
+        c.setTimeLimit(timeLimit);
+        c.setMinPlayers(1);
+        c.setMaxPlayers(1);
+        c.setSortOrder(4);
+        create(c);
+        return true;
     }
 }

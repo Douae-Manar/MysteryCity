@@ -132,33 +132,6 @@ public class SoloGameService {
     }
 
     /**
-     * Temps par question adapté à la vitesse réelle du joueur (Arène) :
-     * moyenne des 10 dernières tentatives chronométrées → facteur 0.8 si le
-     * joueur est rapide, 1.25 s'il est lent, 1.0 sinon. Borné [8, 30] s.
-     * Sans historique → temps de base inchangé.
-     */
-    public int tempsParQuestionAdapte(Long userId, int tempsBase) {
-        if (tempsBase <= 0) return tempsBase;
-        List<Attempt> recentes = attemptDAO.findRecentByUser(userId, 10).stream()
-                .filter(a -> Boolean.TRUE.equals(a.getCompleted())
-                        && a.getTimeTaken() != null && a.getTimeTaken() > 0
-                        && a.getTotalQuestions() != null && a.getTotalQuestions() > 0)
-                .limit(10).toList();
-        if (recentes.isEmpty()) return tempsBase;
-        double totalSecondes = 0;
-        int totalQuestions = 0;
-        for (Attempt a : recentes) {
-            totalSecondes += a.getTimeTaken();
-            totalQuestions += a.getTotalQuestions();
-        }
-        if (totalQuestions == 0) return tempsBase;
-        double moyenne = totalSecondes / totalQuestions;
-        double facteur = moyenne < tempsBase * 0.6 ? 0.8
-                : moyenne > tempsBase * 1.5 ? 1.25 : 1.0;
-        return (int) Math.round(Math.max(8, Math.min(30, tempsBase * facteur)));
-    }
-
-    /**
      * Enregistre une réponse à une question.
      * La réponse correcte est lue en base — jamais fournie par le client.
      * @param attemptId L'ID de la tentative
@@ -315,6 +288,21 @@ public class SoloGameService {
      */
     @Transactional
     public Attempt submitMemoryResult(Long userId, Long challengeId, int score, int timeTakenSeconds) {
+        return submitScoreResult(userId, challengeId, score, timeTakenSeconds);
+    }
+
+    /**
+     * Enregistre le résultat d'une partie d'Arène (score boucliers/cristaux/
+     * pièges validé par ArenaService côté resource). Même règle que Memory :
+     * le client joue localement, le serveur valide et accorde l'XP une fois.
+     */
+    @Transactional
+    public Attempt submitArenaResult(Long userId, Long challengeId, int score, int timeTakenSeconds) {
+        return submitScoreResult(userId, challengeId, score, timeTakenSeconds);
+    }
+
+    /** Enregistre une tentative notée par le serveur pour un jeu côté client. */
+    private Attempt submitScoreResult(Long userId, Long challengeId, int score, int timeTakenSeconds) {
         Optional<User> user = userService.getUserById(userId);
         Optional<Challenge> challenge = challengeDAO.findById(challengeId);
         if (user.isEmpty() || challenge.isEmpty()) {

@@ -3,6 +3,7 @@ package com.mysterycity.service;
 import com.mysterycity.dao.NotificationDAO;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.Notification;
+import com.mysterycity.entity.User;
 import com.mysterycity.websocket.NotificationWebSocket;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -112,6 +113,19 @@ public class NotificationService {
         envoyer(userId, Notification.NotificationType.GAME_INVITATION,
                 "Invitation à jouer", gameName + " vous invite dans la salle " + roomName + ".",
                 "/rooms/" + roomName);
+    }
+
+    /**
+     * Message de l'administrateur (ADMIN_MESSAGE) — annonce ciblée ou
+     * broadcast. Persisté + poussé en WS comme les notifications métier.
+     */
+    @Transactional
+    public void notifyAdminMessage(User user, String title, String message, String actionUrl) {
+        Notification n = new Notification(user, Notification.NotificationType.ADMIN_MESSAGE, title);
+        n.setMessage(message);
+        n.setActionUrl(actionUrl);
+        notificationDAO.create(n);
+        diffuser(n);
     }
 
     // ==================================================================

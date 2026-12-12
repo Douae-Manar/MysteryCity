@@ -59,6 +59,7 @@ public class AdminResource {
     @Inject private FeedbackService feedbackService;
     @Inject private GenerateurQuestionsIA generateurIA;
     @Inject private PlanificateurSalles planificateur;
+    @Inject private com.mysterycity.service.NotificationService notificationService;
 
     // ==================================================================
     // Tableau de bord
@@ -427,6 +428,49 @@ public class AdminResource {
     public Response maintenance() {
         planificateur.maintenanceAutomatique();
         return Response.ok(Map.of("message", "Maintenance lancee")).build();
+    }
+
+    // ==================================================================
+    // Notifications admin (annonces)
+    // ==================================================================
+
+    /**
+     * POST /api/admin/notifications — envoie une notification ADMIN_MESSAGE.
+     * Corps : {title (requis), message, actionUrl?, userId?}
+     * Sans userId → broadcast à tous les utilisateurs actifs.
+     * Persistée en base + poussée en temps réel via /ws/notifications/{userId}.
+     */
+    @POST
+    @Path("/notifications")
+    @Transactional
+    public Response envoyerNotification(Map<String, Object> body) {
+        String titre = body != null && body.get("title") != null
+                ? body.get("title").toString().trim() : "";
+        if (titre.isEmpty() || titre.length() > 200) {
+            return erreur(Response.Status.BAD_REQUEST, "title requis (max 200)");
+        }
+        String message = body.get("message") != null ? body.get("message").toString() : null;
+        String actionUrl = body.get("actionUrl") != null ? body.get("actionUrl").toString() : null;
+
+        Object userIdObj = body.get("userId");
+        List<User> cibles;
+        if (userIdObj != null) {
+            Long userId = Long.valueOf(userIdObj.toString());
+            cibles = userDAO.findById(userId).map(List::of).orElse(List.of());
+            if (cibles.isEmpty()) {
+                return erreur(Response.Status.NOT_FOUND, "utilisateur introuvable");
+            }
+        } else {
+            // Broadcast : uniquement les comptes actifs
+            cibles = userDAO.findAll().stream()
+                    .filter(u -> Boolean.TRUE.equals(u.getActive()))
+                    .toList();
+        }
+
+        for (User u : cibles) {
+            notificationService.notifyAdminMessage(u, titre, message, actionUrl);
+        }
+        return Response.ok(Map.of("envoyees", cibles.size())).build();
     }
 
     // ==================================================================

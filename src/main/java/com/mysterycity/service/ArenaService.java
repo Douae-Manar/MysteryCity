@@ -59,7 +59,7 @@ public class ArenaService {
     /**
      * Vérifie que les compteurs sont physiquement plausibles sur une partie de 30 s.
      */
-    private boolean isResultPlausible(int shieldsHit, int crystalsHit, int trapsHit, long timeSeconds) {
+    public boolean isResultPlausible(int shieldsHit, int crystalsHit, int trapsHit, long timeSeconds) {
         if (timeSeconds < 5 || timeSeconds > 60) return false;
         if (shieldsHit < 0 || crystalsHit < 0 || trapsHit < 0) return false;
         if (shieldsHit > 45 || crystalsHit > 25 || trapsHit > 30) return false;
