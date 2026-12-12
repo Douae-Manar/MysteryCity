@@ -23,7 +23,7 @@ import java.util.Map;
 @Produces(MediaType.APPLICATION_JSON)
 public class HealthResource {
 
-    @PersistenceContext(unitName = "MysteryCityPU")
+    @PersistenceContext(unitName = "mysterycityPU")
     private EntityManager em;
 
     @Inject

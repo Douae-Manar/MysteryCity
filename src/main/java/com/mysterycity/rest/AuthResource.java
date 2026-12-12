@@ -21,12 +21,16 @@ public class AuthResource {
     public Response getCurrentUser() {
         HttpSession session = httpRequest.getSession(false);
         if (session == null) {
-            return Response.ok(Map.of("user", null)).build();
+            Map<String, Object> vide = new HashMap<>();
+            vide.put("user", null);
+            return Response.ok(vide).build();
         }
 
         User user = (User) session.getAttribute("loggedUser");
         if (user == null) {
-            return Response.ok(Map.of("user", null)).build();
+            Map<String, Object> vide = new HashMap<>();
+            vide.put("user", null);
+            return Response.ok(vide).build();
         }
 
         Map<String, Object> userMap = new HashMap<>();
