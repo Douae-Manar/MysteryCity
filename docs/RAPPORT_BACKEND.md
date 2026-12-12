@@ -122,9 +122,11 @@ Sécurité : handshake authentifié par cookie `JSESSIONID` (`WsAuth`), un compt
 - **`GenerateurQuestionsIA`** : quiz QCM vérifiés, énigmes solo, plateaux Memory, **énigmes Escape Room**
 - **`ServiceChatIA`** : messages de débat contextuels (bots Traître), partage d'indices Escape, missions secrètes, indices IA progressifs (max 3/énigme/joueur)
 - **Fallback systématique** : IA indisponible → contenu BDD, jeu jamais bloqué
-- **Maintenance automatique** (`PlanificateurSalles`, toutes les 6 h) :
+- **Maintenance automatique** (`PlanificateurSalles`, toutes les 6 h à :15 via `@Schedule`) :
   - *Auto-catalogue* : chaque défi QUIZ/ENIGME sous 10 questions actives et le catalogue Escape sous `nb_enigmes_escape + 3` énigmes → l'IA complète seul (plafonds 30 questions / 10 énigmes par passage pour préserver les quotas). L'admin n'a plus à générer manuellement, seulement à modérer.
   - *Alertes admins* : notification `ADMIN_MESSAGE` aux comptes ADMIN si l'IA est indisponible ou si la note moyenne d'un mode passe sous 3/5 (≥ 5 avis) — dédoublonnée à 1 alerte/jour/type via `parametres_jeu`.
+  - *Déclenchement manuel* : `POST /api/admin/maintenance` (admin uniquement) — utile pour la démo ou après un pic d'activité.
+- **Bug corrigé** : `isFirstSuccess` exclut désormais la tentative en cours — l'XP est accordée correctement (la tentative ne se comptait pas elle-même comme réussite antérieure).
 
 ---
 
