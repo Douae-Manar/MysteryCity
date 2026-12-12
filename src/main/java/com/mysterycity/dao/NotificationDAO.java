@@ -43,11 +43,18 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 .getResultList();
     }
 
-    /** Marque toutes les notifications d'un utilisateur comme lues. */
+    /**
+     * Marque TOUTES les notifications d'un utilisateur comme lues.
+     * UPDATE en masse : findUnreadByUser est borné à 100 — charger les
+     * entités ne marquerait que les 100 plus récentes.
+     */
     public int markAllRead(Long userId) {
-        List<Notification> nonLues = findUnreadByUser(userId);
-        nonLues.forEach(Notification::markAsRead);
-        return nonLues.size();
+        return em.createQuery(
+                "UPDATE Notification n SET n.isRead = true, n.readAt = :now " +
+                "WHERE n.user.id = :uid AND n.isRead = false", Notification.class)
+                .setParameter("uid", userId)
+                .setParameter("now", java.time.LocalDateTime.now())
+                .executeUpdate();
     }
 
     /** Vrai si une invitation GAME_INVITATION existe déjà pour cette salle. */

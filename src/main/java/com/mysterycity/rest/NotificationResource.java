@@ -2,7 +2,9 @@ package com.mysterycity.rest;
 
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.NotificationDAO;
+import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.Notification;
+import com.mysterycity.entity.User;
 import com.mysterycity.service.NotificationService;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -14,7 +16,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -36,9 +37,26 @@ public class NotificationResource {
     @Inject
     private UtilisateurSession session;
 
+    @Inject
+    private UserDAO userDAO;
+
+    /**
+     * GET /api/notifications — toutes les notifications (page admin).
+     * Réservé au rôle ADMIN : la liste contient les notifications
+     * personnelles de TOUS les utilisateurs (emails, activité de jeu).
+     */
     @GET
-    public List<Notification> getActiveNotifications() {
-        return notificationService.getActiveNotifications();
+    public Response getActiveNotifications() {
+        Long userId = session.exigerUtilisateur();
+        boolean admin = userDAO.findById(userId)
+                .map(u -> Boolean.TRUE.equals(u.getActive())
+                        && u.getRole() == User.UserRole.ADMIN)
+                .orElse(false);
+        if (!admin) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("error", "admin_requis")).build();
+        }
+        return Response.ok(notificationService.getActiveNotifications()).build();
     }
 
     /** Notifications non lues de l'utilisateur connecté (cloche frontend). */

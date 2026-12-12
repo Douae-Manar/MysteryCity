@@ -28,12 +28,20 @@ public class NotificationWebSocket {
     private static final Logger LOG = Logger.getLogger(NotificationWebSocket.class.getName());
     private static final Map<Long, Set<Session>> SESSIONS = new ConcurrentHashMap<>();
 
-    /** Authentifie le handshake via le cookie JSESSIONID (comme /ws/rooms). */
+    /** Authentifie le handshake via la session HTTP (comme /ws/rooms). */
     public static class Configurateur extends ServerEndpointConfig.Configurator {
         @Override
         public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request,
                                     HandshakeResponse response) {
-            Long userId = WsAuth.userIdDepuisHeaders(request.getHeaders());
+            // Voie principale : attribut "userId" de la session HTTP
+            // (répliquée en cluster via Infinispan). Fallback : cookie
+            // JSESSIONID → map locale WsAuth (mono-instance).
+            Long userId = WsAuth.userIdDepuisSessionHttp(
+                    request.getHttpSession() instanceof jakarta.servlet.http.HttpSession http
+                            ? http : null);
+            if (userId == null) {
+                userId = WsAuth.userIdDepuisHeaders(request.getHeaders());
+            }
             if (userId != null) {
                 config.getUserProperties().put("userId", userId);
             }

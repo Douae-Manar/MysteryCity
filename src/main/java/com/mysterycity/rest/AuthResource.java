@@ -82,7 +82,18 @@ public class AuthResource {
         User user = new User(username, email.toLowerCase(), passwordUtil.hash(password),
                 User.UserRole.USER);
         user.setProvider("LOCAL");
-        User saved = authService.register(user);
+        User saved;
+        try {
+            saved = authService.register(user);
+        } catch (jakarta.persistence.PersistenceException e) {
+            // Race existsBy → create : une inscription concurrente a pris
+            // le username/email entre le check et l'INSERT (contrainte
+            // unique). On re-vérifie pour distinguer d'une vraie erreur BDD.
+            if (userDAO.existsByUsername(username) || userDAO.existsByEmail(email)) {
+                return erreur(Response.Status.CONFLICT, "username_ou_email_pris");
+            }
+            throw e;
+        }
         session.connecter(saved);
         // Attribut lu par le filtre des pages JSP (session unique partagée)
         HttpSession http = httpRequest.getSession();
@@ -155,9 +166,14 @@ public class AuthResource {
         Map<String, Object> reponse = new HashMap<>();
         reponse.put("message", "Si un compte existe avec cet email, un lien de réinitialisation a été envoyé.");
         // Pas de service email en dev : on expose le lien pour les tests.
-        // En production (APP_ENV=prod), ne jamais renvoyer le jeton.
-        String env = EnvConfig.get(null, "app.env", "dev");
-        if (jeton != null && !"prod".equalsIgnoreCase(env) && !"production".equalsIgnoreCase(env)) {
+        // FAIL-SAFE : le jeton n'est exposé QUE si l'environnement est
+        // explicitement dev/test/local — toute autre valeur (prod, absent,
+        // inconnu) masque le lien. Un APP_ENV oublié ne doit jamais
+        // divulguer un jeton de réinitialisation valide.
+        String env = EnvConfig.get(null, "app.env", "prod");
+        boolean envDev = "dev".equalsIgnoreCase(env) || "test".equalsIgnoreCase(env)
+                || "local".equalsIgnoreCase(env) || "development".equalsIgnoreCase(env);
+        if (jeton != null && envDev) {
             reponse.put("devResetUrl", httpRequest.getContextPath()
                     + "/reset-password?token=" + jeton);
         }

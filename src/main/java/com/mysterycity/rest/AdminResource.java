@@ -27,6 +27,27 @@ import java.util.Map;
 @Consumes(MediaType.APPLICATION_JSON)
 public class AdminResource {
 
+    /** Bornes [min, max] par clé de règle — évite qu'une valeur aberrante
+     *  (durée 0, quota négatif) casse le jeu pour tous les joueurs. */
+    private static final Map<String, long[]> BORNES_REGLES = Map.ofEntries(
+            Map.entry("duree_instructions", new long[]{5, 300}),
+            Map.entry("duree_role_reveal", new long[]{3, 120}),
+            Map.entry("duree_investigation", new long[]{10, 600}),
+            Map.entry("duree_debat", new long[]{30, 600}),
+            Map.entry("duree_vote", new long[]{10, 300}),
+            Map.entry("duree_resultat", new long[]{3, 120}),
+            Map.entry("duree_escape", new long[]{60, 7200}),
+            Map.entry("nb_enigmes_escape", new long[]{3, 20}),
+            Map.entry("enigmes_requises_escape", new long[]{1, 20}),
+            Map.entry("essais_par_enigme", new long[]{1, 10}),
+            Map.entry("xp_par_niveau", new long[]{10, 10000}),
+            Map.entry("xp_pre_victoire", new long[]{0, 10000}),
+            Map.entry("xp_victoire_suivante", new long[]{0, 10000}),
+            Map.entry("xp_defaite", new long[]{0, 10000}),
+            Map.entry("xp_escape_pre", new long[]{0, 10000}),
+            Map.entry("xp_escape_suivante", new long[]{0, 10000})
+    );
+
     @Inject private UserDAO userDAO;
     @Inject private QuestionDAO questionDAO;
     @Inject private ChallengeDAO challengeDAO;
@@ -112,8 +133,12 @@ public class AdminResource {
         if (!(body.get("xp") instanceof Number)) {
             return erreur(Response.Status.BAD_REQUEST, "xp_requis");
         }
+        int xp = ((Number) body.get("xp")).intValue();
+        if (xp < 0) {
+            return erreur(Response.Status.BAD_REQUEST, "xp_invalide");
+        }
         return userDAO.findById(id).map(u -> {
-            u.setTotalXp(((Number) body.get("xp")).intValue());
+            u.setTotalXp(xp);
             userDAO.update(u);
             return Response.ok(Map.of("id", u.getId(), "totalXp", u.getTotalXp())).build();
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
@@ -127,8 +152,12 @@ public class AdminResource {
         if (!(body.get("level") instanceof Number)) {
             return erreur(Response.Status.BAD_REQUEST, "level_requis");
         }
+        int level = ((Number) body.get("level")).intValue();
+        if (level < 1) {
+            return erreur(Response.Status.BAD_REQUEST, "level_invalide");
+        }
         return userDAO.findById(id).map(u -> {
-            u.setLevel(((Number) body.get("level")).intValue());
+            u.setLevel(level);
             userDAO.update(u);
             return Response.ok(Map.of("id", u.getId(), "level", u.getLevel())).build();
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
@@ -242,6 +271,9 @@ public class AdminResource {
         for (Question q : generees) {
             q.setId(null);
             q.setChallenge(challenge);
+            // Contenu IA non relu : inactif jusqu'à validation admin
+            // (cohérent avec la génération à la volée — audit M6).
+            q.setActive(false);
             questionDAO.create(q);
         }
         return Response.status(Response.Status.CREATED).entity(Map.of("created", generees.size())).build();
@@ -256,18 +288,31 @@ public class AdminResource {
         return Response.noContent().build();
     }
 
+    /** PUT /api/admin/questions/{id}/active — active/désactive une question. */
+    @PUT
+    @Path("/questions/{id}/active")
+    @Transactional
+    public Response setQuestionActive(@PathParam("id") Long id, Map<String, Object> body) {
+        if (!(body.get("active") instanceof Boolean active)) {
+            return erreur(Response.Status.BAD_REQUEST, "active_requis");
+        }
+        questionDAO.setActive(id, active);
+        return Response.ok(Map.of("id", id, "active", active)).build();
+    }
+
     // ==================================================================
     // Énigmes Escape Room — catalogue et génération IA
     // ==================================================================
 
-    /** GET /api/admin/enigmes?active= — catalogue des énigmes. */
+    /** GET /api/admin/enigmes?active= — catalogue des énigmes (filtré en base). */
     @GET
     @Path("/enigmes")
     public Response getEnigmes(@QueryParam("active") String active) {
         Boolean act = active != null && !active.isBlank() ? Boolean.parseBoolean(active) : null;
-        List<Enigme> toutes = enigmeDAO.findAll();
-        if (act != null) toutes.removeIf(e -> !act.equals(e.getActive()));
-        return Response.ok(toutes).build();
+        List<Enigme> enigmes = act != null
+                ? enigmeDAO.findByActive(act)
+                : enigmeDAO.findAll();
+        return Response.ok(enigmes).build();
     }
 
     /**
@@ -288,6 +333,8 @@ public class AdminResource {
             return erreur(Response.Status.SERVICE_UNAVAILABLE, "ia_aucun_resultat");
         }
         for (Enigme e : generees) {
+            // Contenu IA non relu : inactif jusqu'à validation admin.
+            e.setActive(false);
             enigmeDAO.create(e);
         }
         return Response.status(Response.Status.CREATED).entity(Map.of("created", generees.size())).build();
@@ -300,6 +347,18 @@ public class AdminResource {
     public Response deleteEnigme(@PathParam("id") Long id) {
         enigmeDAO.setActive(id, false);
         return Response.noContent().build();
+    }
+
+    /** PUT /api/admin/enigmes/{id}/active — active/désactive une énigme. */
+    @PUT
+    @Path("/enigmes/{id}/active")
+    @Transactional
+    public Response setEnigmeActive(@PathParam("id") Long id, Map<String, Object> body) {
+        if (!(body.get("active") instanceof Boolean active)) {
+            return erreur(Response.Status.BAD_REQUEST, "active_requis");
+        }
+        enigmeDAO.setActive(id, active);
+        return Response.ok(Map.of("id", id, "active", active)).build();
     }
 
     // ==================================================================
@@ -329,7 +388,20 @@ public class AdminResource {
             if (!parametreDAO.existe(e.getKey())) {
                 return erreur(Response.Status.BAD_REQUEST, "cle_inconnue:" + e.getKey());
             }
-            parametreDAO.definir(e.getKey(), n.longValue());
+            long valeur = n.longValue();
+            // Bornes par clé (règles de jeu) ; les autres clés existantes
+            // (ex. marqueurs alerte_*) acceptent toute valeur non négative.
+            long[] bornes = BORNES_REGLES.get(e.getKey());
+            if (bornes != null) {
+                if (valeur < bornes[0] || valeur > bornes[1]) {
+                    return erreur(Response.Status.BAD_REQUEST,
+                            "valeur_hors_limites:" + e.getKey());
+                }
+            } else if (valeur < 0) {
+                return erreur(Response.Status.BAD_REQUEST,
+                        "valeur_invalide:" + e.getKey());
+            }
+            parametreDAO.definir(e.getKey(), valeur);
         }
         return Response.ok(Map.of("message", "Regles mises a jour")).build();
     }
@@ -380,7 +452,11 @@ public class AdminResource {
 
     @DELETE
     @Path("/feedbacks/{id}")
+    @Transactional
     public Response deleteFeedback(@PathParam("id") Long id) {
+        if (feedbackService.findById(id) == null) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
         feedbackService.delete(id);
         return Response.ok().build();
     }

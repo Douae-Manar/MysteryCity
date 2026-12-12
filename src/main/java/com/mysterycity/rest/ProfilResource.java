@@ -1,6 +1,7 @@
 package com.mysterycity.rest;
 
 import com.mysterycity.bean.UtilisateurSession;
+import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.UserService;
 import jakarta.enterprise.context.RequestScoped;
@@ -20,6 +21,9 @@ public class ProfilResource {
 
     @Inject
     private UserService userService;
+
+    @Inject
+    private UserDAO userDAO;
 
     @Inject
     private UtilisateurSession session;
@@ -49,8 +53,35 @@ public class ProfilResource {
         }
         User actuel = userService.getUserById(session.getIdUtilisateur())
                 .orElseThrow(() -> new NotFoundException("Utilisateur introuvable"));
-        if (donnees.getUsername() != null) actuel.setUsername(donnees.getUsername());
-        if (donnees.getEmail() != null) actuel.setEmail(donnees.getEmail());
+        // Même validation qu'à l'inscription : format + unicité (hors soi-même),
+        // sinon username/email invalides ou contrainte unique → 500.
+        if (donnees.getUsername() != null) {
+            String u = donnees.getUsername().trim();
+            if (u.length() < 3 || u.length() > 50 || !u.matches("[A-Za-z0-9_-]+")) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(java.util.Map.of("erreur", "username_invalide_3_50_alphanum"))
+                        .build();
+            }
+            var conflit = userDAO.findByUsername(u);
+            if (conflit.isPresent() && !conflit.get().getId().equals(actuel.getId())) {
+                return Response.status(Response.Status.CONFLICT)
+                        .entity(java.util.Map.of("erreur", "username_pris")).build();
+            }
+            actuel.setUsername(u);
+        }
+        if (donnees.getEmail() != null) {
+            String e = donnees.getEmail().trim().toLowerCase();
+            if (!e.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(java.util.Map.of("erreur", "email_invalide")).build();
+            }
+            var conflit = userDAO.findByEmail(e);
+            if (conflit.isPresent() && !conflit.get().getId().equals(actuel.getId())) {
+                return Response.status(Response.Status.CONFLICT)
+                        .entity(java.util.Map.of("erreur", "email_deja_utilise")).build();
+            }
+            actuel.setEmail(e);
+        }
         if (donnees.getLightMode() != null) actuel.setLightMode(donnees.getLightMode());
         return Response.ok(userService.updateUser(actuel)).build();
     }

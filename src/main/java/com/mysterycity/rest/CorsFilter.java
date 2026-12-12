@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
  * Filtre CORS — BK-01 : autorise le frontend React (autre origine) à appeler
  * l'API avec les cookies de session. Répond directement aux preflight OPTIONS.
  * Les origines autorisées sont whitelistées via la variable d'environnement
- * CORS_ALLOWED_ORIGINES (séparées par des virgules) — défaut : localhost.
+ * CORS_ALLOWED_ORIGINS (séparées par des virgules) — défaut : localhost.
  * Une origine non listée ne reçoit pas de header ACAO → le navigateur bloque.
  */
 @Provider

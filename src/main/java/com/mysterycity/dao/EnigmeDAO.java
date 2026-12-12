@@ -27,6 +27,14 @@ public class EnigmeDAO extends GenericDAO<Enigme> {
                 .getResultList();
     }
 
+    /** Catalogue filtré par statut actif/inactif (page admin). */
+    public List<Enigme> findByActive(Boolean active) {
+        return em.createQuery(
+                "SELECT e FROM Enigme e WHERE e.active = :a ORDER BY e.id", Enigme.class)
+                .setParameter("a", active)
+                .getResultList();
+    }
+
     public void setActive(Long id, Boolean active) {
         findById(id).ifPresent(e -> {
             e.setActive(active);
