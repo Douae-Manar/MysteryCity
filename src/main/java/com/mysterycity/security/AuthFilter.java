@@ -35,11 +35,13 @@ public class AuthFilter implements Filter {
         int idx = uri.indexOf("/api/");
         String apiPath = idx >= 0 ? uri.substring(idx + 5) : uri;
 
-        // Routes publiques : health, toute l'API /auth/*, notifications
-        // système en GET (la page /notifications est publique), OPTIONS (CORS)
+        // Routes publiques : health, toute l'API /auth/*, classement en GET
+        // (consultable par les visiteurs), notifications système en GET et OPTIONS (CORS).
+        // Seul GET /leaderboard est public : /rank et /around exigent une session.
         boolean publique = method.equals("OPTIONS")
                 || apiPath.equals("health")
                 || apiPath.startsWith("auth/")
+                || (method.equals("GET") && apiPath.equals("leaderboard"))
                 || (method.equals("GET") && apiPath.equals("notifications"));
         if (publique) {
             chain.doFilter(request, response);

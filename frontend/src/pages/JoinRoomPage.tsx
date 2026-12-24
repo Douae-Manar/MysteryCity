@@ -1,81 +1,82 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { DoorOpen, Loader2 } from 'lucide-react';
+import { ArrowLeft, Eye, KeyRound, Lock } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
-
-interface JoinRoomResponse {
-    code?: string;
-    roomCode?: string;
-    gameType?: string;
-}
+import { useAuth } from '../context/AuthContext';
 
 export function JoinRoomPage() {
-    const { code } = useParams<{ code: string }>();
+    const { isGuest } = useAuth();
     const navigate = useNavigate();
-    const [statusMsg, setStatusMsg] = useState('Connexion à la room en cours...');
-    const [failed, setFailed] = useState(false);
+    const [code, setCode] = useState('');
+    const [loading, setLoading] = useState(false);
 
-    useEffect(() => {
-        const cleanCode = (code || '').trim();
-        if (!cleanCode) {
-            setFailed(true);
-            setStatusMsg('Code d’invitation invalide.');
-            return;
-        }
-
-        let cancelled = false;
-
-        apiFetch<JoinRoomResponse>('/rooms/join', {
-            method: 'POST',
-            body: JSON.stringify({ code: cleanCode, roomCode: cleanCode }),
-        })
-            .then((res) => {
-                if (cancelled) return;
-                toast.success(`Vous avez rejoint la room ${cleanCode} !`);
-                const gType = (res?.gameType || 'TRAITOR').toUpperCase();
-                navigate(`/multi/${gType}`, {
-                    replace: true,
-                    state: { joinedRoom: res, code: cleanCode },
-                });
-            })
-            .catch((err) => {
-                if (cancelled) return;
-                setFailed(true);
-                setStatusMsg(
-                    err instanceof ApiError
-                        ? err.message
-                        : 'Impossible de rejoindre cette room pour le moment.'
-                );
+    const handleJoin = async (e: FormEvent) => {
+        e.preventDefault();
+        if (isGuest) return;
+        const clean = code.trim().toUpperCase();
+        if (!clean) return;
+        setLoading(true);
+        try {
+            const res = await apiFetch<{ gameType?: string }>('/rooms/join', {
+                method: 'POST',
+                body: JSON.stringify({ code: clean }),
             });
-
-        return () => {
-            cancelled = true;
-        };
-    }, [code, navigate]);
+            localStorage.setItem('mc_room_code', clean);
+            toast.success(`Salon ${clean} rejoint`);
+            navigate(`/multi/${res?.gameType || 'ESCAPE_ROOM'}`);
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Code invalide');
+        } finally {
+            setLoading(false);
+        }
+    };
 
     return (
-        <div style={{ maxWidth: 520, margin: '3.5rem auto', padding: '0 1.25rem' }}>
-            <div className="mc-card" style={{ padding: '2rem', textAlign: 'center' }}>
-                <DoorOpen size={38} color="#f5c542" style={{ margin: '0 auto 0.85rem' }} />
-                <h2 style={{ margin: '0 0 0.5rem' }}>Invitation à une Room</h2>
-                {code && (
-                    <p style={{ color: '#f5c542', fontWeight: 700, letterSpacing: 1, margin: '0 0 1rem' }}>
-                        Code : {code}
-                    </p>
-                )}
+        <div
+            style={{
+                minHeight: 'calc(100vh - 64px)',
+                backgroundImage: `linear-gradient(rgba(7, 10, 22, 0.78), rgba(7, 10, 22, 0.94)), url('/08_fond_escape_room.png')`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '2rem 1rem',
+            }}
+        >
+            <div className="mc-card" style={{ width: '100%', maxWidth: 440, padding: '2rem', background: 'rgba(9,14,30,0.92)' }}>
+                <Link to="/city" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#f5c542', fontWeight: 600, marginBottom: '1rem' }}>
+                    <ArrowLeft size={16} /> Retour à la ville
+                </Link>
 
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: failed ? '#fca5a5' : '#cbd5e1' }}>
-                    {!failed && <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />}
-                    <span>{statusMsg}</span>
-                </div>
-
-                {failed && (
-                    <div style={{ marginTop: '1.5rem' }}>
-                        <Link to="/city" className="mc-btn">
-                            Retourner à la ville
-                        </Link>
+                {isGuest ? (
+                    <div style={{ textAlign: 'center' }}>
+                        <Eye size={34} color="#38bdf8" style={{ margin: '0 auto 0.6rem' }} />
+                        <h1 style={{ margin: '0 0 0.4rem', fontSize: '1.5rem' }}>Aperçu Visiteur</h1>
+                        <p style={{ color: '#cbd5e1', margin: '0 0 1.25rem' }}>
+                            Connectez-vous pour rejoindre un salon multijoueur.
+                        </p>
+                        <button type="button" className="mc-btn" onClick={() => navigate('/login')}>
+                            <Lock size={15} style={{ marginRight: 6, verticalAlign: 'middle' }} /> Se connecter
+                        </button>
                     </div>
+                ) : (
+                    <form onSubmit={handleJoin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#f5c542', fontWeight: 700 }}>
+                            <KeyRound size={18} /> Rejoindre un salon
+                        </div>
+                        <input
+                            className="mc-input"
+                            value={code}
+                            onChange={(e) => setCode(e.target.value.toUpperCase())}
+                            placeholder="Code du salon (ex. ABC123)"
+                            required
+                        />
+                        <button type="submit" className="mc-btn" disabled={loading}>
+                            {loading ? 'Connexion...' : 'Entrer dans le salon'}
+                        </button>
+                    </form>
                 )}
             </div>
         </div>

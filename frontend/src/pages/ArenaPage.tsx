@@ -1,266 +1,285 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, CheckCircle2, Flame, Timer, Trophy } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, Flame, Lock, Trophy } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
 interface ArenaQuestion {
     id: number | string;
     question?: string;
+    questionText?: string;
     prompt?: string;
-    options?: string[];
-    choices?: string[];
+    options?: string[] | Record<string, string>;
+    choices?: string[] | Record<string, string>;
 }
 
 interface ArenaStartResponse {
     attemptId?: number | string;
     sessionId?: number | string;
-    durationSeconds?: number;
+    timeLimit?: number;
     questions?: ArenaQuestion[];
 }
 
 interface ArenaSubmitResponse {
     score?: number;
     xpEarned?: number;
-    passed?: boolean;
+}
+
+interface ChoiceItem {
+    key: string;
+    label: string;
+    value: string;
+}
+
+const AVATAR_MAP: Record<string, { label: string; src: string }> = {
+    avatar_01: { label: 'Aventurier', src: '/avatar_01.png' },
+    avatar_02: { label: 'Explorateur', src: '/avatar_02.png' },
+    avatar_03: { label: 'Érudite', src: '/avatar_03.png' },
+    avatar_04: { label: 'Détective', src: '/avatar_04.png' },
+    avatar_05: { label: 'Scientifique', src: '/avatar_05.png' },
+    avatar_06: { label: 'Stratège', src: '/avatar_06.png' },
+};
+
+function normalizeChoices(raw?: string[] | Record<string, string>): ChoiceItem[] {
+    if (!raw) return [];
+    if (Array.isArray(raw)) {
+        return raw.map((label, idx) => ({
+            key: String(idx),
+            label: String(label),
+            value: String(label),
+        }));
+    }
+    if (typeof raw === 'object') {
+        return Object.entries(raw).map(([key, label]) => ({
+            key,
+            label: String(label),
+            value: key,
+        }));
+    }
+    return [];
 }
 
 export function ArenaPage() {
-    const { refreshUser } = useAuth();
+    const { isGuest, refreshUser } = useAuth();
+    const navigate = useNavigate();
+
     const [sessionId, setSessionId] = useState<number | string | null>(null);
     const [questions, setQuestions] = useState<ArenaQuestion[]>([]);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [answers, setAnswers] = useState<Record<string, string>>({});
-    const [secondsLeft, setSecondsLeft] = useState<number>(60);
-    const [running, setRunning] = useState(false);
+    const [secondsLeft, setSecondsLeft] = useState(90);
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [result, setResult] = useState<ArenaSubmitResponse | null>(null);
 
-    const startArena = async () => {
+    const startedOnceRef = useRef(false);
+
+    const activeAvatar = useMemo(() => {
+        const id = localStorage.getItem('mc_avatar_id') || 'avatar_01';
+        return AVATAR_MAP[id] ?? AVATAR_MAP.avatar_01;
+    }, []);
+
+    const startArena = useCallback(async () => {
+        if (isGuest) return;
         setLoading(true);
         setResult(null);
         setAnswers({});
         setCurrentIndex(0);
-        setRunning(false);
-
+        setSecondsLeft(90);
         try {
-            const data = await apiFetch<ArenaStartResponse>('/arena/start', {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const data = await apiFetch<ArenaStartResponse>('/solo/arena/start', { method: 'POST' });
             const qs = Array.isArray(data?.questions) ? data.questions : [];
-            if (qs.length === 0) {
-                toast.info('Aucune question reçue pour l’Arène.');
-                setQuestions([]);
-            } else {
-                setSessionId(data?.attemptId ?? data?.sessionId ?? null);
-                setQuestions(qs);
-                setSecondsLeft(typeof data?.durationSeconds === 'number' && data.durationSeconds > 0 ? data.durationSeconds : 60);
-                setRunning(true);
+            setSessionId(data?.attemptId ?? data?.sessionId ?? null);
+            if (typeof data?.timeLimit === 'number' && data.timeLimit > 0) {
+                setSecondsLeft(data.timeLimit);
             }
+            setQuestions(qs);
         } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : 'Impossible de démarrer l’Arène.');
+            toast.error(err instanceof ApiError ? err.message : 'Chargement Arène impossible.');
         } finally {
             setLoading(false);
         }
-    };
+    }, [isGuest]);
 
-    const handleSubmitArena = async () => {
-        if (submitting) return;
-        setRunning(false);
+    useEffect(() => {
+        if (isGuest) return;
+        if (startedOnceRef.current) return;
+        startedOnceRef.current = true;
+        startArena();
+    }, [isGuest, startArena]);
+
+    const handleSubmit = useCallback(async () => {
+        if (!sessionId || submitting) return;
         setSubmitting(true);
-
         try {
-            const res = await apiFetch<ArenaSubmitResponse>('/arena/submit', {
+            const res = await apiFetch<ArenaSubmitResponse>('/solo/arena/submit', {
                 method: 'POST',
-                body: JSON.stringify({
-                    sessionId,
-                    attemptId: sessionId,
-                    answers,
-                    remainingSeconds: secondsLeft,
-                }),
+                body: JSON.stringify({ attemptId: sessionId, answers }),
             });
             setResult(res ?? {});
             await refreshUser();
-            toast.success('Défi de l’Arène terminé !');
+            toast.success('Arène terminée !');
         } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : 'Erreur lors de la soumission de l’Arène.');
+            toast.error(err instanceof ApiError ? err.message : 'Erreur soumission Arène.');
         } finally {
             setSubmitting(false);
         }
-    };
+    }, [sessionId, submitting, answers, refreshUser]);
 
     useEffect(() => {
-        if (!running) return;
-        if (secondsLeft <= 0) {
-            handleSubmitArena();
-            return;
-        }
-        const id = window.setInterval(() => {
-            setSecondsLeft((prev) => Math.max(0, prev - 1));
+        if (isGuest || result || questions.length === 0) return;
+        const t = window.setInterval(() => {
+            setSecondsLeft((s) => {
+                if (s <= 1) {
+                    window.clearInterval(t);
+                    handleSubmit();
+                    return 0;
+                }
+                return s - 1;
+            });
         }, 1000);
-        return () => clearInterval(id);
-    }, [running, secondsLeft]);
+        return () => window.clearInterval(t);
+    }, [isGuest, result, questions.length, handleSubmit]);
 
     const currentQuestion = questions[currentIndex];
     const questionKey = currentQuestion ? String(currentQuestion.id ?? currentIndex) : '';
-    const choices = currentQuestion?.options || currentQuestion?.choices || [];
+    const choices = normalizeChoices(currentQuestion?.options ?? currentQuestion?.choices);
+    const isObjectOptions =
+        Boolean(currentQuestion?.options && !Array.isArray(currentQuestion.options)) ||
+        Boolean(currentQuestion?.choices && !Array.isArray(currentQuestion.choices));
+
+    const handleSelect = (value: string) => {
+        if (!questionKey) return;
+        setAnswers((prev) => ({ ...prev, [questionKey]: value }));
+    };
+
+    const answeredCount = Object.keys(answers).length;
+    const progressPct = result
+        ? 88
+        : questions.length > 0
+            ? Math.min(82, 8 + (answeredCount / questions.length) * 74)
+            : 10;
 
     return (
-        <div style={{ maxWidth: 920, margin: '0 auto', padding: '2rem 1.25rem' }}>
-            <div style={{ marginBottom: '1.25rem' }}>
-                <Link to="/city" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#f5c542' }}>
-                    <ArrowLeft size={16} /> Retour à la ville
-                </Link>
-            </div>
+        <div
+            style={{
+                minHeight: 'calc(100vh - 64px)',
+                backgroundImage: `linear-gradient(rgba(18, 8, 6, 0.72), rgba(18, 8, 6, 0.9)), url('/07_fond_arene.png')`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                backgroundAttachment: 'fixed',
+                padding: '1.75rem 1.25rem 3rem',
+            }}
+        >
+            <div style={{ maxWidth: 960, margin: '0 auto' }}>
+                <div style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <Link to="/city" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#fb923c', fontWeight: 600 }}>
+                        <ArrowLeft size={16} /> Retour à la ville
+                    </Link>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#fb923c', fontSize: '0.85rem', fontWeight: 700, background: 'rgba(20,10,8,0.85)', padding: '0.35rem 0.8rem', borderRadius: 999, border: '1px solid rgba(251,146,60,0.45)' }}>
+                        <Flame size={15} /> ARÈNE · {secondsLeft}s
+                    </div>
+                </div>
 
-            <div
-                className="mc-card"
-                style={{
-                    overflow: 'hidden',
-                    marginBottom: '1.5rem',
-                    position: 'relative',
-                    minHeight: 160,
-                    display: 'flex',
-                    alignItems: 'flex-end',
-                }}
-            >
-                <img
-                    src="/images/07_fond_arene.png"
-                    alt="Arène chronométrée"
+                <div
+                    className="mc-card"
                     style={{
-                        position: 'absolute',
-                        inset: 0,
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        opacity: 0.42,
+                        position: 'relative',
+                        height: 195,
+                        marginBottom: '1.5rem',
+                        overflow: 'hidden',
+                        backgroundImage: `linear-gradient(to top, rgba(18,8,6,0.88), rgba(18,8,6,0.25)), url('/07_fond_arene.png')`,
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center',
                     }}
-                />
-                <div style={{ position: 'relative', padding: '1.5rem', width: '100%', background: 'linear-gradient(transparent, rgba(7,11,25,0.92))' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#f5c542', fontSize: '0.85rem', fontWeight: 700 }}>
-                        <Flame size={16} /> ARÈNE · NIVEAU 1
-                    </div>
-                    <h1 style={{ margin: '0.3rem 0 0', fontSize: '1.8rem' }}>Quiz Chronométré</h1>
-                </div>
-            </div>
-
-            {!result && questions.length === 0 && (
-                <div className="mc-card" style={{ padding: '1.75rem' }}>
-                    <h3 style={{ marginTop: 0 }}>Prêt pour l&apos;épreuve de vitesse ?</h3>
-                    <p style={{ color: '#94a3b8', marginBottom: '1.25rem' }}>
-                        Répondez au maximum de questions avant la fin du compte à rebours.
-                    </p>
-                    <button type="button" className="mc-btn" disabled={loading} onClick={startArena}>
-                        {loading ? 'Chargement de l’Arène...' : 'Démarrer le chrono'}
-                    </button>
-                </div>
-            )}
-
-            {!result && questions.length > 0 && currentQuestion && (
-                <div className="mc-card" style={{ padding: '1.75rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '1rem' }}>
-            <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
-              Question {currentIndex + 1} / {questions.length}
-            </span>
-                        <span
-                            style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                padding: '0.35rem 0.75rem',
-                                borderRadius: 999,
-                                fontWeight: 700,
-                                background: secondsLeft <= 10 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 197, 66, 0.15)',
-                                color: secondsLeft <= 10 ? '#fca5a5' : '#f5c542',
-                            }}
-                        >
-              <Timer size={15} /> {secondsLeft}s
-            </span>
+                >
+                    <div style={{ position: 'absolute', top: 14, left: 16 }}>
+                        <h1 style={{ margin: 0, fontSize: '1.6rem' }}>Arène Chronométrée</h1>
+                        <p style={{ margin: '0.2rem 0 0', color: '#fed7aa', fontSize: '0.9rem' }}>
+                            Temps restant : {secondsLeft}s · Réponses : {answeredCount} / {questions.length || 0}
+                        </p>
                     </div>
 
-                    <h2 style={{ margin: '0 0 1.25rem', fontSize: '1.25rem', lineHeight: 1.45 }}>
-                        {currentQuestion.question || currentQuestion.prompt}
-                    </h2>
+                    <div style={{ position: 'absolute', left: '6%', right: '6%', bottom: 22, height: 6, borderRadius: 999, background: 'rgba(255,255,255,0.22)' }}>
+                        <div style={{ width: `${progressPct}\%`, height: '100\%', borderRadius: 999, background: 'linear-gradient(90deg, #f97316, #f5c542)', transition: 'width 0.4s ease' }} /> </div>  <div style={{ position: 'absolute', bottom: 24, left: `${progressPct}%`, transform: 'translateX(-50%)', transition: 'left 0.5s ease' }}>
+                    <img src={activeAvatar.src} alt={activeAvatar.label} style={{ width: 84, height: 84, objectFit: 'contain' }} />
+                </div>
+                </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', marginBottom: '1.5rem' }}>
-                        {choices.map((choice, idx) => {
-                            const isSelected = answers[questionKey] === choice;
-                            return (
-                                <button
-                                    key={idx}
-                                    type="button"
-                                    onClick={() => setAnswers((prev) => ({ ...prev, [questionKey]: choice }))}
-                                    className={isSelected ? 'mc-btn' : 'mc-btn-secondary'}
-                                    style={{
-                                        textAlign: 'left',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                    }}
-                                >
-                                    <span>{choice}</span>
-                                    {isSelected && <CheckCircle2 size={17} />}
+                {isGuest ? (
+                    <div className="mc-card" style={{ padding: '2rem', textAlign: 'center', background: 'rgba(15,12,22,0.92)' }}>
+                        <Eye size={36} color="#38bdf8" style={{ margin: '0 auto 0.65rem' }} />
+                        <h2 style={{ margin: '0 0 0.4rem' }}>Aperçu Visiteur — Arène</h2>
+                        <p style={{ margin: '0 0 1.25rem', color: '#cbd5e1' }}>
+                            Connectez-vous pour affronter le chronomètre dans l&apos;Arène.
+                        </p>
+                        <button type="button" className="mc-btn" onClick={() => navigate('/login')}>
+                            <Lock size={15} style={{ marginRight: 6, verticalAlign: 'middle' }} /> Se connecter pour jouer
+                        </button>
+                    </div>
+                ) : result ? (
+                    <div className="mc-card" style={{ padding: '2rem', textAlign: 'center', background: 'rgba(15,12,22,0.92)' }}>
+                        <Trophy size={44} color="#f5c542" style={{ margin: '0 auto 0.75rem' }} />
+                        <h2 style={{ margin: '0 0 0.5rem' }}>Résultat de l&apos;Arène</h2>
+                        <p style={{ color: '#e2e8f0', fontSize: '1.05rem' }}>
+                            Score : <strong style={{ color: '#f5c542' }}>{result.score ?? 0}</strong>
+                            {typeof result.xpEarned === 'number' && (
+                                <> · XP : <strong style={{ color: '#4ade80' }}>+{result.xpEarned} XP</strong></>
+                            )}
+                        </p>
+                        <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', marginTop: '1.4rem', flexWrap: 'wrap' }}>
+                            <button type="button" className="mc-btn" onClick={startArena}>Rejouer</button>
+                            <Link to="/city" className="mc-btn-secondary">Retour à la ville</Link>
+                        </div>
+                    </div>
+                ) : questions.length > 0 && currentQuestion ? (
+                    <div className="mc-card" style={{ padding: '1.75rem', background: 'rgba(15,12,22,0.92)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', color: '#94a3b8', fontSize: '0.9rem' }}>
+                            <span>Arène</span>
+                            <span>Question {currentIndex + 1} / {questions.length}</span>
+                        </div>
+                        <h2 style={{ margin: '0 0 1.25rem', fontSize: '1.25rem', lineHeight: 1.45 }}>
+                            {currentQuestion.questionText || currentQuestion.question || currentQuestion.prompt}
+                        </h2>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', marginBottom: '1.5rem' }}>
+                            {choices.map((choice) => {
+                                const selected = answers[questionKey] === choice.value;
+                                return (
+                                    <button
+                                        key={choice.key}
+                                        type="button"
+                                        onClick={() => handleSelect(choice.value)}
+                                        className={selected ? 'mc-btn' : 'mc-btn-secondary'}
+                                        style={{ textAlign: 'left', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+                                    >
+                                        <span>{isObjectOptions && <strong>{choice.key}. </strong>}{choice.label}</span>
+                                        {selected && <CheckCircle2 size={17} />}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
+                            <button type="button" className="mc-btn-secondary" disabled={currentIndex === 0} onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}>
+                                Précédent
+                            </button>
+                            {currentIndex < questions.length - 1 ? (
+                                <button type="button" className="mc-btn" onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}>
+                                    Suivant
                                 </button>
-                            );
-                        })}
+                            ) : (
+                                <button type="button" className="mc-btn" disabled={submitting} onClick={handleSubmit}>
+                                    {submitting ? 'Validation...' : 'Terminer et soumettre'}
+                                </button>
+                            )}
+                        </div>
                     </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
-                        <button
-                            type="button"
-                            className="mc-btn-secondary"
-                            disabled={currentIndex === 0}
-                            onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                        >
-                            Précédent
-                        </button>
-
-                        {currentIndex < questions.length - 1 ? (
-                            <button
-                                type="button"
-                                className="mc-btn"
-                                onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
-                            >
-                                Suivant
-                            </button>
-                        ) : (
-                            <button
-                                type="button"
-                                className="mc-btn"
-                                disabled={submitting}
-                                onClick={handleSubmitArena}
-                            >
-                                {submitting ? 'Validation...' : 'Terminer l’Arène'}
-                            </button>
-                        )}
+                ) : loading ? (
+                    <div className="mc-card" style={{ padding: '2rem', textAlign: 'center', background: 'rgba(15,12,22,0.92)' }}>
+                        Chargement de l&apos;Arène...
                     </div>
-                </div>
-            )}
-
-            {result && (
-                <div className="mc-card" style={{ padding: '2rem', textAlign: 'center' }}>
-                    <Trophy size={42} color="#f5c542" style={{ margin: '0 auto 0.75rem' }} />
-                    <h2 style={{ margin: '0 0 0.5rem' }}>Résultat de l&apos;Arène</h2>
-                    <p style={{ color: '#cbd5e1', fontSize: '1.05rem' }}>
-                        Score : <strong style={{ color: '#f5c542' }}>{result.score ?? 0}</strong>
-                        {typeof result.xpEarned === 'number' && (
-                            <> · XP gagné : <strong style={{ color: '#22c55e' }}>+{result.xpEarned} XP</strong></>
-                        )}
-                    </p>
-
-                    <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', marginTop: '1.5rem', flexWrap: 'wrap' }}>
-                        <button type="button" className="mc-btn" onClick={startArena}>
-                            Rejouer
-                        </button>
-                        <Link to="/city" className="mc-btn-secondary">
-                            Retourner à la ville
-                        </Link>
-                    </div>
-                </div>
-            )}
+                ) : null}
+            </div>
         </div>
     );
 }

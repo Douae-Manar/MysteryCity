@@ -95,7 +95,7 @@ public class QuestionDAO extends GenericDAO<Question> {
      */
     public List<Object[]> findCorrectOptions(Long challengeId) {
         return em.createQuery(
-                "SELECT q.id, q.correctOption, q.points FROM Question q " +
+                "SELECT q.id, q.correctAnswer, q.points FROM Question q " +
                 "WHERE q.challenge.id = :cid ORDER BY q.id ASC", Object[].class)
                 .setParameter("cid", challengeId)
                 .getResultList();

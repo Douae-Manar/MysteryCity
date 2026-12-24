@@ -1,30 +1,45 @@
-export const API_BASE = '/mysterycity/api';
+const RAW_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
+const API_BASE = RAW_BASE
+    ? RAW_BASE.replace(/\/+$/, '')
+    : '/mysterycity/api';
 
 export class ApiError extends Error {
     status: number;
-    code: string;
+    payload?: unknown;
 
-    constructor(status: number, code: string, message?: string) {
-        super(message || code);
+    constructor(message: string, status: number, payload?: unknown) {
+        super(message);
         this.status = status;
-        this.code = code;
+        this.payload = payload;
     }
 }
 
-export async function apiFetch<T>(
-    path: string,
-    options: RequestInit = {}
-): Promise<T> {
-    const headers = new Headers(options.headers || {});
-    if (options.body && !headers.has('Content-Type')) {
-        headers.set('Content-Type', 'application/json');
+export function getWsUrl(path: string): string {
+    const normalized = path.startsWith('/') ? path : `/${path}`;
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${window.location.host}/mysterycity${normalized}`;
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    const headers: Record<string, string> = {
+        ...(init.headers as Record<string, string> | undefined),
+    };
+
+    if (init.body && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
     }
 
-    const res = await fetch(`${API_BASE}${path}`, {
-        ...options,
-        headers,
-        credentials: 'include',
-    });
+    let res: Response;
+    try {
+        res = await fetch(`${API_BASE}${normalizedPath}`, {
+            ...init,
+            credentials: 'include',
+            headers,
+        });
+    } catch {
+        throw new ApiError('Serveur WildFly inaccessible (vérifie le port 8080 et le WAR)', 0);
+    }
 
     if (res.status === 204) {
         return undefined as T;
@@ -32,23 +47,23 @@ export async function apiFetch<T>(
 
     const text = await res.text();
     let data: unknown = null;
-    try {
-        data = text ? JSON.parse(text) : null;
-    } catch {
-        data = text;
+    if (text) {
+        try {
+            data = JSON.parse(text);
+        } catch {
+            data = text;
+        }
     }
 
     if (!res.ok) {
-        const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
-        const code = String(obj?.erreur || obj?.error || `HTTP_${res.status}`);
-        const msg = String(obj?.message || code);
-        throw new ApiError(res.status, code, msg);
+        const obj = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null;
+        const rawMsg =
+            (typeof obj?.error === 'string' && obj.error) ||
+            (typeof obj?.message === 'string' && obj.message) ||
+            (typeof data === 'string' && data.trim()) ||
+            `Erreur HTTP ${res.status}`;
+        throw new ApiError(rawMsg, res.status, data);
     }
 
     return data as T;
-}
-
-export function getWsUrl(path: string): string {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${window.location.host}/mysterycity${path}`;
 }

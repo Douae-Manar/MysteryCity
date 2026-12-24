@@ -13,6 +13,15 @@ interface AttemptItem {
     completedAt?: string;
 }
 
+type AuthUserCompat = {
+    pseudo?: string;
+    username?: string;
+    level?: number;
+    niveau?: number;
+    totalXp?: number;
+    xp?: number;
+};
+
 export function DashboardPage() {
     const { user, refreshUser } = useAuth();
     const [attempts, setAttempts] = useState<AttemptItem[]>([]);
@@ -26,9 +35,10 @@ export function DashboardPage() {
             .finally(() => setLoadingAttempts(false));
     }, []);
 
-    const pseudo = user?.pseudo || user?.username || 'Joueur';
-    const level = user?.level ?? user?.niveau ?? 1;
-    const xp = user?.totalXp ?? user?.xp ?? 0;
+    const u = user as AuthUserCompat | null;
+    const pseudo = u?.pseudo || u?.username || 'Joueur';
+    const level = u?.level ?? u?.niveau ?? 1;
+    const xp = u?.totalXp ?? u?.xp ?? 0;
     const progressInLevel = xp % 200;
     const percent = Math.min(100, Math.round((progressInLevel / 200) * 100));
 
@@ -62,9 +72,9 @@ export function DashboardPage() {
 
             <div className="mc-card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-            <Sparkles size={16} color="#f5c542" /> Progression vers le niveau {level + 1}
-          </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                        <Sparkles size={16} color="#f5c542" /> Progression vers le niveau {level + 1}
+                    </span>
                     <span style={{ color: '#f5c542', fontWeight: 700 }}>{progressInLevel} / 200 XP</span>
                 </div>
                 <div

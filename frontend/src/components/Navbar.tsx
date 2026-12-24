@@ -1,15 +1,11 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Compass, LogOut, Settings, Shield, Trophy, User } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Bell, Compass, LogOut, Settings, Shield, Trophy } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function Navbar() {
-    const { user, logout } = useAuth();
+    const { user, isGuest, isAdmin, logout } = useAuth();
+    const location = useLocation();
     const navigate = useNavigate();
-
-    const pseudo = user?.pseudo || user?.username || 'Joueur';
-    const level = user?.level ?? user?.niveau ?? 1;
-    const xp = user?.totalXp ?? user?.xp ?? 0;
-    const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
 
     const handleLogout = async () => {
         await logout();
@@ -22,16 +18,16 @@ export function Navbar() {
                 position: 'sticky',
                 top: 0,
                 zIndex: 50,
-                background: 'rgba(7, 11, 25, 0.88)',
-                borderBottom: '1px solid rgba(245, 197, 66, 0.22)',
+                background: 'rgba(7, 11, 25, 0.92)',
                 backdropFilter: 'blur(12px)',
+                borderBottom: '1px solid rgba(245, 197, 66, 0.22)',
+                padding: '0.65rem 1.25rem',
             }}
         >
             <div
                 style={{
-                    maxWidth: 1200,
+                    maxWidth: 1280,
                     margin: '0 auto',
-                    padding: '0.65rem 1.25rem',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -40,73 +36,107 @@ export function Navbar() {
                 }}
             >
                 <Link
-                    to={user ? '/city' : '/'}
-                    style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 800, color: '#f5c542' }}
+                    to={user ? '/city' : '/login'}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}
                 >
                     <img
-                        src="/images/01_logo_mystery_city.png"
+                        src="/01_logo_mystery_city.png"
                         alt="Mystery City"
-                        style={{ width: 38, height: 38, borderRadius: 10, objectFit: 'cover' }}
+                        style={{ height: 40, width: 'auto', objectFit: 'contain', borderRadius: 8 }}
                     />
-                    <span style={{ fontSize: '1.1rem', letterSpacing: 0.5 }}>MYSTERY CITY</span>
+                    <span style={{ color: '#f5c542', fontWeight: 800, letterSpacing: '0.06em', fontSize: '1.05rem' }}>
+                        MYSTERY CITY
+                    </span>
                 </Link>
 
                 {user ? (
-                    <nav style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', flexWrap: 'wrap' }}>
-                        <Link to="/city" style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.92rem' }}>
-                            <Compass size={16} /> Ville
+                    <nav style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                        <Link
+                            to="/city"
+                            className={location.pathname === '/city' ? 'mc-btn' : 'mc-btn-secondary'}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.45rem 0.8rem', fontSize: '0.88rem' }}
+                        >
+                            <Compass size={15} /> Ville
                         </Link>
-                        <Link to="/leaderboard" style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.92rem' }}>
-                            <Trophy size={16} /> Classement
+                        <Link
+                            to="/leaderboard"
+                            className={location.pathname === '/leaderboard' ? 'mc-btn' : 'mc-btn-secondary'}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.45rem 0.8rem', fontSize: '0.88rem' }}
+                        >
+                            <Trophy size={15} /> Classement
                         </Link>
-                        <Link to="/notifications" style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.92rem' }}>
-                            <Bell size={16} /> Notifs
-                        </Link>
-                        <Link to="/settings" style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.92rem' }}>
-                            <Settings size={16} /> Paramètres
-                        </Link>
+                        {!isGuest && (
+                            <>
+                                <Link
+                                    to="/notifications"
+                                    className="mc-btn-secondary"
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.45rem 0.8rem', fontSize: '0.88rem' }}
+                                >
+                                    <Bell size={15} /> Notifs
+                                </Link>
+                                <Link
+                                    to="/settings"
+                                    className="mc-btn-secondary"
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.45rem 0.8rem', fontSize: '0.88rem' }}
+                                >
+                                    <Settings size={15} /> Paramètres
+                                </Link>
+                            </>
+                        )}
                         {isAdmin && (
                             <Link
                                 to="/admin"
-                                style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.92rem', color: '#f5c542' }}
+                                className="mc-btn-secondary"
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '0.45rem 0.8rem',
+                                    fontSize: '0.88rem',
+                                    borderColor: 'rgba(245, 197, 66, 0.55)',
+                                    color: '#f5c542',
+                                }}
                             >
-                                <Shield size={16} /> Admin
+                                <Shield size={15} /> Admin
                             </Link>
                         )}
-
-                        <Link
-                            to="/dashboard"
-                            className="mc-card"
+                        <div
                             style={{
-                                padding: '0.3rem 0.7rem',
+                                padding: '0.4rem 0.75rem',
                                 borderRadius: 999,
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                fontSize: '0.85rem',
+                                background: 'rgba(245, 197, 66, 0.14)',
+                                border: '1px solid rgba(245, 197, 66, 0.35)',
+                                color: '#f8fafc',
+                                fontSize: '0.84rem',
+                                fontWeight: 600,
                             }}
                         >
-                            <User size={14} color="#f5c542" />
-                            <span>{pseudo}</span>
-                            <span style={{ color: '#f5c542', fontWeight: 700 }}>Niv. {level}</span>
-                            <span style={{ color: '#94a3b8' }}>({xp} XP)</span>
-                        </Link>
-
+                            {isGuest ? 'Mode Visiteur (Lecture)' : `${user.username} · Niv. ${user.level ?? 1} (${user.xp ?? 0} XP)`}
+                        </div>
                         <button
+                            type="button"
                             onClick={handleLogout}
                             className="mc-btn-secondary"
-                            style={{ padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: 5 }}
+                            style={{ padding: '0.45rem 0.7rem' }}
+                            title="Déconnexion"
                         >
                             <LogOut size={15} />
                         </button>
                     </nav>
                 ) : (
-                    <div style={{ display: 'flex', gap: '0.6rem' }}>
+                    <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+                        <Link
+                            to="/leaderboard"
+                            className={location.pathname === '/leaderboard' ? 'mc-btn' : 'mc-btn-secondary'}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        >
+                            <Trophy size={15} /> Classement
+                        </Link>
                         <Link to="/login" className="mc-btn-secondary">
                             Connexion
                         </Link>
                         <Link to="/register" className="mc-btn">
-                            S'inscrire
+                            S&apos;inscrire
                         </Link>
                     </div>
                 )}

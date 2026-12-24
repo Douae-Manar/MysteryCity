@@ -10,13 +10,14 @@ import com.mysterycity.dto.MemorySubmission;
 import com.mysterycity.dto.QuizSubmission;
 import com.mysterycity.entity.Attempt;
 import com.mysterycity.entity.Challenge;
+import com.mysterycity.entity.Progression;
 import com.mysterycity.entity.Question;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.ArenaService;
 import com.mysterycity.service.CacheQuestionsIA;
-import com.mysterycity.service.SoloGameService;
 import com.mysterycity.service.GenerateurQuestionsIA;
 import com.mysterycity.service.ProgressionService;
+import com.mysterycity.service.SoloGameService;
 import com.mysterycity.util.GameResult;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -25,11 +26,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.*;
 
-/**
- * Endpoint REST pour les jeux solo (Quiz, Memory, Enigmes, Arène).
- * Base path: /api/solo
- * Conforme au TP REST : @RequestScoped, session utilisateur, exceptions HTTP.
- */
 @RequestScoped
 @Path("/solo")
 @Produces(MediaType.APPLICATION_JSON)
@@ -37,6 +33,7 @@ import java.util.*;
 public class SoloResource {
 
     private static final int NB_QUESTIONS_QUIZ = 5;
+    private static final int NB_QUESTIONS_ARENE = 8;
 
     @Inject
     private UtilisateurSession utilisateurSession;
@@ -72,9 +69,6 @@ public class SoloResource {
         return utilisateurSession.exigerUtilisateur();
     }
 
-    /**
-     * GET /api/solo/quiz/categories — catégories de quiz disponibles.
-     */
     @GET
     @Path("/quiz/categories")
     public Response getQuizCategories() {
@@ -83,9 +77,6 @@ public class SoloResource {
         return Response.ok(Map.of("categories", categories)).build();
     }
 
-    /**
-     * GET /api/solo/challenges?location=BIBLIOTHEQUE&level=1 — défis d'un lieu.
-     */
     @GET
     @Path("/challenges")
     public Response getChallenges(@QueryParam("location") String location,
@@ -93,9 +84,9 @@ public class SoloResource {
         if (location == null || location.isBlank()) {
             throw new BadRequestException("location requis");
         }
-        com.mysterycity.entity.Progression.Location loc;
+        Progression.Location loc;
         try {
-            loc = com.mysterycity.entity.Progression.Location.valueOf(location.toUpperCase());
+            loc = Progression.Location.valueOf(location.toUpperCase());
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("location invalide");
         }
@@ -105,11 +96,6 @@ public class SoloResource {
         return Response.ok(challenges).build();
     }
 
-    /**
-     * GET /api/solo/challenges/{challengeId}/questions — questions du défi
-     * SANS la bonne réponse. Pour les énigmes : tirage aléatoire de 5
-     * questions jamais répondues par le joueur (sinon tout le défi trié).
-     */
     @GET
     @Path("/challenges/{challengeId}/questions")
     public Response getChallengeQuestions(@PathParam("challengeId") Long challengeId) {
@@ -117,7 +103,6 @@ public class SoloResource {
         Challenge defi = challengeDAO.findById(challengeId)
                 .orElseThrow(() -> new NotFoundException("Défi introuvable"));
 
-        // M4 : défi actif et débloqué requis
         if (!Boolean.TRUE.equals(defi.getActive())) {
             throw new WebApplicationException("Ce défi n'est pas actif", 403);
         }
@@ -142,37 +127,46 @@ public class SoloResource {
         return Response.ok(questions.stream().map(this::questionSansReponse).toList()).build();
     }
 
-    /**
-     * POST /api/solo/quiz/start?category=PROGRAMMATION — démarre un quiz (BK-06).
-     * Retourne attemptId + questions SANS la bonne réponse.
-     */
     @POST
     @Path("/quiz/start")
-    public Response startQuiz(@QueryParam("category") String category) {
+    public Response startQuiz(@QueryParam("category") String category,
+                              @QueryParam("topic") String topic) {
         Long userId = utilisateurConnecte();
-        Question.QuestionCategory cat = parserCategorie(category);
-
-        // Quiz uniquement : génération IA possible (jamais pour l'Arène)
-        List<Question> questions = gameService.tirerQuestionsQuiz(userId, cat, NB_QUESTIONS_QUIZ, true);
-        if (questions.isEmpty()) {
-            throw new NotFoundException("Aucune question disponible pour " + cat);
-        }
+        User user = userDAO.findById(userId).orElse(null);
+        Integer niveauJoueur = user != null ? user.getLevel() : null;
 
         Challenge challenge = premierDefiActif(Challenge.ChallengeType.QUIZ, null);
+        List<Question> questions;
+        String labelTopic;
+
+        if (topic != null && !topic.isBlank()) {
+            labelTopic = topic.trim();
+            questions = generateurIA.genererLibre(labelTopic, NB_QUESTIONS_QUIZ, List.of(), niveauJoueur);
+            if (questions.isEmpty()) {
+                Question.QuestionCategory fallbackCat = parserCategorieOuDefaut(category);
+                questions = gameService.tirerQuestionsQuiz(userId, fallbackCat, NB_QUESTIONS_QUIZ, true);
+            }
+        } else {
+            Question.QuestionCategory cat = parserCategorie(category);
+            labelTopic = cat.name();
+            questions = gameService.tirerQuestionsQuiz(userId, cat, NB_QUESTIONS_QUIZ, true);
+        }
+
+        if (questions.isEmpty()) {
+            throw new NotFoundException("Aucune question disponible pour " + labelTopic);
+        }
+
         Attempt attempt = gameService.startCategoryQuiz(userId, challenge.getId(), questions.size());
         mettreEnCacheSiIA(attempt.getId(), questions);
 
         Map<String, Object> reponse = new HashMap<>();
         reponse.put("attemptId", attempt.getId());
         reponse.put("challengeId", challenge.getId());
-        reponse.put("category", cat.name());
+        reponse.put("category", labelTopic);
         reponse.put("questions", questions.stream().map(this::questionSansReponse).toList());
         return Response.ok(reponse).build();
     }
 
-    /**
-     * POST /api/solo/quiz/submit — soumet toutes les réponses puis termine (200).
-     */
     @POST
     @Path("/quiz/submit")
     public Response submitQuiz(QuizSubmission submission) {
@@ -185,11 +179,6 @@ public class SoloResource {
         return Response.ok(resultatTentative(attempt)).build();
     }
 
-    /**
-     * GET /api/solo/memory/plateau — plateau Memory généré par IA :
-     * {theme, paires:[{a,b}×8]}. 404 si l'IA n'est pas configurée →
-     * le frontend utilise alors ses cartes intégrées (fallback).
-     */
     @GET
     @Path("/memory/plateau")
     public Response plateauMemory() {
@@ -201,9 +190,6 @@ public class SoloResource {
         return Response.ok(plateau).build();
     }
 
-    /**
-     * POST /api/solo/memory/submit — résultat Memory (BK-08/BK-10 : XP une seule fois).
-     */
     @POST
     @Path("/memory/submit")
     public Response submitMemory(MemorySubmission submission) {
@@ -211,7 +197,6 @@ public class SoloResource {
         if (submission == null) {
             throw new BadRequestException("Corps de requête manquant");
         }
-        // Validation : au moins 6 tentatives, temps plausible
         if (submission.getAttempts() < 6) {
             throw new BadRequestException("Nombre de tentatives invalide (minimum 6)");
         }
@@ -219,7 +204,6 @@ public class SoloResource {
             throw new BadRequestException("Temps invalide");
         }
 
-        // Score : 60 pts d'efficacité + 40 pts de rapidité (plancher 0)
         int efficiencyScore = Math.max(0, Math.min(60, (12 - submission.getAttempts()) * 10));
         int speedScore = Math.max(0, Math.min(40, (120 - submission.getTimeSeconds()) / 3));
         int totalScore = efficiencyScore + speedScore;
@@ -234,9 +218,51 @@ public class SoloResource {
         return Response.ok(reponse).build();
     }
 
-    /**
-     * POST /api/solo/enigme/submit — réponse à une énigme, corrigée côté serveur (BK-07).
-     */
+    @POST
+    @Path("/enigmes/start")
+    public Response startEnigmes() {
+        Long userId = utilisateurConnecte();
+        Challenge challenge = premierDefiActif(
+                Challenge.ChallengeType.ENIGME,
+                Progression.Location.LABORATOIRE);
+
+        Attempt attempt = gameService.startAttempt(userId, challenge.getId());
+        List<Question> questions = gameService.tirerEnigmes(userId, challenge.getId());
+        if (questions.isEmpty()) {
+            throw new NotFoundException("Aucune énigme disponible");
+        }
+        mettreEnCacheSiIA(attempt.getId(), questions);
+
+        Map<String, Object> reponse = new HashMap<>();
+        reponse.put("attemptId", attempt.getId());
+        reponse.put("challengeId", challenge.getId());
+        reponse.put("questions", questions.stream().map(this::questionSansReponse).toList());
+        return Response.ok(reponse).build();
+    }
+
+    @POST
+    @Path("/enigmes/submit")
+    public Response submitEnigmes(Map<String, Object> body) {
+        Long userId = utilisateurConnecte();
+        if (body == null || body.get("attemptId") == null) {
+            throw new BadRequestException("attemptId requis");
+        }
+        Long attemptId = Long.valueOf(body.get("attemptId").toString());
+
+        Object rawAnswers = body.get("answers");
+        if (rawAnswers instanceof Map<?, ?> answersMap) {
+            for (Map.Entry<?, ?> entry : answersMap.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) continue;
+                Long questionId = Long.valueOf(entry.getKey().toString());
+                String answer = entry.getValue().toString();
+                gameService.submitEnigmeAnswer(userId, attemptId, questionId, answer);
+            }
+        }
+
+        Attempt termine = gameService.completeAttempt(attemptId);
+        return Response.ok(resultatTentative(termine)).build();
+    }
+
     @POST
     @Path("/enigme/submit")
     public Response submitEnigme(EnigmeSubmission submission) {
@@ -253,13 +279,30 @@ public class SoloResource {
         return Response.ok(Map.of("correct", correct)).build();
     }
 
-    /**
-     * POST /api/solo/arena/submit — résultat de l'Arène, jeu de réflexes
-     * chronométré (boucliers / cristaux / pièges en 30 s), joué côté
-     * navigateur comme le Memory. Le serveur recalcule le score et rejette
-     * les données physiquement incohérentes (ArenaService).
-     * Corps : {shieldsHit, crystalsHit, trapsHit, timeSeconds}
-     */
+    @POST
+    @Path("/arena/start")
+    public Response startArena() {
+        Long userId = utilisateurConnecte();
+        Challenge challenge = premierDefiActif(
+                Challenge.ChallengeType.ARENA,
+                Progression.Location.ARENE);
+
+        List<Question> questions = gameService.tirerQuestionsArena(userId, challenge.getId(), NB_QUESTIONS_ARENE, true);
+        if (questions.isEmpty()) {
+            throw new NotFoundException("Aucune question disponible pour l'Arène");
+        }
+
+        Attempt attempt = gameService.startCategoryQuiz(userId, challenge.getId(), questions.size());
+        mettreEnCacheSiIA(attempt.getId(), questions);
+
+        Map<String, Object> reponse = new HashMap<>();
+        reponse.put("attemptId", attempt.getId());
+        reponse.put("challengeId", challenge.getId());
+        reponse.put("timeLimit", challenge.getTimeLimit());
+        reponse.put("questions", questions.stream().map(this::questionSansReponse).toList());
+        return Response.ok(reponse).build();
+    }
+
     @POST
     @Path("/arena/submit")
     public Response submitArena(Map<String, Object> body) {
@@ -267,6 +310,21 @@ public class SoloResource {
         if (body == null) {
             throw new BadRequestException("Corps de requête manquant");
         }
+
+        if (body.get("attemptId") != null) {
+            Long attemptId = Long.valueOf(body.get("attemptId").toString());
+            Map<Long, String> parsedAnswers = new HashMap<>();
+            Object rawAnswers = body.get("answers");
+            if (rawAnswers instanceof Map<?, ?> answersMap) {
+                for (Map.Entry<?, ?> entry : answersMap.entrySet()) {
+                    if (entry.getKey() == null || entry.getValue() == null) continue;
+                    parsedAnswers.put(Long.valueOf(entry.getKey().toString()), entry.getValue().toString());
+                }
+            }
+            Attempt attempt = gameService.submitArenaAnswers(userId, attemptId, parsedAnswers);
+            return Response.ok(resultatTentative(attempt)).build();
+        }
+
         int shieldsHit = entier(body, "shieldsHit");
         int crystalsHit = entier(body, "crystalsHit");
         int trapsHit = entier(body, "trapsHit");
@@ -278,7 +336,7 @@ public class SoloResource {
 
         GameResult result = arenaService.evaluate(shieldsHit, crystalsHit, trapsHit, timeSeconds);
         Challenge challenge = premierDefiActif(Challenge.ChallengeType.ARENA,
-                com.mysterycity.entity.Progression.Location.ARENE);
+                Progression.Location.ARENE);
         Attempt attempt = gameService.submitArenaResult(
                 userId, challenge.getId(), result.getScore(), (int) timeSeconds);
 
@@ -287,7 +345,6 @@ public class SoloResource {
         return Response.ok(reponse).build();
     }
 
-    /** Extrait un entier positif ou nul d'un corps JSON (400 si absent/invalide). */
     private int entier(Map<String, Object> body, String cle) {
         Object v = body.get(cle);
         if (!(v instanceof Number)) {
@@ -296,14 +353,9 @@ public class SoloResource {
         return ((Number) v).intValue();
     }
 
-    /**
-     * POST /api/solo/{gameType}/submit — termine une tentative (usage générique).
-     * Corps : {"attemptId": 123}
-     */
     @POST
     @Path("/{gameType}/submit")
     public Response submitGame(@PathParam("gameType") String gameType, Map<String, Object> body) {
-        // m3 : valider gameType pour éviter des routes parasites
         if (gameType == null || gameType.isBlank()) {
             throw new BadRequestException("gameType requis");
         }
@@ -328,10 +380,6 @@ public class SoloResource {
         return Response.ok(resultatTentative(termine)).build();
     }
 
-    // ------------------------------------------------------------------
-    // Helpers
-    // ------------------------------------------------------------------
-
     private Question.QuestionCategory parserCategorie(String category) {
         if (category == null || category.isBlank()) {
             throw new BadRequestException("category requis");
@@ -343,11 +391,19 @@ public class SoloResource {
         }
     }
 
-    /**
-     * Retourne le premier défi actif d'un type, en préférant un lieu si fourni.
-     */
+    private Question.QuestionCategory parserCategorieOuDefaut(String category) {
+        if (category == null || category.isBlank()) {
+            return Question.QuestionCategory.CULTURE;
+        }
+        try {
+            return Question.QuestionCategory.valueOf(category.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return Question.QuestionCategory.CULTURE;
+        }
+    }
+
     private Challenge premierDefiActif(Challenge.ChallengeType type,
-                                       com.mysterycity.entity.Progression.Location lieuPrefere) {
+                                       Progression.Location lieuPrefere) {
         List<Challenge> candidats = challengeDAO.findByType(type).stream()
                 .filter(c -> Boolean.TRUE.equals(c.getActive()))
                 .toList();
@@ -363,16 +419,12 @@ public class SoloResource {
         return candidats.get(0);
     }
 
-    /** Mémorise en cache les questions IA (id synthétique négatif) de la tentative. */
     private void mettreEnCacheSiIA(Long attemptId, List<Question> questions) {
         List<Question> ia = questions.stream()
                 .filter(q -> q.getId() != null && q.getId() < 0).toList();
         if (!ia.isEmpty()) cacheQuestionsIA.put(String.valueOf(attemptId), ia);
     }
 
-    /**
-     * Sérialise une question SANS la bonne réponse (sécurité).
-     */
     private Map<String, Object> questionSansReponse(Question q) {
         Map<String, Object> m = new HashMap<>();
         m.put("id", q.getId());
@@ -380,7 +432,6 @@ public class SoloResource {
         m.put("category", q.getCategory().name());
         m.put("difficulty", q.getDifficulty().name());
         m.put("points", q.getPoints());
-        // Les énigmes n'ont pas de QCM : on n'expose options que si renseignées
         boolean aOptions = !"-".equals(q.getOptionA()) || !"-".equals(q.getOptionB())
                 || !"-".equals(q.getOptionC()) || !"-".equals(q.getOptionD());
         if (aOptions) {

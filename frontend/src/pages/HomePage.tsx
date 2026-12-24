@@ -1,60 +1,82 @@
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Compass, Sparkles, ShieldAlert, KeyRound } from 'lucide-react';
+import {
+    ArrowRight,
+    BookOpen,
+    Brain,
+    KeyRound,
+    ShieldAlert,
+    Sparkles,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function HomePage() {
     const { user } = useAuth();
 
     return (
-        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '2.5rem 1.25rem' }}>
-            <div
+        <div style={{ maxWidth: 1180, margin: '0 auto', padding: '2.5rem 1.25rem 3.5rem' }}>
+            {/* Hero principal */}
+            <section
                 className="mc-card"
                 style={{
+                    padding: '2.4rem',
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                    gap: '2rem',
-                    padding: '2rem',
+                    gap: '2.25rem',
                     alignItems: 'center',
+                    marginBottom: '2.25rem',
                 }}
             >
-                <motion.div
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.45 }}
-                >
+                <div>
                     <div
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: 6,
-                            padding: '0.35rem 0.8rem',
+                            gap: 7,
+                            padding: '0.35rem 0.85rem',
                             borderRadius: 999,
                             background: 'rgba(245, 197, 66, 0.14)',
                             border: '1px solid rgba(245, 197, 66, 0.35)',
                             color: '#f5c542',
                             fontSize: '0.82rem',
-                            fontWeight: 600,
+                            fontWeight: 700,
                             marginBottom: '1rem',
                         }}
                     >
-                        <Sparkles size={14} /> Une ville. Des énigmes. Une progression.
+                        <Sparkles size={14} /> Apprendre autrement. Explorer. Progresser.
                     </div>
 
-                    <h1 style={{ fontSize: '2.5rem', lineHeight: 1.15, margin: '0 0 1rem' }}>
+                    <h1
+                        style={{
+                            margin: '0 0 0.85rem',
+                            fontSize: 'clamp(2rem, 3.6vw, 2.75rem)',
+                            lineHeight: 1.18,
+                        }}
+                    >
                         Explorez <span style={{ color: '#f5c542' }}>Mystery City</span>
                     </h1>
 
-                    <p style={{ color: '#cbd5e1', lineHeight: 1.65, margin: '0 0 1.75rem', fontSize: '1.02rem' }}>
-                        Débloquez les lieux de la ville, relevez des défis solo renouvelés à chaque partie, démasquez
-                        les traîtres entre amis ou contre l&apos;IA, et coopérez dans l&apos;Escape Room pour gagner de
-                        l&apos;XP et grimper au classement.
+                    <p
+                        style={{
+                            margin: '0 0 1.65rem',
+                            color: '#cbd5e1',
+                            fontSize: '1.02rem',
+                            lineHeight: 1.65,
+                        }}
+                    >
+                        Une ville interactive conçue pour <strong>apprendre en s&apos;amusant</strong> :
+                        choisissez librement les domaines que vous voulez maîtriser en solo,
+                        développez votre raisonnement face au Traître et renforcez votre
+                        communication dans l&apos;Escape Room coopérative.
                     </p>
 
-                    <div style={{ display: 'flex', gap: '0.9rem', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap' }}>
                         {user ? (
-                            <Link to="/city" className="mc-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                                <Compass size={18} /> Entrer dans la ville
+                            <Link
+                                to="/city"
+                                className="mc-btn"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                            >
+                                Entrer dans la ville <ArrowRight size={17} />
                             </Link>
                         ) : (
                             <>
@@ -67,62 +89,158 @@ export function HomePage() {
                             </>
                         )}
                     </div>
-                </motion.div>
+                </div>
 
-                <motion.div
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.5 }}
-                    style={{ textAlign: 'center' }}
+                <div
+                    style={{
+                        borderRadius: 16,
+                        overflow: 'hidden',
+                        border: '1px solid rgba(245, 197, 66, 0.28)',
+                        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
+                    }}
                 >
                     <img
-                        src="/images/02_accueil_fille_chateau.png"
-                        alt="Mystery City"
+                        src="/images/02_hero_illustration_accueil.png"
+                        alt="Illustration Mystery City"
                         style={{
                             width: '100%',
-                            maxHeight: 440,
+                            height: '100%',
+                            maxHeight: 330,
                             objectFit: 'cover',
-                            borderRadius: 14,
-                            border: '1px solid rgba(245, 197, 66, 0.3)',
+                            display: 'block',
                         }}
                     />
-                </motion.div>
-            </div>
+                </div>
+            </section>
 
-            <div
+            {/* Section pédagogique : Apprendre de différentes manières */}
+            <section style={{ marginBottom: '2rem' }}>
+                <div style={{ marginBottom: '1.25rem' }}>
+                    <h2 style={{ margin: '0 0 0.35rem', fontSize: '1.55rem' }}>
+                        Une pédagogie <span style={{ color: '#f5c542' }}>active &amp; variée</span>
+                    </h2>
+                    <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.96rem' }}>
+                        Chaque lieu de Mystery City mobilise une manière différente d&apos;apprendre et de progresser.
+                    </p>
+                </div>
+
+                <div
+                    style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                        gap: '1.2rem',
+                    }}
+                >
+                    {/* Carte 1 : Solo */}
+                    <div className="mc-card" style={{ padding: '1.4rem' }}>
+                        <div
+                            style={{
+                                width: 42,
+                                height: 42,
+                                borderRadius: 12,
+                                background: 'rgba(56, 189, 248, 0.14)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                marginBottom: '0.9rem',
+                            }}
+                        >
+                            <BookOpen size={21} color="#38bdf8" />
+                        </div>
+                        <h3 style={{ margin: '0 0 0.45rem', fontSize: '1.12rem' }}>
+                            Défis Solo · Savoirs sur mesure
+                        </h3>
+                        <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.92rem', lineHeight: 1.55 }}>
+                            Choisissez librement vos thématiques (programmation, langues, culture générale,
+                            sciences...) et apprenez par des quiz dynamiques, du memory, des énigmes et
+                            des défis chronométrés.
+                        </p>
+                    </div>
+
+                    {/* Carte 2 : Le Traître */}
+                    <div className="mc-card" style={{ padding: '1.4rem' }}>
+                        <div
+                            style={{
+                                width: 42,
+                                height: 42,
+                                borderRadius: 12,
+                                background: 'rgba(245, 197, 66, 0.14)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                marginBottom: '0.9rem',
+                            }}
+                        >
+                            <ShieldAlert size={21} color="#f5c542" />
+                        </div>
+                        <h3 style={{ margin: '0 0 0.45rem', fontSize: '1.12rem' }}>
+                            Le Traître · Raisonnement &amp; Esprit critique
+                        </h3>
+                        <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.92rem', lineHeight: 1.55 }}>
+                            Apprenez à analyser les indices, repérer les contradictions, déduire et
+                            argumenter vos hypothèses face à d&apos;autres joueurs ou à l&apos;IA.
+                        </p>
+                    </div>
+
+                    {/* Carte 3 : Escape Room */}
+                    <div className="mc-card" style={{ padding: '1.4rem' }}>
+                        <div
+                            style={{
+                                width: 42,
+                                height: 42,
+                                borderRadius: 12,
+                                background: 'rgba(139, 92, 246, 0.16)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                marginBottom: '0.9rem',
+                            }}
+                        >
+                            <KeyRound size={21} color="#a78bfa" />
+                        </div>
+                        <h3 style={{ margin: '0 0 0.45rem', fontSize: '1.12rem' }}>
+                            Escape Room · Communication &amp; Coopération
+                        </h3>
+                        <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.92rem', lineHeight: 1.55 }}>
+                            Travaillez en équipe, partagez vos indices privés, écoutez les autres et
+                            coordonnez vos efforts pour résoudre les énigmes collectives.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            {/* Bandeau de progression */}
+            <section
+                className="mc-card"
                 style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                    gap: '1.25rem',
-                    marginTop: '1.75rem',
+                    padding: '1.35rem 1.65rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '1rem',
                 }}
             >
-                <div className="mc-card" style={{ padding: '1.35rem' }}>
-                    <Compass color="#f5c542" size={24} />
-                    <h3 style={{ margin: '0.7rem 0 0.4rem' }}>Niveau 1 · Explorer (Solo)</h3>
-                    <p style={{ color: '#94a3b8', margin: 0, fontSize: '0.92rem', lineHeight: 1.5 }}>
-                        Quiz, Memory, Énigmes logiques et Arène chronométrée dans la Bibliothèque, la Forêt, le
-                        Laboratoire et l&apos;Arène.
-                    </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                    <Brain size={24} color="#f5c542" />
+                    <div>
+                        <strong style={{ display: 'block', fontSize: '1rem' }}>
+                            Une progression étape par étape
+                        </strong>
+                        <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
+                            Chaque lieu débloqué vous fait passer de la découverte individuelle à la déduction puis à la coopération.
+                        </span>
+                    </div>
                 </div>
 
-                <div className="mc-card" style={{ padding: '1.35rem' }}>
-                    <ShieldAlert color="#f5c542" size={24} />
-                    <h3 style={{ margin: '0.7rem 0 0.4rem' }}>Niveau 2 · Le Traître</h3>
-                    <p style={{ color: '#94a3b8', margin: 0, fontSize: '0.92rem', lineHeight: 1.5 }}>
-                        6 à 10 joueurs (humains ou IA) : enquêtez, débattez dans le chat et votez pour exclure les
-                        traîtres.
-                    </p>
-                </div>
-
-                <div className="mc-card" style={{ padding: '1.35rem' }}>
-                    <KeyRound color="#f5c542" size={24} />
-                    <h3 style={{ margin: '0.7rem 0 0.4rem' }}>Niveau 3 · Escape Room</h3>
-                    <p style={{ color: '#94a3b8', margin: 0, fontSize: '0.92rem', lineHeight: 1.5 }}>
-                        3 à 5 joueurs : combinez vos indices privés et résolvez les énigmes avant la fin du chrono.
-                    </p>
-                </div>
-            </div>
+                <Link
+                    to={user ? '/city' : '/register'}
+                    className="mc-btn"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                    {user ? 'Continuer l’aventure' : 'Commencer à apprendre'} <ArrowRight size={16} />
+                </Link>
+            </section>
         </div>
     );
 }

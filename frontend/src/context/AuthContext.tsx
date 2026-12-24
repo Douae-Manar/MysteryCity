@@ -1,93 +1,129 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { apiFetch } from '../api/client';
-import { ReconnectingWebSocket } from '../api/wsClient';
 
-export interface UserProfile {
-    id: number;
+export interface AuthUser {
+    id?: number | string;
     username?: string;
-    pseudo?: string;
     email?: string;
     role?: string;
+    level?: number;
     totalXp?: number;
     xp?: number;
-    level?: number;
-    niveau?: number;
     lightMode?: boolean;
+    guest?: boolean;
 }
 
 interface AuthContextValue {
-    user: UserProfile | null;
+    user: AuthUser | null;
+    isGuest: boolean;
+    isAdmin: boolean;
     loading: boolean;
-    refreshUser: () => Promise<UserProfile | null>;
-    login: (username: string, password: string) => Promise<void>;
-    register: (username: string, email: string, password: string) => Promise<void>;
+    login: (identifier: string, password: string) => Promise<void>;
+    loginAsGuest: () => void;
     logout: () => Promise<void>;
+    refreshUser: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-    const [user, setUser] = useState<UserProfile | null>(null);
+const GUEST_KEY = 'mc_guest_mode';
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+    const [user, setUser] = useState<AuthUser | null>(null);
+    const [isGuest, setIsGuest] = useState<boolean>(() => localStorage.getItem(GUEST_KEY) === '1');
     const [loading, setLoading] = useState(true);
 
-    const refreshUser = async (): Promise<UserProfile | null> => {
+    const refreshUser = async () => {
         try {
-            const me = await apiFetch<UserProfile>('/me');
-            setUser(me);
-            return me;
+            const data = await apiFetch<AuthUser>('/auth/me');
+            if (data && (data.id || data.username || data.email)) {
+                localStorage.removeItem(GUEST_KEY);
+                setIsGuest(false);
+                let lightMode: boolean | undefined;
+                try {
+                    const settings = await apiFetch<{ lightMode?: boolean }>('/settings');
+                    lightMode = settings?.lightMode;
+                } catch {
+                    // paramètres indisponibles
+                }
+                setUser({
+                    ...data,
+                    xp: data.xp ?? data.totalXp ?? 0,
+                    lightMode,
+                });
+                return;
+            }
         } catch {
-            setUser(null);
-            return null;
-        } finally {
-            setLoading(false);
+            // session absente
         }
+        localStorage.removeItem(GUEST_KEY);
+        setIsGuest(false);
+        setUser(null);
     };
 
     useEffect(() => {
-        refreshUser();
+        refreshUser().finally(() => setLoading(false));
     }, []);
 
-    useEffect(() => {
-        if (!user?.id) return;
-        const ws = new ReconnectingWebSocket(
-            `/ws/notifications/${user.id}`,
-            (msg) => {
-                if (msg?.type === 'notification' || msg?.message) {
-                    toast.info(msg.message || msg.title || 'Nouvelle notification !');
-                }
-                refreshUser();
-            }
-        );
-        return () => ws.close();
-    }, [user?.id]);
-
-    const login = async (username: string, password: string) => {
+    const login = async (identifier: string, password: string) => {
         await apiFetch('/auth/login', {
             method: 'POST',
-            body: JSON.stringify({ username, password }),
+            body: JSON.stringify({
+                identifier,
+                username: identifier,
+                email: identifier,
+                password,
+            }),
         });
+        localStorage.removeItem(GUEST_KEY);
+        setIsGuest(false);
         await refreshUser();
     };
 
-    const register = async (username: string, email: string, password: string) => {
-        await apiFetch('/auth/register', {
-            method: 'POST',
-            body: JSON.stringify({ username, email, password }),
+    const loginAsGuest = () => {
+        localStorage.setItem(GUEST_KEY, '1');
+        setIsGuest(true);
+        setUser({
+            id: 'guest',
+            username: 'Visiteur',
+            role: 'VISITOR',
+            level: 1,
+            xp: 0,
+            guest: true,
         });
-        await refreshUser();
     };
 
     const logout = async () => {
         try {
             await apiFetch('/auth/logout', { method: 'POST' });
-        } finally {
-            setUser(null);
+        } catch {
+            // ignore
         }
+        localStorage.removeItem(GUEST_KEY);
+        setIsGuest(false);
+        setUser(null);
     };
 
+    const isAdmin = Boolean(
+        !isGuest &&
+        user &&
+        (String(user.role || '').toUpperCase() === 'ADMIN' ||
+            String(user.username || '').toLowerCase() === 'admin')
+    );
+
     return (
-        <AuthContext.Provider value={{ user, loading, refreshUser, login, register, logout }}>
+        <AuthContext.Provider
+            value={{
+                user,
+                isGuest,
+                isAdmin,
+                loading,
+                login,
+                loginAsGuest,
+                logout,
+                refreshUser,
+            }}
+        >
             {children}
         </AuthContext.Provider>
     );
@@ -95,8 +131,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
     const ctx = useContext(AuthContext);
-    if (!ctx) {
-        throw new Error('useAuth doit être utilisé dans AuthProvider');
-    }
+    if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
     return ctx;
 }

@@ -11,8 +11,8 @@ import com.mysterycity.service.AuthService;
 import com.mysterycity.util.PasswordUtil;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.transaction.Transactional;
 import jakarta.servlet.http.HttpSession;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -22,13 +22,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * AuthResource — API REST d'authentification.
- * Routes publiques (whitelist du filtre) : register, login, logout,
- * forgot-password, reset-password, oauth.
- * Le profil connecté est exposé par ProfilResource (GET /api/me).
- * La session est le cookie JSESSIONID géré par le bean UtilisateurSession.
- */
 @Path("/auth")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
@@ -52,9 +45,6 @@ public class AuthResource {
     @Inject
     private LoginThrottle loginThrottle;
 
-    // ==================================================================
-    // POST /api/auth/register — inscription compte local
-    // ==================================================================
     @POST
     @Path("/register")
     public Response register(Map<String, Object> body) {
@@ -86,36 +76,28 @@ public class AuthResource {
         try {
             saved = authService.register(user);
         } catch (jakarta.persistence.PersistenceException e) {
-            // Race existsBy → create : une inscription concurrente a pris
-            // le username/email entre le check et l'INSERT (contrainte
-            // unique). On re-vérifie pour distinguer d'une vraie erreur BDD.
             if (userDAO.existsByUsername(username) || userDAO.existsByEmail(email)) {
                 return erreur(Response.Status.CONFLICT, "username_ou_email_pris");
             }
             throw e;
         }
         session.connecter(saved);
-        // Attribut lu par le filtre des pages JSP (session unique partagée)
         HttpSession http = httpRequest.getSession();
-        httpRequest.changeSessionId(); // anti session-fixation
+        httpRequest.changeSessionId();
         http.setAttribute(SessionUser.SESSION_ATTRIBUTE, SessionUser.from(saved));
-        // Enregistrement pour l'authentification des WebSockets (/ws/*)
         WsAuth.connecter(http, saved);
         return Response.status(Response.Status.CREATED).entity(resumeUser(saved)).build();
     }
 
-    // ==================================================================
-    // POST /api/auth/login — connexion compte local (email ou pseudo)
-    // ==================================================================
     @POST
     @Path("/login")
     @Transactional
     public Response login(Map<String, Object> body) {
-        String identifiant = texte(body, "username") != null ? texte(body, "username")
+        String identifiant = texte(body, "identifier") != null ? texte(body, "identifier")
+                : texte(body, "username") != null ? texte(body, "username")
                 : texte(body, "email");
         String password = texte(body, "password");
 
-        // Anti brute-force : trop d'échecs depuis cette IP ou sur ce compte → 429
         String ip = httpRequest.getRemoteAddr();
         if (loginThrottle.estBloque(ip, identifiant)) {
             return Response.status(429)
@@ -130,21 +112,39 @@ public class AuthResource {
             return erreur(Response.Status.UNAUTHORIZED, "identifiants_invalides");
         }
         loginThrottle.reinitialiser(ip, identifiant);
-        // Anti session-fixation : nouvel id de session après login
         HttpSession ancienne = httpRequest.getSession(false);
         if (ancienne != null) httpRequest.changeSessionId();
         userDAO.updateLastLogin(user.get());
         session.connecter(user.get());
         HttpSession http = httpRequest.getSession();
         http.setAttribute(SessionUser.SESSION_ATTRIBUTE, SessionUser.from(user.get()));
-        // Enregistrement pour l'authentification des WebSockets (/ws/*)
         WsAuth.connecter(http, user.get());
         return Response.ok(resumeUser(user.get())).build();
     }
 
-    // ==================================================================
-    // POST /api/auth/logout — déconnexion
-    // ==================================================================
+    @GET
+    @Path("/me")
+    public Response me() {
+        User u = session.getUtilisateur();
+        if (u == null) {
+            HttpSession http = httpRequest.getSession(false);
+            SessionUser su = http != null
+                    ? (SessionUser) http.getAttribute(SessionUser.SESSION_ATTRIBUTE)
+                    : null;
+            if (su == null) {
+                return erreur(Response.Status.UNAUTHORIZED, "non_authentifie");
+            }
+            Map<String, Object> fallback = new HashMap<>();
+            fallback.put("id", su.getId());
+            fallback.put("username", su.getUsername());
+            fallback.put("email", su.getEmail());
+            fallback.put("role", su.getRole());
+            fallback.put("totalXp", 0);
+            return Response.ok(fallback).build();
+        }
+        return Response.ok(resumeUser(u)).build();
+    }
+
     @POST
     @Path("/logout")
     public Response logout() {
@@ -154,9 +154,6 @@ public class AuthResource {
         return Response.noContent().build();
     }
 
-    // ==================================================================
-    // POST /api/auth/forgot-password — demande de reset (anti-énumération)
-    // ==================================================================
     @POST
     @Path("/forgot-password")
     public Response forgotPassword(Map<String, Object> body) {
@@ -165,11 +162,6 @@ public class AuthResource {
 
         Map<String, Object> reponse = new HashMap<>();
         reponse.put("message", "Si un compte existe avec cet email, un lien de réinitialisation a été envoyé.");
-        // Pas de service email en dev : on expose le lien pour les tests.
-        // FAIL-SAFE : le jeton n'est exposé QUE si l'environnement est
-        // explicitement dev/test/local — toute autre valeur (prod, absent,
-        // inconnu) masque le lien. Un APP_ENV oublié ne doit jamais
-        // divulguer un jeton de réinitialisation valide.
         String env = EnvConfig.get(null, "app.env", "prod");
         boolean envDev = "dev".equalsIgnoreCase(env) || "test".equalsIgnoreCase(env)
                 || "local".equalsIgnoreCase(env) || "development".equalsIgnoreCase(env);
@@ -180,9 +172,6 @@ public class AuthResource {
         return Response.ok(reponse).build();
     }
 
-    // ==================================================================
-    // POST /api/auth/reset-password — applique le nouveau mot de passe
-    // ==================================================================
     @POST
     @Path("/reset-password")
     public Response resetPassword(Map<String, Object> body) {
@@ -194,11 +183,6 @@ public class AuthResource {
         return Response.ok(Map.of("message", "Mot de passe réinitialisé. Vous pouvez vous connecter.")).build();
     }
 
-    // ==================================================================
-    // Interne
-    // ==================================================================
-
-    /** Résumé public d'un utilisateur (jamais le hash du mot de passe). */
     private Map<String, Object> resumeUser(User u) {
         Map<String, Object> m = new HashMap<>();
         m.put("id", u.getId());

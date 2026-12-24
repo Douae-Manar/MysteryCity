@@ -6,10 +6,16 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/mysterycity': {
+      '/mysterycity/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+        secure: false,
+      },
+      '/mysterycity/ws': {
+        target: 'http://localhost:8080',
         ws: true,
+        changeOrigin: true,
+        secure: false,
       },
     },
   },

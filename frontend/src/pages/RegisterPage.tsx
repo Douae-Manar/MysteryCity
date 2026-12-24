@@ -1,126 +1,151 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { Lock, Mail, Sparkles, UserPlus } from 'lucide-react';
+import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { ApiError } from '../api/client';
 
 export function RegisterPage() {
-    const { register } = useAuth();
+    const { refreshUser } = useAuth();
     const navigate = useNavigate();
-
     const [username, setUsername] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [errorMsg, setErrorMsg] = useState<string | null>(null);
-    const [submitting, setSubmitting] = useState(false);
+    const [errorDetail, setErrorDetail] = useState<string | null>(null);
+    const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
-        setErrorMsg(null);
-
-        if (username.trim().length < 3) {
-            setErrorMsg('Le pseudo doit contenir au moins 3 caractères.');
-            return;
-        }
-        if (!email.includes('@')) {
-            setErrorMsg('Veuillez entrer une adresse e-mail valide.');
-            return;
-        }
-        if (password.length < 6) {
-            setErrorMsg('Le mot de passe doit contenir au moins 6 caractères.');
-            return;
-        }
-
-        setSubmitting(true);
+        setErrorDetail(null);
+        setLoading(true);
         try {
-            await register(username.trim(), email.trim(), password);
-            toast.success('Compte créé avec succès !');
-            navigate('/city', { replace: true });
+            await apiFetch('/auth/register', {
+                method: 'POST',
+                body: JSON.stringify({
+                    username: username.trim(),
+                    email: email.trim(),
+                    password,
+                }),
+            });
+            await refreshUser();
+            toast.success('Compte créé');
+            navigate('/city');
         } catch (err) {
-            if (err instanceof ApiError && err.status === 409) {
-                setErrorMsg('Ce pseudo ou cette adresse e-mail est déjà utilisé.');
-            } else if (err instanceof ApiError) {
-                setErrorMsg(err.message);
-            } else {
-                setErrorMsg('Impossible de contacter le serveur.');
-            }
+            const msg =
+                err instanceof ApiError
+                    ? `(${err.status}) ${err.message}`
+                    : 'Inscription impossible';
+            setErrorDetail(msg);
+            toast.error(msg);
         } finally {
-            setSubmitting(false);
+            setLoading(false);
         }
     };
 
     return (
-        <div style={{ maxWidth: 440, margin: '3rem auto', padding: '0 1.25rem' }}>
-            <div className="mc-card" style={{ padding: '2rem' }}>
-                <h2 style={{ margin: '0 0 0.4rem', fontSize: '1.6rem' }}>Inscription</h2>
-                <p style={{ color: '#94a3b8', margin: '0 0 1.5rem', fontSize: '0.92rem' }}>
-                    Créez votre profil pour commencer l&apos;aventure Mystery City.
-                </p>
+        <div
+            style={{
+                minHeight: 'calc(100vh - 64px)',
+                backgroundImage: `linear-gradient(rgba(5, 9, 22, 0.72), rgba(5, 9, 22, 0.88)), url('/01_ville_fantasy_vue_generale.png')`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '2rem 1rem',
+            }}
+        >
+            <div
+                className="mc-card"
+                style={{
+                    width: '100%',
+                    maxWidth: 460,
+                    padding: '2rem',
+                    background: 'rgba(9, 14, 30, 0.92)',
+                    border: '1px solid rgba(245, 197, 66, 0.35)',
+                }}
+            >
+                <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
+                    <img
+                        src="/01_logo_mystery_city.png"
+                        alt="Mystery City"
+                        style={{ width: 96, height: 96, objectFit: 'contain', margin: '0 auto 0.5rem', display: 'block', borderRadius: 14 }}
+                    />
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#f5c542', fontSize: '0.8rem', fontWeight: 700 }}>
+                        <Sparkles size={14} /> NOUVEL EXPLORATEUR
+                    </div>
+                    <h1 style={{ margin: '0.3rem 0 0.2rem', fontSize: '1.7rem' }}>Inscription</h1>
+                </div>
 
-                {errorMsg && (
+                {errorDetail && (
                     <div
                         style={{
-                            background: 'rgba(239, 68, 68, 0.15)',
-                            border: '1px solid rgba(239, 68, 68, 0.45)',
-                            color: '#fca5a5',
-                            padding: '0.75rem 0.9rem',
+                            marginBottom: '0.9rem',
+                            padding: '0.65rem 0.85rem',
                             borderRadius: 10,
-                            marginBottom: '1rem',
-                            fontSize: '0.9rem',
+                            background: 'rgba(239, 68, 68, 0.16)',
+                            border: '1px solid rgba(239, 68, 68, 0.5)',
+                            color: '#fecaca',
+                            fontSize: '0.85rem',
                         }}
                     >
-                        {errorMsg}
+                        {errorDetail}
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                    <div>
-                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.88rem', color: '#cbd5e1' }}>
-                            Pseudo
-                        </label>
+                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.9rem' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#cbd5e1' }}>
+              <UserPlus size={15} /> Pseudo
+            </span>
                         <input
                             className="mc-input"
                             type="text"
+                            required
+                            pattern="[A-Za-z0-9_-]{3,50}"
                             value={username}
                             onChange={(e) => setUsername(e.target.value)}
                             placeholder="ex. manar_douae"
                         />
-                    </div>
+                    </label>
 
-                    <div>
-                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.88rem', color: '#cbd5e1' }}>
-                            Adresse e-mail
-                        </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.9rem' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#cbd5e1' }}>
+              <Mail size={15} /> Adresse e-mail
+            </span>
                         <input
                             className="mc-input"
                             type="email"
+                            required
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            placeholder="manar@exemple.com"
+                            placeholder="nom@exemple.com"
                         />
-                    </div>
+                    </label>
 
-                    <div>
-                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.88rem', color: '#cbd5e1' }}>
-                            Mot de passe (min. 6 caractères)
-                        </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.9rem' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#cbd5e1' }}>
+              <Lock size={15} /> Mot de passe
+            </span>
                         <input
                             className="mc-input"
                             type="password"
+                            required
+                            minLength={6}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="••••••••"
                         />
-                    </div>
+                    </label>
 
-                    <button type="submit" className="mc-btn" disabled={submitting} style={{ marginTop: '0.3rem' }}>
-                        {submitting ? 'Création du compte...' : 'Créer mon compte'}
+                    <button type="submit" className="mc-btn" disabled={loading}>
+                        {loading ? 'Création...' : 'Créer mon compte'}
                     </button>
                 </form>
 
-                <p style={{ marginTop: '1.25rem', marginBottom: 0, fontSize: '0.88rem', color: '#94a3b8', textAlign: 'center' }}>
-                    Déjà inscrit ?{' '}
-                    <Link to="/login" style={{ color: '#f5c542', fontWeight: 600 }}>
+                <p style={{ textAlign: 'center', margin: '1.15rem 0 0', color: '#94a3b8', fontSize: '0.9rem' }}>
+                    Déjà un compte ?{' '}
+                    <Link to="/login" style={{ color: '#f5c542', fontWeight: 700 }}>
                         Se connecter
                     </Link>
                 </p>
