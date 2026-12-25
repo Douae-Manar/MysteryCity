@@ -119,7 +119,9 @@ public class CityResource {
             // se débloque en terminant la précédente. L'admin peut forcer
             // le déblocage (deblocage_admin) ou le blocage (blocage_admin,
             // qui prime sur tout).
-            boolean debloque = location == Progression.Location.BIBLIOTHEQUE
+            // Le compte admin n'est pas soumis à la règle de séquence.
+            boolean debloque = admin
+                    || location == Progression.Location.BIBLIOTHEQUE
                     || precedentTermine
                     || deblocageDAO.estDebloque(userId, location.name());
             // Le blocage admin prime sur TOUT, y compris une zone déjà terminée.
@@ -158,7 +160,9 @@ public class CityResource {
         level2.put("game", "Le Traître");
 
         boolean niveau1Termine = ORDRE_LIEUX.stream().allMatch(l -> lieuTermine(userId, l));
-        boolean niveau2Debloque = niveau1Termine || deblocageDAO.estDebloque(userId, "TRAITOR");
+        boolean niveau2Debloque = admin
+                || niveau1Termine
+                || deblocageDAO.estDebloque(userId, "TRAITOR");
         boolean niveau2Bloque = blocageDAO.estBloque(userId, "TRAITOR");
         if (niveau2Bloque) {
             niveau2Debloque = false;
@@ -180,7 +184,8 @@ public class CityResource {
         level3.put("name", "Collaborer");
         level3.put("game", "Escape Room");
 
-        boolean debloque = gameSessionDAO.hasCompletedSession(userId, GameSession.GameType.TRAITOR)
+        boolean debloque = admin
+                || gameSessionDAO.hasCompletedSession(userId, GameSession.GameType.TRAITOR)
                 || deblocageDAO.estDebloque(userId, "ESCAPE_ROOM");
         boolean bloque = blocageDAO.estBloque(userId, "ESCAPE_ROOM");
         if (bloque) {

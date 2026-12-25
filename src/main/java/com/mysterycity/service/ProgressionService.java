@@ -173,6 +173,12 @@ public class ProgressionService {
             return false;
         }
 
+        // Le compte admin n'est pas soumis à la règle de séquence :
+        // il peut lancer n'importe quel défi pour tester le jeu.
+        if (user.getRole() == User.UserRole.ADMIN) {
+            return true;
+        }
+
         // Déblocage manuel accordé par l'admin : la zone du défi est
         // accessible même si les étapes précédentes ne sont pas terminées.
         if (ch.get().getLocation() != null
