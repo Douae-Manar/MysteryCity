@@ -1,0 +1,13 @@
+# Configuration OAuth Google — copier en oauth.properties avec les vraies
+# valeurs en local. NE PAS committer les secrets.
+# Sur l'hebergement : variables d'environnement
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI,
+#   APP_FRONTEND_URL (mapping via EnvConfig).
+
+google.client.id=
+google.client.secret=
+google.redirect.uri=http://localhost:8080/mysterycity/api/auth/oauth/google/callback
+google.scope=openid email profile
+
+# URL du frontend React (redirection apres connexion OAuth)
+app.frontend.url=http://localhost:5173

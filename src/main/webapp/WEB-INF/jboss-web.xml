@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    ============================================================================
+    jboss-web.xml — Configuration spécifique WildFly
+    ============================================================================
+    Rôle :
+      - Définir le contexte racine de l'application : /mysterycity
+        (URL complète : http://localhost:8080/mysterycity/...)
+      - Indiquer la datasource JNDI utilisée par JPA (voir persistence.xml).
+    ============================================================================
+-->
+<jboss-web xmlns="http://www.jboss.com/xml/ns/javaee"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="http://www.jboss.com/xml/ns/javaee
+                               http://www.jboss.org/j2ee/schema/jboss-web_12_0.xsd"
+           version="12.0">
+
+    <!-- L'application est servie sous /mysterycity -->
+    <context-root>/mysterycity</context-root>
+
+    <!-- Référence à la datasource MySQL configurée dans WildFly
+         (console d'administration => Configuration => Subsystems => Datasources)
+         JNDI name : java:/MysqlDS -->
+    <resource-ref>
+        <res-ref-name>jdbc/MysqlDS</res-ref-name>
+        <res-type>javax.sql.DataSource</res-type>
+        <jndi-name>java:/MysqlDS</jndi-name>
+    </resource-ref>
+</jboss-web>

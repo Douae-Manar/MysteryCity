@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    ============================================================================
+    web.xml — Descripteur de déploiement (backend API-only)
+    ============================================================================
+    L'application est un backend pur : API REST (/api/*, JAX-RS) et
+    WebSocket (/ws/*). Le frontend est externe (projet séparé) — aucune
+    page JSP, servlet ou filtre de page n'est déclarée ici.
+
+    Conservé :
+      - <distributable/> : sessions HTTP répliquées entre nœuds (cluster
+        WildFly/Infinispan). L'attribut "loggedUser" stocke un
+        com.mysterycity.bean.SessionUser (DTO Serializable, aucun secret).
+      - <session-config> : timeout + cookie JSESSIONID HttpOnly (Secure à
+        activer en production HTTPS).
+    ============================================================================
+-->
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
+                             https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
+         version="6.0"
+         metadata-complete="false">
+
+    <!-- Cluster : sessions HTTP réplicables entre nœuds WildFly.
+         L'état des salles WebSocket (/ws/rooms) est en mémoire du nœud —
+         le load balancer DOIT appliquer une affinité par code de salle
+         (hash cohérent sur l'URI). Configs prêtes : deploy/haproxy.cfg et
+         deploy/nginx.conf. -->
+    <distributable/>
+
+    <!-- ====================================================================
+         Sécurité de la session (cookie JSESSIONID HttpOnly)
+         ==================================================================== -->
+    <session-config>
+        <session-timeout>30</session-timeout>
+        <cookie-config>
+            <http-only>true</http-only>
+            <secure>false</secure>  <!-- passer à true en production HTTPS -->
+        </cookie-config>
+    </session-config>
+</web-app>

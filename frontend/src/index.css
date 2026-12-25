@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+:root {
+    --mc-bg: #050916;
+    --mc-card: #0b1226;
+    --mc-gold: #f5c542;
+    --mc-text: #f8fafc;
+    --mc-muted: #94a3b8;
+}
+
+html,
+body,
+#root {
+    min-height: 100%;
+    margin: 0;
+    background: var(--mc-bg);
+    color: var(--mc-text);
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+.mc-card {
+    border-radius: 18px;
+    border: 1px solid rgba(245, 197, 66, 0.24);
+    background: var(--mc-card);
+}
+
+.mc-input {
+    width: 100%;
+    padding: 0.72rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.mc-input:focus {
+    border-color: #f5c542;
+}
+
+.mc-btn {
+    padding: 0.72rem 1.15rem;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #f5c542, #eab308);
+    color: #090d1a;
+    font-weight: 800;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.mc-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.mc-btn-secondary {
+    padding: 0.7rem 1.1rem;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.82);
+    color: #f8fafc;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.mc-btn-secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}

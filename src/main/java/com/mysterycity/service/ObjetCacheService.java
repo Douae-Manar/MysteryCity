@@ -1,0 +1,140 @@
+package com.mysterycity.service;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * ============================================================================
+ * ObjetCacheService — Jeu « chasse aux objets cachés » du Laboratoire.
+ * ============================================================================
+ * Chaque partie = une scène (fond du laboratoire) sur laquelle sont disséminés
+ * des objets camouflés (emoji). Le joueur clique pour les trouver.
+ *
+ * Les sessions vivent en MÉMOIRE uniquement (comme le contenu IA) : positions
+ * et objets trouvés sont contrôlés par le serveur — le client ne peut pas
+ * truquer le nombre d'objets trouvés.
+ * ============================================================================
+ */
+@ApplicationScoped
+public class ObjetCacheService {
+
+    /** Durée officielle d'une partie (secondes) — courte pour la difficulté */
+    public static final int DUREE_PARTIE = 60;
+
+    /** Nombre d'objets à cacher par partie — élevé = recherche difficile */
+    public static final int NB_OBJETS = 10;
+
+    /** Thème « laboratoire » : paires emoji / nom affiché au joueur. */
+    private static final String[][] CATALOGUE = {
+            {"🧪", "fiole"}, {"⚗️", "alambic"}, {"🔬", "microscope"},
+            {"🧫", "boîte de Pétri"}, {"🦠", "microbe"}, {"💊", "pilule"},
+            {"🩺", "stéthoscope"}, {"🔭", "télescope"}, {"🧬", "ADN"},
+            {"🗝️", "vieille clé"}, {"📜", "parchemin"}, {"🕷️", "araignée"},
+            {"🐀", "souris"}, {"🧀", "fromage"}, {"🧂", "sel"}, {"📓", "cahier"},
+            {"✏️", "crayon"}, {"🖊️", "stylo"}, {"📎", "trombone"}, {"🖇️", "chaine"},
+    };
+
+    /** Objet caché : identifiant, émoji, nom et position en % de la scène. */
+    public record ObjetCache(String id, String emoji, String nom, double x, double y) { }
+
+    /** Session de jeu : utilisateur, objets, trouvés, expiration. */
+    public static class SessionObjets {
+        public Long userId;
+        public Instant expireLe;
+        public List<ObjetCache> objets = new ArrayList<>();
+        public Set<String> trouves = ConcurrentHashMap.newKeySet();
+    }
+
+    private final Map<String, SessionObjets> sessions = new ConcurrentHashMap<>();
+    private final SecureRandom random = new SecureRandom();
+
+    /**
+     * Démarre une partie : pioche NB_OBJETS objets du catalogue à des
+     * positions aléatoires (8-92 % horizontal, 12-82 % vertical pour rester
+     * dans la zone de scène visible).
+     * @return sessionId + payload public (objets avec positions pour le rendu)
+     */
+    public Map<String, Object> demarrer(Long userId) {
+        purgerSessionsExpirees();
+
+        // Mélange le catalogue et pioche les objets
+        List<String[]> catalogue = new ArrayList<>(List.of(CATALOGUE));
+        java.util.Collections.shuffle(catalogue, random);
+
+        SessionObjets session = new SessionObjets();
+        session.userId = userId;
+        session.expireLe = Instant.now().plusSeconds(DUREE_PARTIE + 120);
+
+        List<Map<String, Object>> objetsPublics = new ArrayList<>();
+        for (int i = 0; i < NB_OBJETS && i < catalogue.size(); i++) {
+            String[] paire = catalogue.get(i);
+            ObjetCache obj = new ObjetCache(
+                    UUID.randomUUID().toString().substring(0, 8),
+                    paire[0], paire[1],
+                    5 + random.nextDouble() * 90,    // x : 5 % → 95 %
+                    8 + random.nextDouble() * 80);  // y : 8 % → 88 %
+            session.objets.add(obj);
+            objetsPublics.add(Map.of(
+                    "id", obj.id(),
+                    "emoji", obj.emoji(),
+                    "nom", obj.nom(),
+                    "x", obj.x(),
+                    "y", obj.y()));
+        }
+
+        String sessionId = UUID.randomUUID().toString();
+        sessions.put(sessionId, session);
+
+        Map<String, Object> reponse = new LinkedHashMap<>();
+        reponse.put("sessionId", sessionId);
+        reponse.put("durationSeconds", DUREE_PARTIE);
+        reponse.put("objects", objetsPublics);
+        return reponse;
+    }
+
+    /**
+     * Marque un objet comme trouvé. Contrôlé serveur : session valide,
+     * non expirée, objet existant et pas déjà trouvé.
+     * @return true si la trouvaille est enregistrée
+     */
+    public boolean trouver(Long userId, String sessionId, String objetId) {
+        SessionObjets session = sessions.get(sessionId);
+        if (session == null || !session.userId.equals(userId)
+                || Instant.now().isAfter(session.expireLe)) {
+            return false;
+        }
+        boolean existe = session.objets.stream().anyMatch(o -> o.id().equals(objetId));
+        if (!existe) return false;
+        return session.trouves.add(objetId);
+    }
+
+    /**
+     * Résultat final d'une partie : lit l'état serveur (nb trouvés) —
+     * le client ne fournit JAMAIS le score.
+     * @return int[]{trouves, total} ou null si session invalide
+     */
+    public int[] etatFinal(Long userId, String sessionId) {
+        SessionObjets session = sessions.get(sessionId);
+        if (session == null || !session.userId.equals(userId)
+                || Instant.now().isAfter(session.expireLe.plusSeconds(60))) {
+            return null;
+        }
+        int trouves = session.trouves.size();
+        sessions.remove(sessionId);
+        return new int[]{trouves, session.objets.size()};
+    }
+
+    /** Supprime les sessions expirées (appel léger à chaque démarrage). */
+    private void purgerSessionsExpirees() {
+        Instant maintenant = Instant.now();
+        sessions.values().removeIf(s -> maintenant.isAfter(s.expireLe));
+    }
+}
