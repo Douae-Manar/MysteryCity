@@ -218,7 +218,7 @@ function BuildingSprite({
                             userSelect: 'none',
                         }}
                     >
-                        {`${isLocked ? '🔒 ' : isCompleted ? '✔ ' : ''}${zone.label}${isCompleted ? ' — Terminé' : ''}`}
+                        {`${isLocked ? '🔒 ' : isCompleted ? '✔ ' : ''}${zone.label}`}
                     </div>
                 </Html>
             </Billboard>
@@ -372,7 +372,7 @@ function City3DScene({
                          onArriveTarget,
                      }: {
     zones: ZoneConfig[];
-    resolveStatus: (key: string, idx: number) => string;
+    resolveStatus: (key: string) => string;
     avatarSrc: string;
     avatarColor: string;
     targetPos: [number, number, number] | null;
@@ -388,11 +388,11 @@ function City3DScene({
 
             <GroundPlane />
 
-            {zones.map((zone, idx) => (
+            {zones.map((zone) => (
                 <BuildingSprite
                     key={zone.key}
                     zone={zone}
-                    status={resolveStatus(zone.key, idx)}
+                    status={resolveStatus(zone.key)}
                     onSelect={onBuildingClick}
                 />
             ))}
@@ -464,48 +464,38 @@ export function CityPage() {
         localStorage.setItem('mc_avatar_id', id);
     };
 
-    const resolveStatus = (key: string, index: number): string => {
+    const resolveStatus = (key: string): string => {
         if (isGuest) return 'AVAILABLE';
 
-        // Niveaux 2 & 3 : le statut réel vient de /api/city (levels.level2/3)
-        // via les items synthétiques — plus de COMPLETED forcé.
-
-        const aliases: Record<string, string[]> = {
-            QUIZ: ['QUIZ', 'BIBLIOTHEQUE', 'LIBRARY'],
-            MEMORY: ['MEMORY', 'FORET', 'FOREST'],
-            LOGIC: ['LOGIC', 'ENIGME', 'LABORATOIRE', 'LAB'],
-            ARENA: ['ARENA', 'ARENE'],
-            TRAITOR: ['TRAITOR', 'TRAITRE'],
-            ESCAPE_ROOM: ['ESCAPE_ROOM', 'ESCAPE'],
+        // Matching précis par location exacte (BIBLIOTHEQUE, LABORATOIRE, FORET, ARENE)
+        // pour éviter les faux positifs de tokens flous.
+        const locationByKey: Record<string, string> = {
+            QUIZ: 'BIBLIOTHEQUE',
+            MEMORY: 'FORET',
+            LOGIC: 'LABORATOIRE',
+            ARENA: 'ARENE',
+            TRAITOR: 'TRAITOR',
+            ESCAPE_ROOM: 'ESCAPE_ROOM',
         };
 
-        const tokens = aliases[key] ?? [key];
+        const targetLocation = locationByKey[key];
         const match = cityItems.find((item) => {
-            const hay = `${item.gameType || ''} ${item.location || ''} ${item.name || ''} ${item.title || ''}`
-                .toUpperCase()
-                .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, '');
-            return tokens.some((t) => hay.includes(t));
+            const loc = (item.location || '').toUpperCase();
+            return loc === targetLocation;
         });
 
         if (match) {
             // LOCKED en premier : un jeu bloqué par l'admin reste bloqué
             // même s'il a déjà été terminé (completed=true).
             if (match.status === 'LOCKED' || match.unlocked === false) return 'LOCKED';
-            if (match.status === 'COMPLETED' || match.completed) return 'COMPLETED';
-            if (match.status === 'AVAILABLE' || match.unlocked) return 'AVAILABLE';
+            // COMPLETED SEULEMENT si completed=true strict (jamais status=COMPLETED)
+            if (match.completed === true) return 'COMPLETED';
+            // AVAILABLE sinon (débloqué mais pas terminé)
+            return 'AVAILABLE';
         }
 
-        if (cityItems.length === 0) {
-            return index === 0 ? 'AVAILABLE' : 'LOCKED';
-        }
-
-        const prevKey = DEFAULT_ZONES[index - 1]?.key;
-        if (prevKey) {
-            const prevStatus = resolveStatus(prevKey, index - 1);
-            if (prevStatus !== 'COMPLETED') return 'LOCKED';
-        }
-        return index === 0 ? 'AVAILABLE' : 'LOCKED';
+        // Fallback : pas de match → LOCKED par défaut
+        return 'LOCKED';
     };
 
     const handleBuildingClick = (zone: ZoneConfig, status: string) => {
@@ -685,8 +675,8 @@ export function CityPage() {
                         gap: '1.35rem',
                     }}
                 >
-                    {DEFAULT_ZONES.map((zone, index) => {
-                        const status = resolveStatus(zone.key, index);
+                    {DEFAULT_ZONES.map((zone) => {
+                        const status = resolveStatus(zone.key);
                         const isLocked = !isGuest && status === 'LOCKED';
                         const isCompleted = !isGuest && status === 'COMPLETED';
 
