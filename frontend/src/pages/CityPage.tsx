@@ -485,12 +485,12 @@ export function CityPage() {
         });
 
         if (match) {
-            // LOCKED en premier : un jeu bloqué par l'admin reste bloqué
-            // même s'il a déjà été terminé (completed=true).
-            if (match.status === 'LOCKED' || match.unlocked === false) return 'LOCKED';
-            // COMPLETED SEULEMENT si completed=true strict (jamais status=COMPLETED)
-            if (match.completed === true) return 'COMPLETED';
-            // AVAILABLE sinon (débloqué mais pas terminé)
+            // Le status backend fait foi (il intègre déjà le blocage admin
+            // et la règle « terminé ») : LOCKED > COMPLETED > AVAILABLE.
+            // NB : une zone terminée a unlocked=false côté API — ne pas
+            // utiliser unlocked seul, sinon les jeux finis restent LOCKED.
+            if (match.status === 'LOCKED') return 'LOCKED';
+            if (match.completed === true || match.status === 'COMPLETED') return 'COMPLETED';
             return 'AVAILABLE';
         }
 
