@@ -1513,27 +1513,38 @@ function ContenuTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             <Card style={{ borderColor: 'rgba(245,197,66,0.3)' }}>
-                <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    <strong>Modèle IA-first :</strong> en partie, tous les jeux génèrent leur contenu
-                    <strong> à la volée par IA</strong> (questions, objets cachés, énigmes — jamais stockés).
-                    Ce qui est géré ici part en <strong>BD</strong> et ne sert <strong>qu'en secours si l'IA est KO</strong>.
+                <p style={{ margin: '0 0 0.5rem', fontSize: '0.9rem', color: '#f5c542', fontWeight: 600 }}>
+                    ⚠ Ce que tu gères ici = le contenu de SECOURS en BD — jamais le contenu principal des parties.
+                </p>
+                <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', fontSize: '0.82rem', lineHeight: 1.6 }}>
+                    <div style={{ flex: 1, minWidth: 240, background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.3)', borderRadius: 8, padding: '0.6rem 0.8rem' }}>
+                        <strong style={{ color: '#34d399' }}>✅ En jeu (cas normal)</strong><br />
+                        <span style={{ color: '#cbd5e1' }}>Au lancement de chaque partie, <strong>l'IA génère le contenu à la volée</strong> : questions du Quiz, objets cachés, énigmes de l'Escape Room, thème Memory… → <strong>rien n'est stocké en BD</strong>, chaque partie est différente.</span>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 240, background: 'rgba(245,197,66,0.08)', border: '1px solid rgba(245,197,66,0.3)', borderRadius: 8, padding: '0.6rem 0.8rem' }}>
+                        <strong style={{ color: '#f5c542' }}>🗄️ Si l'IA est KO</strong><br />
+                        <span style={{ color: '#cbd5e1' }}>Le jeu bascule sur <strong>ce que tu gères dans cette page</strong> : les questions/objets/énigmes <strong>ACTIFS en BD</strong> sont piochés à la place. Inactifs = jamais utilisés.</span>
+                    </div>
+                </div>
+                <p style={{ margin: '0.6rem 0 0', fontSize: '0.8rem', color: '#94a3b8' }}>
+                    En résumé : <strong>générer ici</strong> = remplir la réserve de secours · <strong>activer</strong> = l'ajouter à la réserve · les jeux ne la touchent que si l'IA ne répond pas.
                 </p>
             </Card>
             <div>
                 <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    📚 Bibliothèque — Quiz Culture G
+                    📚 Bibliothèque — Quiz Culture G <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>(questions de secours)</span>
                 </h3>
                 <QuestionsTab types={TYPES_QUIZ} />
             </div>
             <div>
                 <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    🧪 Laboratoire — Objets Cachés & Puzzle
+                    🧪 Laboratoire — Objets Cachés & Puzzle <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>(objets de secours)</span>
                 </h3>
                 <ObjetsCacheTab />
             </div>
             <div>
                 <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    🗝️ Escape Room
+                    🗝️ Escape Room <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>(énigmes de secours)</span>
                 </h3>
                 <EnigmesTab />
             </div>
