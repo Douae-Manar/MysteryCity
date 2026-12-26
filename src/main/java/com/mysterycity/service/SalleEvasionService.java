@@ -125,21 +125,43 @@ public class SalleEvasionService {
     }
 
     /**
-     * Tire NB_ENIGMES énigmes (catalogue BDD, complété par l'IA si le
-     * catalogue est insuffisant) et les copie dans la session.
+     * Tire NB_ENIGMES énigmes et les copie dans la session.
+     * L'IA génère les énigmes à la volée (fraîches à chaque partie) ;
+     * le catalogue BDD ne sert que de secours si l'IA est indisponible
+     * ou insuffisante — avec exclusion des énigmes des parties récentes.
      * Les indices sont répartis entre TOUS les joueurs humains : chacun
      * reçoit au moins un indice — aucun spectateur (BK-13).
      */
     private void genererEnigmes(GameSession session) {
         int nbEnigmes = regles.entier("nb_enigmes_escape");
-        List<Enigme> catalogue = new ArrayList<>(enigmeDAO.findActives());
-        Collections.shuffle(catalogue);
+        List<Enigme> catalogue = new ArrayList<>();
 
-        // Catalogue insuffisant → l'IA complète au lieu de bloquer la partie
-        if (catalogue.size() < nbEnigmes && generateurIA.disponible()) {
-            List<String> vues = catalogue.stream().map(Enigme::getTitle).toList();
-            catalogue.addAll(generateurIA.genererEnigmesEscape(
-                    nbEnigmes - catalogue.size(), vues));
+        // 1) IA d'abord : énigmes fraîches à chaque partie
+        if (generateurIA.disponible()) {
+            catalogue.addAll(generateurIA.genererEnigmesEscape(nbEnigmes + 2, List.of()));
+        }
+
+        // 2) Secours BDD si l'IA est indisponible/insuffisante
+        if (catalogue.size() < nbEnigmes) {
+            Set<String> deja = new HashSet<>();
+            catalogue.forEach(e -> deja.add(e.getTitle()));
+            List<Enigme> bd = new ArrayList<>(enigmeDAO.findActives());
+            // Fenêtres dégressives (5 → 2 → 0 sessions) : si le catalogue
+            // filtré ne suffit pas, on élargit jusqu'à tout le catalogue.
+            for (int fenetre : new int[]{5, 2, 0}) {
+                Set<String> recentes = fenetre == 0
+                        ? Set.of() : enigmeDAO.findTitresSessionsRecents(fenetre);
+                List<Enigme> filtre = bd.stream()
+                        .filter(e -> !recentes.contains(e.getTitle())
+                                && !deja.contains(e.getTitle()))
+                        .toList();
+                if (filtre.size() + catalogue.size() >= nbEnigmes || fenetre == 0) {
+                    bd = new ArrayList<>(filtre);
+                    break;
+                }
+            }
+            Collections.shuffle(bd);
+            catalogue.addAll(bd);
         }
         if (catalogue.isEmpty()) {
             throw new IllegalStateException("Aucune énigme disponible");

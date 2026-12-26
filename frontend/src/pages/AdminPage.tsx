@@ -963,8 +963,8 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     Les questions <strong>actives</strong> ici sont la <strong>réserve en base</strong> : elles ne tombent en jeu
                     <strong> que si l'IA de jeu ne répond pas</strong>. Les <strong>inactives</strong> (générées par IA via « Générer »)
                     attendent ta relecture : bonne → <strong>Activer</strong> ; mauvaise → laisse inactive ou supprime.
-                    Le badge <strong>IA</strong> identifie les questions générées par IA — la maintenance autocomplète
-                    aussi le défi à 10 questions actives toutes les 6 h.
+                    Le badge <strong>IA</strong> identifie les questions générées par IA — la maintenance garde
+                    juste <strong>3 questions actives</strong> par défi comme secours, toutes les 6 h.
                 </p>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
@@ -1142,8 +1142,9 @@ function EnigmesTab() {
         <div>
             <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
                 <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    Gère les <strong>énigmes de l'Escape Room</strong> — contrairement aux questions, celles-ci sont
-                    <strong> piochées directement en jeu</strong> : <strong>Active</strong> = utilisée dans les parties ·
+                    Gère les <strong>énigmes de l'Escape Room</strong> — en partie, l'IA génère les énigmes
+                    <strong> à la volée</strong> (nouvelles à chaque partie). Ce catalogue n'est qu'un
+                    <strong> secours si l'IA est KO</strong> : <strong>Active</strong> = utilisable en secours ·
                     <strong> Inactive</strong> = mise de côté · tu peux aussi <strong>supprimer</strong>.
                 </p>
             </Card>
@@ -1450,9 +1451,9 @@ function ObjetsCacheTab() {
         <div>
             <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
                 <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    Le jeu <strong>Objets Cachés</strong> pioche <strong>10 objets au hasard</strong> dans ce catalogue
-                    à chaque partie — l'emoji est caché sur la scène, le joueur doit le trouver.
-                    Ajoute tes propres objets ou retire ceux que tu n'aimes pas.
+                    En partie, l'IA génère les objets à cacher <strong>à la volée</strong> avec un thème variable
+                    (nouvelles chasses à chaque partie). Ce catalogue n'est qu'un <strong>secours si l'IA est KO</strong> :
+                    le jeu pioche <strong>10 objets</strong> dedans. Ajoute tes propres objets ou retire ceux que tu n'aimes pas.
                 </p>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>

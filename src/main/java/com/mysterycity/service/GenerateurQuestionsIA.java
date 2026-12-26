@@ -257,6 +257,65 @@ public class GenerateurQuestionsIA {
     }
 
     // ------------------------------------------------------------------
+    // Objets Cachés — objets emoji générés à la volée (thème variable)
+    // ------------------------------------------------------------------
+
+    // Noms d'objets déjà servis (anti-répétition, borné à 300)
+    private final java.util.Set<String> objetsCachesServis =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Génère des objets à cacher pour le jeu « Objets Cachés » : paires
+     * emoji + nom, avec un thème qui varie à chaque partie.
+     * @param nombre Nombre d'objets demandés (on en demande plus pour
+     *               absorber les doublons/invalides)
+     * @param nomsDejaVus Noms à ne pas reproposer dans CETTE partie
+     * @return Liste de paires {emoji, nom} — vide si IA indisponible
+     */
+    public List<String[]> genererObjetsCaches(int nombre, List<String> nomsDejaVus) {
+        if (!disponible()) return List.of();
+        try {
+            String interdits = nomsDejaVus.isEmpty() ? "" :
+                    "\nNE REPROPOSE PAS ces objets : " + String.join(" | ", nomsDejaVus);
+            String prompt = """
+                    Tu es le générateur de contenu du jeu vidéo Mystery City.
+                    La ville est un lieu mysterious plein de secrets (bibliothèque,
+                    forêt, laboratoire, arène). Invente UN thème original pour une
+                    chasse aux objets cachés (exemples de style : "ustensiles de
+                    laboratoire", "reliques antiques", "outils de détective",
+                    "bestiaire fantastique", "instrument de musique ancien").
+                    Génère %d objets à cacher, en rapport avec le thème.
+                    RÈGLES STRICTES :
+                    - chaque objet = UN émoji Unicode + UN nom court en français (max 4 mots)
+                    - émojis variés et reconnaissables, jamais deux fois le même émoji
+                    - objets plausibles à cacher dans une scène, pas de concepts abstraits
+                    %s%s
+                    Réponds UNIQUEMENT avec un tableau JSON, sans texte autour :
+                    [{"emoji":"...","nom":"..."},...]
+                    """.formatted(nombre,
+                    interdits,
+                    objetsCachesServis.isEmpty() ? "" :
+                    "\nObjets déjà utilisés dans des parties précédentes (varie le thème et les objets) : "
+                            + String.join(" | ",
+                                    List.copyOf(objetsCachesServis).stream().limit(80).toList()));
+            JsonArray brutes = clientIA.extraireJson(clientIA.demander(prompt, 0.9));
+            List<String[]> result = new ArrayList<>();
+            for (int i = 0; i < brutes.size() && result.size() < nombre; i++) {
+                JsonObject o = brutes.getJsonObject(i);
+                String emoji = o.getString("emoji", "").trim();
+                String nom = o.getString("nom", "").trim();
+                if (emoji.isEmpty() || nom.isEmpty() || nom.length() > 60) continue;
+                result.add(new String[]{emoji, nom});
+                if (objetsCachesServis.size() >= 300) objetsCachesServis.clear();
+                objetsCachesServis.add(nom.toLowerCase());
+            }
+            return result;
+        } catch (Exception e) {
+            return List.of(); // IA indisponible → le service retombe sur la BD
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Memory — plateau à thème (paires inédits)
     // ------------------------------------------------------------------
 

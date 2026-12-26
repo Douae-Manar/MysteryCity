@@ -62,30 +62,41 @@ public class ObjetCacheService {
     @Inject
     private ObjetCacheItemDAO objetCacheItemDAO;
 
+    @Inject
+    private GenerateurQuestionsIA generateurIA;
+
     private final Map<String, SessionObjets> sessions = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
 
     /**
-     * Démarre une partie : pioche NB_OBJETS objets du catalogue à des
-     * positions aléatoires (8-92 % horizontal, 12-82 % vertical pour rester
-     * dans la zone de scène visible).
+     * Démarre une partie : l'IA génère les objets à cacher à la volée
+     * (thème variable à chaque partie). La table objets_cache n'est
+     * qu'un secours si l'IA est indisponible, puis le catalogue codé
+     * en dur en dernier recours.
      * @return sessionId + payload public (objets avec positions pour le rendu)
      */
     public Map<String, Object> demarrer(Long userId) {
         purgerSessionsExpirees();
 
-        // Catalogue depuis la BD (géré par l'admin) ; secours codé en dur
-        // uniquement si la table est vide.
-        List<String[]> catalogue = new ArrayList<>();
-        try {
-            for (ObjetCacheItem item : objetCacheItemDAO.findAll()) {
-                catalogue.add(new String[]{item.getEmoji(), item.getNom()});
+        // 1) IA d'abord : objets frais à chaque partie
+        List<String[]> catalogue = generateurIA.genererObjetsCaches(
+                NB_OBJETS + 4, List.of());
+
+        // 2) Secours : catalogue BD géré par l'admin
+        if (catalogue.size() < NB_OBJETS) {
+            List<String[]> bd = new ArrayList<>();
+            try {
+                for (ObjetCacheItem item : objetCacheItemDAO.findAll()) {
+                    bd.add(new String[]{item.getEmoji(), item.getNom()});
+                }
+            } catch (Exception e) {
+                bd.clear();
             }
-        } catch (Exception e) {
-            catalogue.clear();
-        }
-        if (catalogue.isEmpty()) {
-            catalogue = new ArrayList<>(List.of(CATALOGUE_SECOURS));
+            if (catalogue.isEmpty() && bd.isEmpty()) {
+                bd = new ArrayList<>(List.of(CATALOGUE_SECOURS));
+            }
+            java.util.Collections.shuffle(bd, random);
+            catalogue.addAll(bd);
         }
         java.util.Collections.shuffle(catalogue, random);
 

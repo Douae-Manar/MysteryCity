@@ -54,8 +54,10 @@ public class PlanificateurSalles {
     private static final int DUREE_LOBBY_MINUTES = 30;   // TB-01
     private static final int DUREE_FIN_MINUTES = 10;     // TB-11
 
-    // Maintenance catalogue : seuils et plafonds par passage (quotas IA)
-    private static final int MIN_QUESTIONS_PAR_DEFI = 10;
+    // Maintenance catalogue : la BD ne garde qu'un MINIMUM de secours
+    // (~3 questions par défi) — le contenu de jeu est généré par IA
+    // à la volée ; ces questions ne servent que si l'IA est KO.
+    private static final int MIN_QUESTIONS_PAR_DEFI = 3;
     private static final int PLAFOND_QUESTIONS = 30;
     private static final int PLAFOND_ENIGMES = 10;
     private static final double SEUIL_NOTE_ALERTE = 3.0;
