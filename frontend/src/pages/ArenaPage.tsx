@@ -8,8 +8,11 @@ import { useCityStatus } from '../hooks/useCityStatus';
 import { LockedZone } from '../components/LockedZone';
 import { GameRating } from '../components/GameRating';
 
-// Règles serveur (ArenaService) : 30 s — bouclier +7, cristal +12, piège -10.
+// Règles serveur (ArenaService) : bouclier +7, cristal +12, piège -10.
+// La durée est chargée depuis le défi (challenge.timeLimit, réglable par
+// l'admin) — 30 s par défaut, bornée à 60 s (contrôle anti-triche serveur).
 const GAME_SECONDS = 30;
+const GAME_SECONDS_MAX = 60;
 const TARGET_LIFETIME_MS = 1500;
 const SPAWN_INTERVAL_MS = 420;
 
@@ -79,6 +82,8 @@ export function ArenaPage() {
     const [phase, setPhase] = useState<'ready' | 'playing' | 'done'>('ready');
     const [targets, setTargets] = useState<ArenaTarget[]>([]);
     const [secondsLeft, setSecondsLeft] = useState(GAME_SECONDS);
+    // Durée effective de la partie (challenge.timeLimit admin, 10-60 s)
+    const gameSecondsRef = useRef(GAME_SECONDS);
     const [shieldsHit, setShieldsHit] = useState(0);
     const [crystalsHit, setCrystalsHit] = useState(0);
     const [trapsHit, setTrapsHit] = useState(0);
@@ -98,6 +103,19 @@ export function ArenaPage() {
         const id = localStorage.getItem('mc_avatar_id') || 'avatar_01';
         return AVATAR_MAP[id] ?? AVATAR_MAP.avatar_01;
     }, []);
+
+    // Durée de l'épreuve : challenge.timeLimit de l'Arène (admin → Règles).
+    useEffect(() => {
+        if (isGuest) return;
+        apiFetch<Array<{ timeLimit?: number | null }>>('/solo/challenges?location=ARENE')
+            .then((chs) => {
+                const tl = chs?.[0]?.timeLimit;
+                if (typeof tl === 'number' && tl >= 10) {
+                    gameSecondsRef.current = Math.min(GAME_SECONDS_MAX, tl);
+                }
+            })
+            .catch(() => { /* défaut 30 s */ });
+    }, [isGuest]);
 
     const submitResult = useCallback(
         async (shields: number, crystals: number, traps: number, elapsed: number) => {
@@ -141,7 +159,7 @@ export function ArenaPage() {
         setShieldsHit(0);
         setCrystalsHit(0);
         setTrapsHit(0);
-        setSecondsLeft(GAME_SECONDS);
+        setSecondsLeft(gameSecondsRef.current);
         setResult(null);
         setPhase('playing');
     }, [isGuest]);
@@ -172,9 +190,9 @@ export function ArenaPage() {
             const now = Date.now();
             setTargets((prev) => prev.filter((t) => now - t.bornAt < TARGET_LIFETIME_MS));
             const elapsed = (now - startRef.current) / 1000;
-            const left = Math.max(0, GAME_SECONDS - Math.floor(elapsed));
+            const left = Math.max(0, gameSecondsRef.current - Math.floor(elapsed));
             setSecondsLeft(left);
-            if (elapsed >= GAME_SECONDS) {
+            if (elapsed >= gameSecondsRef.current) {
                 window.clearInterval(tick);
                 window.clearInterval(spawnTimer);
                 const finalTargets = targets;
@@ -244,7 +262,7 @@ export function ArenaPage() {
                         <ArrowLeft size={16} /> Retour à la ville
                     </Link>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#fb923c', fontSize: '0.85rem', fontWeight: 700, background: 'rgba(20,10,8,0.85)', padding: '0.35rem 0.8rem', borderRadius: 999, border: '1px solid rgba(251,146,60,0.45)' }}>
-                        <Flame size={15} /> ARÈNE · {phase === 'playing' ? secondsLeft + 's' : GAME_SECONDS + 's'}
+                        <Flame size={15} /> ARÈNE · {phase === 'playing' ? secondsLeft + 's' : gameSecondsRef.current + 's'}
                     </div>
                 </div>
 
@@ -374,7 +392,7 @@ export function ArenaPage() {
                                 <Skull size={16} /> Piège -10
                             </span>
                             <span style={{ color: '#94a3b8', marginLeft: 'auto' }}>
-                                Touchez un maximum de boucliers et cristaux en {GAME_SECONDS} s — évitez les pièges rouges !
+                                Touchez un maximum de boucliers et cristaux en {gameSecondsRef.current} s — évitez les pièges rouges !
                             </span>
                         </div>
 
@@ -390,7 +408,7 @@ export function ArenaPage() {
                         <Flame size={52} color="#fb923c" style={{ margin: '0 auto 0.75rem' }} />
                         <h2 style={{ margin: '0 0 0.6rem' }}>Arène des Réflexes</h2>
                         <p style={{ color: '#cbd5e1', maxWidth: 560, margin: '0 auto 1.5rem', lineHeight: 1.55 }}>
-                            30 secondes de frénésie : touchez les <strong style={{ color: '#fbbf24' }}>boucliers dorés</strong> (+7) et les{' '}
+                            {gameSecondsRef.current} secondes de frénésie : touchez les <strong style={{ color: '#fbbf24' }}>boucliers dorés</strong> (+7) et les{' '}
                             <strong style={{ color: '#67e8f9' }}>cristaux d&apos;azur</strong> (+12), mais fuyez les{' '}
                             <strong style={{ color: '#fca5a5' }}>pièges rouges</strong> (-10). Score maximum : 100, réussite à partir de 60.
                         </p>

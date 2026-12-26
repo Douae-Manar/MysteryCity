@@ -16,6 +16,7 @@ interface MemoryPair {
 interface MemoryPlateauResponse {
     theme?: string;
     paires?: MemoryPair[];
+    timeLimit?: number;
 }
 
 interface CardItem {
@@ -89,12 +90,13 @@ export function MemoryPage() {
 
     // Tire un nouveau plateau IA et l'applique (sauf si un chargement plus
     // récent a déjà pris le relais — anti-chevauchement).
-    const fetchNewDeck = async (isLatest: () => boolean) => {
+    // @returns la durée totale de la partie si le serveur l'indique.
+    const fetchNewDeck = async (isLatest: () => boolean): Promise<number | null> => {
         if (isGuest) {
-            if (!isLatest()) return;
+            if (!isLatest()) return null;
             setTheme('Aperçu Forêt');
             setDeck(buildDeck(FALLBACK_PAIRS));
-            return;
+            return null;
         }
 
         const fetchPlateau = () =>
@@ -110,17 +112,19 @@ export function MemoryPage() {
                 await new Promise((r) => setTimeout(r, 1500));
                 data = await fetchPlateau().catch(() => null);
             }
-            if (!isLatest()) return;
+            if (!isLatest()) return null;
             // 8 paires minimum : le backend exige 8 paires retournées
             // pour valider la forêt — un plateau plus petit ne pourrait
             // jamais faire gagner la partie.
             const pairs = Array.isArray(data?.paires) && data.paires.length >= 8 ? data.paires : FALLBACK_PAIRS;
             setTheme(data?.theme || 'Forêt des savoirs');
             setDeck(buildDeck(pairs));
+            return typeof data?.timeLimit === 'number' && data.timeLimit > 0 ? data.timeLimit : null;
         } catch {
-            if (!isLatest()) return;
+            if (!isLatest()) return null;
             setTheme('Forêt des savoirs');
             setDeck(buildDeck(FALLBACK_PAIRS));
+            return null;
         }
     };
 
@@ -141,7 +145,10 @@ export function MemoryPage() {
         accMatchedRef.current = 0;
         setLoadingPlateau(true);
         try {
-            await fetchNewDeck(isLatest);
+            const timeLimit = await fetchNewDeck(isLatest);
+            // Nouvelle partie : la durée totale vient du serveur
+            // (challenge.timeLimit, réglable par l'admin).
+            if (timeLimit != null && isLatest()) setTimeLeft(timeLimit);
         } finally {
             if (isLatest()) setLoadingPlateau(false);
         }

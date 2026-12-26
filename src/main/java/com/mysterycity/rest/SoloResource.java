@@ -213,6 +213,11 @@ public class SoloResource {
         if (plateau == null) {
             throw new NotFoundException("Plateau IA indisponible");
         }
+        // Durée totale de la partie Memory configurable par l'admin
+        // (challenge.timeLimit) — le frontend l'applique à son chrono.
+        Challenge memory = premierDefiActif(Challenge.ChallengeType.MEMORY, null);
+        plateau.put("timeLimit", memory.getTimeLimit() != null && memory.getTimeLimit() > 0
+                ? memory.getTimeLimit() : 90);
         return Response.ok(plateau).build();
     }
 
@@ -315,7 +320,15 @@ public class SoloResource {
     @Path("/hiddenobjects/start")
     public Response startHiddenObjects() {
         Long userId = utilisateurConnecte();
-        return Response.ok(objetCacheService.demarrer(userId)).build();
+        Map<String, Object> reponse = objetCacheService.demarrer(userId);
+        // Phase « Objets Cachés » : durée = challenge.timeLimit (admin),
+        // défaut 60 s — la phase Puzzle garde son propre chrono (60 s).
+        Challenge enigme = premierDefiActif(Challenge.ChallengeType.ENIGME,
+                com.mysterycity.entity.Progression.Location.LABORATOIRE);
+        if (enigme.getTimeLimit() != null && enigme.getTimeLimit() > 0) {
+            reponse.put("durationSeconds", enigme.getTimeLimit());
+        }
+        return Response.ok(reponse).build();
     }
 
     /**
