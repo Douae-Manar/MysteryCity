@@ -62,6 +62,7 @@ interface RoomState {
     puzzles?: RoomPuzzle[];
     traitresRestants?: number;
     traitorAllies?: Array<{ playerId?: number; name?: string }>;
+    voteResult?: any;
 }
 
 const AVATAR_MAP: Record<string, { label: string; src: string }> = {
@@ -165,6 +166,20 @@ export function MultiplayerPage() {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [roomStatus, currentPhase, room?.sessionId, room?.code]);
+
+    // Filet de sécurité : phase RESULT sans vote_result WS reçu
+    // (refresh/reconnexion pendant le résultat) → on récupère le vote
+    // depuis /etat qui expose le dernier round clôturé.
+    useEffect(() => {
+        const vr = room?.voteResult;
+        // round doit correspondre au round courant — /etat expose le
+        // DERNIER round clôturé, qui peut être le précédent en phase RESULT.
+        if (currentPhase === 'RESULT' && !voteResult && vr
+                && vr.round === room?.currentRound) {
+            setVoteResult(vr);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentPhase, voteResult, room?.voteResult]);
 
     // Compte à rebours du départ automatique : recalé sur la valeur
     // serveur à chaque /etat puis décrémenté chaque seconde côté client.

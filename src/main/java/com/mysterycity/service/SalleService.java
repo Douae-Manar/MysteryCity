@@ -3,6 +3,7 @@ package com.mysterycity.service;
 import com.mysterycity.dao.GameSessionDAO;
 import com.mysterycity.dao.NotificationDAO;
 import com.mysterycity.dao.SessionPlayerDAO;
+import com.mysterycity.dao.TraitorRoundDAO;
 import com.mysterycity.dao.UserDAO;
 import com.mysterycity.entity.*;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -39,6 +40,9 @@ public class SalleService {
     // rebours du départ automatique dans /etat pour le lobby.
     @Inject
     private LanceurAutoSalles lanceurAutoSalles;
+
+    @Inject
+    private TraitorRoundDAO traitorRoundDAO;
 
     private static final String CODE_CARACTERES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom aleatoire = new SecureRandom();
@@ -478,8 +482,57 @@ public class SalleService {
         }
         // Compte à rebours du départ automatique (null si non planifié)
         etat.put("departAutoDans", lanceurAutoSalles.secondesRestantesAvantDepart(s.getId()));
+        // Traître : dernier résultat de vote — permet au client de
+        // réafficher la phase RESULT même s'il a manqué le WS vote_result
+        // (refresh, reconnexion). Le rôle de l'exclu n'est exposé qu'une
+        // fois le vote clôturé (round COMPLETED — même règle que le WS).
+        if (s.getGameType() == GameSession.GameType.TRAITOR) {
+            Map<String, Object> voteResult = dernierVoteResultJson(s);
+            if (voteResult != null) etat.put("voteResult", voteResult);
+        }
         etat.put("players", s.getPlayers().stream().map(this::joueurJson).toList());
         return etat;
+    }
+
+    /**
+     * Reconstruit le vote_result du dernier round clôturé (status COMPLETED)
+     * pour /etat : round, exclu (+ rôle), égalité, voix par joueur.
+     * Retourne null si aucun vote n'est terminé.
+     */
+    private Map<String, Object> dernierVoteResultJson(GameSession s) {
+        TraitorRound dernier = traitorRoundDAO.findBySession(s.getId()).stream()
+                .filter(r -> r.getStatus() == TraitorRound.RoundStatus.COMPLETED)
+                .max(Comparator.comparing(TraitorRound::getRoundNumber))
+                .orElse(null);
+        if (dernier == null) return null;
+
+        Map<String, Object> msg = new HashMap<>();
+        msg.put("round", dernier.getRoundNumber());
+        msg.put("excludedPlayerId", dernier.getExcludedPlayerId());
+        msg.put("isTie", Boolean.TRUE.equals(dernier.getIsTie()));
+        // Rôle de l'exclu : public une fois le vote clôturé (comme le WS)
+        if (dernier.getExcludedPlayerId() != null) {
+            s.getPlayers().stream()
+                    .filter(p -> p.getId().equals(dernier.getExcludedPlayerId()))
+                    .findFirst()
+                    .ifPresent(p -> msg.put("excludedRole",
+                            p.getRole() != null ? p.getRole().name() : null));
+        }
+        // Détail des voix : [{voter, target}] + décompte par cible
+        List<Map<String, Object>> votes = new ArrayList<>();
+        Map<Long, Integer> voix = new HashMap<>();
+        for (TraitorVote v : dernier.getVotes()) {
+            Map<String, Object> vote = new HashMap<>();
+            vote.put("voter", v.getVoter() != null ? v.getVoter().getId() : null);
+            vote.put("target", v.getTarget() != null ? v.getTarget().getId() : null);
+            votes.add(vote);
+            if (v.getTarget() != null) {
+                voix.merge(v.getTarget().getId(), 1, Integer::sum);
+            }
+        }
+        msg.put("votes", votes);
+        msg.put("voteCounts", voix);
+        return msg;
     }
 
     /** Représentation JSON d'un joueur de room (sans son rôle — RG10). */
