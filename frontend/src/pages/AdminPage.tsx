@@ -224,9 +224,9 @@ function Kpi({ label, value, accent }: { label: string; value: ReactNode; accent
     );
 }
 
-function Badge({ children, color = '#38bdf8' }: { children: ReactNode; color?: string }) {
+function Badge({ children, color = '#38bdf8', title }: { children: ReactNode; color?: string; title?: string }) {
     return (
-        <span style={{
+        <span title={title} style={{
             display: 'inline-block', padding: '0.15rem 0.55rem', borderRadius: 999,
             fontSize: '0.72rem', fontWeight: 700, color,
             background: 'rgba(148, 163, 184, 0.12)', border: `1px solid ${color}55`,
@@ -388,7 +388,7 @@ function DashboardTab() {
                 <Kpi label="Joueurs" value={stats?.totalUsers ?? '—'} accent="#38bdf8" />
                 <Kpi label="Questions Quiz (BD)" value={stats?.totalQuestions ?? '—'} />
                 <Kpi label="Questions actives" value={stats?.questionsActives ?? '—'} accent="#22c55e" />
-                <Kpi label="Questions IA en attente" value={stats?.questionsGenereesIA ?? '—'} accent="#a78bfa" />
+                <Kpi label="Questions en attente (IA)" value={stats?.questionsGenereesIA ?? '—'} accent="#a78bfa" />
                 <Kpi label="Objets cachés" value={stats?.totalObjetsCache ?? '—'} accent="#34d399" />
                 <Kpi label="Énigmes Escape" value={stats?.totalEnigmes ?? '—'} />
                 <Kpi label="Sessions" value={stats?.totalSessions ?? '—'} />
@@ -1014,7 +1014,7 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     <select value={active} onChange={(e) => setActive(e.target.value)} style={inputStyle}>
                         <option value="">Tous états</option>
                         <option value="true">Actives</option>
-                        <option value="false">Inactives</option>
+                        <option value="false">En attente</option>
                     </select>
                     <button type="button" className="mc-btn-secondary" onClick={load} disabled={loading}>
                         <RefreshCw size={15} />
@@ -1048,7 +1048,7 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                                     <td style={tdStyle}>{q.difficulty ?? '—'}</td>
                                     <td style={tdStyle}>{q.challenge?.title ?? '—'}</td>
                                     <td style={tdStyle}>
-                                        <Badge color={q.active ? '#22c55e' : '#f87171'}>{q.active ? 'Active' : 'Inactive'}</Badge>
+                                        <Badge color={q.active ? '#22c55e' : '#f59e0b'} title={q.active ? 'Dans la réserve de secours' : 'En attente de ta décision : Activer ou Supprimer'}>{q.active ? 'Active' : 'En attente'}</Badge>
                                         {q.origine === 'GENEREE_IA' && (
                                             <span title="Générée par IA via l'espace admin">
                                                 <Badge color="#a78bfa">IA</Badge>
@@ -1174,7 +1174,7 @@ function EnigmesTab() {
                     <select value={active} onChange={(e) => setActive(e.target.value)} style={inputStyle}>
                         <option value="">Toutes</option>
                         <option value="true">Actives</option>
-                        <option value="false">Inactives</option>
+                        <option value="false">En attente</option>
                     </select>
                     <button type="button" className="mc-btn-secondary" onClick={load} disabled={loading}>
                         <RefreshCw size={15} />
@@ -1204,7 +1204,7 @@ function EnigmesTab() {
                                         {e.solution ?? '—'}
                                     </td>
                                     <td style={tdStyle}>
-                                        <Badge color={e.active ? '#22c55e' : '#f87171'}>{e.active ? 'Active' : 'Inactive'}</Badge>
+                                        <Badge color={e.active ? '#22c55e' : '#f59e0b'} title={e.active ? 'Dans la réserve de secours' : 'En attente de ta décision : Activer ou Supprimer'}>{e.active ? 'Active' : 'En attente'}</Badge>
                                     </td>
                                     <td style={tdStyle}>
                                         <div style={{ display: 'flex', gap: 4 }}>
