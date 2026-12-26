@@ -1150,7 +1150,7 @@ function EnigmesTab() {
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
                 <h3 style={{ margin: '0 0 0.8rem', color: '#f5c542', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Sparkles size={17} /> Génération IA du catalogue Énigmes (Escape Room)
+                    <Sparkles size={17} /> Générer des énigmes de secours (IA → BD)
                 </h3>
                 <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
                     <input value={genCount} onChange={(e) => setGenCount(e.target.value)} type="number" min={1} max={10} style={{ ...inputStyle, width: 80 }} title="Nombre (max 10)" />
@@ -1158,7 +1158,7 @@ function EnigmesTab() {
                         {generating ? 'Génération...' : 'Générer'}
                     </button>
                     <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                        Le serveur complète déjà le catalogue seul toutes les 6 h — ceci sert de renfort.
+                        Elles rejoignent la réserve BD (inactives) — utilisées en jeu uniquement si l'IA est KO.
                     </span>
                 </div>
             </Card>
@@ -1501,6 +1501,13 @@ function ObjetsCacheTab() {
 function ContenuTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            <Card style={{ borderColor: 'rgba(245,197,66,0.3)' }}>
+                <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                    <strong>Modèle IA-first :</strong> en partie, tous les jeux génèrent leur contenu
+                    <strong> à la volée par IA</strong> (questions, objets cachés, énigmes — jamais stockés).
+                    Ce qui est géré ici part en <strong>BD</strong> et ne sert <strong>qu'en secours si l'IA est KO</strong>.
+                </p>
+            </Card>
             <div>
                 <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
                     📚 Bibliothèque — Quiz Culture G
@@ -1523,7 +1530,7 @@ function ContenuTab() {
                 <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8', lineHeight: 1.55 }}>
                     <strong>Jeux sans contenu gérable</strong> — leurs parties sont générées automatiquement :
                     🌲 Forêt (Memory = paires de cartes), ⚔️ Arène (réflexes chronométrés),
-                    🗡️ Traître & Escape Room multijoueur (rôles et phases automatiques).
+                    🗡️ Traître (rôles et phases automatiques).
                 </p>
             </Card>
         </div>
