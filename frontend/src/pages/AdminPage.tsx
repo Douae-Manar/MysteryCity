@@ -1786,6 +1786,7 @@ function AnnoncesTab() {
     const [title, setTitle] = useState('');
     const [message, setMessage] = useState('');
     const [actionUrl, setActionUrl] = useState('');
+    const [cible, setCible] = useState<'TOUS' | 'ADMINS' | 'USER'>('TOUS');
     const [userId, setUserId] = useState('');
     const [sending, setSending] = useState(false);
     const [showForm, setShowForm] = useState(false);
@@ -1806,6 +1807,7 @@ function AnnoncesTab() {
 
     const send = async () => {
         if (!title.trim()) { toast.error('Titre requis'); return; }
+        if (cible === 'USER' && !userId.trim()) { toast.error("Entre l'ID du joueur cible"); return; }
         setSending(true);
         try {
             const res = await apiFetch<{ envoyees?: number }>('/admin/notifications', {
@@ -1814,11 +1816,12 @@ function AnnoncesTab() {
                     title: title.trim(),
                     message: message.trim() || undefined,
                     actionUrl: actionUrl.trim() || undefined,
-                    userId: userId.trim() ? Number(userId) : undefined,
+                    cible,
+                    userId: cible === 'USER' && userId.trim() ? Number(userId) : undefined,
                 }),
             });
             toast.success(`Annonce envoyée à ${res?.envoyees ?? 0} joueur(s)`);
-            setTitle(''); setMessage(''); setActionUrl(''); setUserId('');
+            setTitle(''); setMessage(''); setActionUrl(''); setUserId(''); setCible('TOUS');
             setShowForm(false);
             load();
         } catch (err) {
@@ -1862,7 +1865,17 @@ function AnnoncesTab() {
                             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Titre *" style={inputStyle} maxLength={200} />
                             <textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Message (optionnel)" rows={3} style={{ ...inputStyle, resize: 'vertical' }} />
                             <input value={actionUrl} onChange={(e) => setActionUrl(e.target.value)} placeholder="Lien d'action (optionnel, ex. /city)" style={inputStyle} />
-                            <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="ID utilisateur cible (vide = tous)" style={inputStyle} type="number" min={1} />
+                            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                                <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Destinataires :</label>
+                                <select value={cible} onChange={(e) => setCible(e.target.value as 'TOUS' | 'ADMINS' | 'USER')} style={{ ...inputStyle, width: 'auto' }}>
+                                    <option value="TOUS">Tous les joueurs</option>
+                                    <option value="ADMINS">Admins uniquement</option>
+                                    <option value="USER">Un joueur précis</option>
+                                </select>
+                                {cible === 'USER' && (
+                                    <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="ID utilisateur" style={{ ...inputStyle, width: 140 }} type="number" min={1} />
+                                )}
+                            </div>
                             <button type="button" className="mc-btn-secondary" onClick={send} disabled={sending} style={{ alignSelf: 'flex-start' }}>
                                 {sending ? 'Envoi...' : "Envoyer l'annonce"}
                             </button>

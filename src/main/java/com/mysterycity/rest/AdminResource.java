@@ -825,8 +825,9 @@ public class AdminResource {
 
     /**
      * POST /api/admin/notifications — envoie une notification ADMIN_MESSAGE.
-     * Corps : {title (requis), message, actionUrl?, userId?}
-     * Sans userId → broadcast à tous les utilisateurs actifs.
+     * Corps : {title (requis), message, actionUrl?, cible?, userId?}
+     * Ciblage : userId → ce joueur uniquement ; cible="ADMINS" → admins
+     * actifs ; sinon ("TOUS" ou absent) → tous les utilisateurs actifs.
      * Persistée en base + poussée en temps réel via /ws/notifications/{userId}.
      */
     @POST
@@ -840,15 +841,22 @@ public class AdminResource {
         }
         String message = body.get("message") != null ? body.get("message").toString() : null;
         String actionUrl = body.get("actionUrl") != null ? body.get("actionUrl").toString() : null;
+        String cible = body.get("cible") != null ? body.get("cible").toString().trim().toUpperCase() : "TOUS";
 
         Object userIdObj = body.get("userId");
         List<User> cibles;
         if (userIdObj != null) {
+            // Ciblage joueur précis — prioritaire sur `cible`
             Long userId = Long.valueOf(userIdObj.toString());
             cibles = userDAO.findById(userId).map(List::of).orElse(List.of());
             if (cibles.isEmpty()) {
                 return erreur(Response.Status.NOT_FOUND, "utilisateur introuvable");
             }
+        } else if ("ADMINS".equals(cible)) {
+            cibles = userDAO.findAll().stream()
+                    .filter(u -> Boolean.TRUE.equals(u.getActive())
+                            && u.getRole() == User.UserRole.ADMIN)
+                    .toList();
         } else {
             // Broadcast : uniquement les comptes actifs
             cibles = userDAO.findAll().stream()

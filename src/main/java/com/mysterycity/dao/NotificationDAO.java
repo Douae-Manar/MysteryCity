@@ -16,46 +16,41 @@ public class NotificationDAO extends GenericDAO<Notification> {
     }
 
     /**
-     * Renvoie les notifications les plus récentes (page admin /notifications).
-     * Pour les notifications ADMIN_MESSAGE identiques (même titre+message),
-     * on ne retourne qu'une seule version avec le nombre de destinataires.
+     * Renvoie les ANNONCES ADMIN (type ADMIN_MESSAGE) pour l'onglet
+     * Annonces de l'espace admin — pas les notifications métier
+     * personnelles des joueurs (WELCOME, XP_GAINED, etc.).
+     * Les annonces identiques (même titre+message) sont regroupées.
      */
     public List<Notification> findActive() {
         List<Notification> all = em.createQuery(
-                "SELECT n FROM Notification n ORDER BY n.createdAt DESC",
+                "SELECT n FROM Notification n WHERE n.type = :type ORDER BY n.createdAt DESC",
                 Notification.class)
+                .setParameter("type", Notification.NotificationType.ADMIN_MESSAGE)
                 .setMaxResults(500)
                 .getResultList();
 
-        // Grouper les notifications ADMIN_MESSAGE par titre+message
+        // Toutes les lignes sont ADMIN_MESSAGE : regrouper par titre+message
         Map<String, Notification> groupes = new LinkedHashMap<>();
         Map<String, Integer> compteurs = new HashMap<>();
 
         for (Notification n : all) {
-            if (n.getType() == Notification.NotificationType.ADMIN_MESSAGE) {
-                String cle = n.getTitle() + "|" + (n.getMessage() != null ? n.getMessage() : "");
-                if (!groupes.containsKey(cle)) {
-                    groupes.put(cle, n);
-                    compteurs.put(cle, 1);
-                } else {
-                    compteurs.merge(cle, 1, Integer::sum);
-                }
+            String cle = n.getTitle() + "|" + (n.getMessage() != null ? n.getMessage() : "");
+            if (!groupes.containsKey(cle)) {
+                groupes.put(cle, n);
+                compteurs.put(cle, 1);
+            } else {
+                compteurs.merge(cle, 1, Integer::sum);
             }
         }
 
-        // Retourner les notifications groupées + les autres types
         List<Notification> result = new ArrayList<>();
         Set<String>clesVues = new HashSet<>();
 
         for (Notification n : all) {
-            if (n.getType() == Notification.NotificationType.ADMIN_MESSAGE) {
-                String cle = n.getTitle() + "|" + (n.getMessage() != null ? n.getMessage() : "");
-                if (!clesVues.contains(cle)) {
-                    clesVues.add(cle);
-                    result.add(groupes.get(cle));
-                }
-            } else {
-                result.add(n);
+            String cle = n.getTitle() + "|" + (n.getMessage() != null ? n.getMessage() : "");
+            if (!clesVues.contains(cle)) {
+                clesVues.add(cle);
+                result.add(groupes.get(cle));
             }
         }
 
