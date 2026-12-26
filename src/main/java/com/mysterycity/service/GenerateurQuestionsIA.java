@@ -533,30 +533,34 @@ public class GenerateurQuestionsIA {
     // IDs synthétiques négatifs → même circuit de cache/soumission que l'IA.
     // ------------------------------------------------------------------
 
-    /** {nom du pays, code ISO, capitale} — catalogue des quiz géo. */
+    /** {nom du pays, code ISO, capitale, continent} — catalogue des quiz géo. */
     private static final String[][] PAYS = {
-        {"France", "fr", "Paris"}, {"Allemagne", "de", "Berlin"},
-        {"Espagne", "es", "Madrid"}, {"Italie", "it", "Rome"},
-        {"Portugal", "pt", "Lisbonne"}, {"Royaume-Uni", "gb", "Londres"},
-        {"Irlande", "ie", "Dublin"}, {"Pays-Bas", "nl", "Amsterdam"},
-        {"Belgique", "be", "Bruxelles"}, {"Suisse", "ch", "Berne"},
-        {"Autriche", "at", "Vienne"}, {"Suède", "se", "Stockholm"},
-        {"Norvège", "no", "Oslo"}, {"Danemark", "dk", "Copenhague"},
-        {"Finlande", "fi", "Helsinki"}, {"Pologne", "pl", "Varsovie"},
-        {"Tchéquie", "cz", "Prague"}, {"Hongrie", "hu", "Budapest"},
-        {"Grèce", "gr", "Athènes"}, {"Turquie", "tr", "Ankara"},
-        {"Maroc", "ma", "Rabat"}, {"Algérie", "dz", "Alger"},
-        {"Tunisie", "tn", "Tunis"}, {"Égypte", "eg", "Le Caire"},
-        {"Nigeria", "ng", "Abuja"}, {"Afrique du Sud", "za", "Pretoria"},
-        {"Kenya", "ke", "Nairobi"}, {"Éthiopie", "et", "Addis-Abeba"},
-        {"Sénégal", "sn", "Dakar"}, {"Côte d'Ivoire", "ci", "Yamoussoukro"},
-        {"Ghana", "gh", "Accra"}, {"Brésil", "br", "Brasilia"},
-        {"Argentine", "ar", "Buenos Aires"}, {"Mexique", "mx", "Mexico"},
-        {"Canada", "ca", "Ottawa"}, {"États-Unis", "us", "Washington"},
-        {"Japon", "jp", "Tokyo"}, {"Chine", "cn", "Pékin"},
-        {"Inde", "in", "New Delhi"}, {"Corée du Sud", "kr", "Séoul"},
-        {"Thaïlande", "th", "Bangkok"}, {"Indonésie", "id", "Djakarta"},
-        {"Australie", "au", "Canberra"}, {"Nouvelle-Zélande", "nz", "Wellington"},
+        {"France", "fr", "Paris", "Europe"}, {"Allemagne", "de", "Berlin", "Europe"},
+        {"Espagne", "es", "Madrid", "Europe"}, {"Italie", "it", "Rome", "Europe"},
+        {"Portugal", "pt", "Lisbonne", "Europe"}, {"Royaume-Uni", "gb", "Londres", "Europe"},
+        {"Irlande", "ie", "Dublin", "Europe"}, {"Pays-Bas", "nl", "Amsterdam", "Europe"},
+        {"Belgique", "be", "Bruxelles", "Europe"}, {"Suisse", "ch", "Berne", "Europe"},
+        {"Autriche", "at", "Vienne", "Europe"}, {"Suède", "se", "Stockholm", "Europe"},
+        {"Norvège", "no", "Oslo", "Europe"}, {"Danemark", "dk", "Copenhague", "Europe"},
+        {"Finlande", "fi", "Helsinki", "Europe"}, {"Pologne", "pl", "Varsovie", "Europe"},
+        {"Tchéquie", "cz", "Prague", "Europe"}, {"Hongrie", "hu", "Budapest", "Europe"},
+        {"Grèce", "gr", "Athènes", "Europe"}, {"Turquie", "tr", "Ankara", "Asie"},
+        {"Maroc", "ma", "Rabat", "Afrique"}, {"Algérie", "dz", "Alger", "Afrique"},
+        {"Tunisie", "tn", "Tunis", "Afrique"}, {"Égypte", "eg", "Le Caire", "Afrique"},
+        {"Nigeria", "ng", "Abuja", "Afrique"}, {"Afrique du Sud", "za", "Pretoria", "Afrique"},
+        {"Kenya", "ke", "Nairobi", "Afrique"}, {"Éthiopie", "et", "Addis-Abeba", "Afrique"},
+        {"Sénégal", "sn", "Dakar", "Afrique"}, {"Côte d'Ivoire", "ci", "Yamoussoukro", "Afrique"},
+        {"Ghana", "gh", "Accra", "Afrique"}, {"Brésil", "br", "Brasilia", "Amérique"},
+        {"Argentine", "ar", "Buenos Aires", "Amérique"}, {"Mexique", "mx", "Mexico", "Amérique"},
+        {"Canada", "ca", "Ottawa", "Amérique"}, {"États-Unis", "us", "Washington", "Amérique"},
+        {"Japon", "jp", "Tokyo", "Asie"}, {"Chine", "cn", "Pékin", "Asie"},
+        {"Inde", "in", "New Delhi", "Asie"}, {"Corée du Sud", "kr", "Séoul", "Asie"},
+        {"Thaïlande", "th", "Bangkok", "Asie"}, {"Indonésie", "id", "Djakarta", "Asie"},
+        {"Australie", "au", "Canberra", "Océanie"}, {"Nouvelle-Zélande", "nz", "Wellington", "Océanie"},
+    };
+
+    private static final String[] CONTINENTS = {
+        "Europe", "Afrique", "Asie", "Amérique", "Océanie",
     };
 
     private static final String[] CONSIGNES_DRAPEAU = {
@@ -571,6 +575,13 @@ public class GenerateurQuestionsIA {
         "Donnez la capitale du pays suivant",
         "La capitale de ce pays est…",
         "Où se trouve la capitale de ce pays ?",
+    };
+
+    private static final String[] CONSIGNES_PAYS = {
+        "Sur quel continent se situe ce pays ?",
+        "Ce pays se trouve sur quel continent ?",
+        "Dans quelle partie du monde est ce pays ?",
+        "Ce pays appartient à quel continent ?",
     };
 
     /**
@@ -608,6 +619,47 @@ public class GenerateurQuestionsIA {
                     CONSIGNES_CAPITALE[i % CONSIGNES_CAPITALE.length],
                     options, p[2]);
             q.setImageUrl("https://flagcdn.com/w320/" + p[1] + ".png");
+            result.add(q);
+        }
+        return result;
+    }
+
+    /**
+     * Quiz « Pays » : le joueur voit le DRAPEAU et choisit le CONTINENT
+     * du pays — distinct des questions « quel pays ce drapeau » pour ne
+     * pas doubler la catégorie Drapeaux. Déterministe — aucune IA.
+     */
+    public List<Question> genererQuizPays(int nombre) {
+        List<String[]> tirage = new ArrayList<>(List.of(PAYS));
+        Collections.shuffle(tirage);
+        List<Question> result = new ArrayList<>();
+        for (int i = 0; i < Math.min(nombre, tirage.size()); i++) {
+            String[] p = tirage.get(i);
+            // Options : le bon continent + 3 autres continents distincts
+            List<String> options = new ArrayList<>();
+            options.add(p[3]);
+            List<String> autres = new ArrayList<>(List.of(CONTINENTS));
+            autres.remove(p[3]);
+            Collections.shuffle(autres);
+            options.addAll(autres.subList(0, 3));
+            Collections.shuffle(options);
+
+            Question q = new Question();
+            q.setQuestionText(
+                    CONSIGNES_PAYS[i % CONSIGNES_PAYS.length]
+                            + " (" + p[0] + ")");
+            q.setCategory(Question.QuestionCategory.PAYS_DRAPEAUX);
+            q.setDifficulty(Question.Difficulty.MEDIUM);
+            q.setPoints(10);
+            q.setImageUrl("https://flagcdn.com/w320/" + p[1] + ".png");
+            q.setOptionA(options.get(0));
+            q.setOptionB(options.get(1));
+            q.setOptionC(options.get(2));
+            q.setOptionD(options.get(3));
+            int pos = options.indexOf(p[3]);
+            q.setCorrectAnswer("ABCD".substring(pos, pos + 1));
+            q.setActive(true);
+            q.setId(ID_SYNTETIQUE.getAndDecrement());
             result.add(q);
         }
         return result;
