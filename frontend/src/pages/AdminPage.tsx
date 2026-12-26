@@ -858,7 +858,9 @@ function QuestionsTab() {
 
     useEffect(() => { load(); }, [load]);
 
-    // Défis disponibles pour la génération IA (les 4 lieux, niveau 1)
+    // Défis utilisables pour la génération IA : seuls QUIZ et ENIGME
+    // lisent la table questions — Memory et Arène sont des jeux de
+    // score sans contenu textuel, générer pour eux serait inutile.
     useEffect(() => {
         let cancelled = false;
         (async () => {
@@ -866,7 +868,9 @@ function QuestionsTab() {
                 const all = await Promise.all(LOCATIONS.map((loc) =>
                     apiFetch<ChallengeOption[]>(`/solo/challenges?location=${loc}&level=1`)
                         .catch(() => [] as ChallengeOption[])));
-                const flat = all.flat().filter((c) => c && c.id != null);
+                const flat = all.flat()
+                    .filter((c) => c && c.id != null
+                        && (c.type === 'QUIZ' || c.type === 'ENIGME'));
                 const seen = new Set<number>();
                 const uniq = flat.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
                 if (!cancelled) {

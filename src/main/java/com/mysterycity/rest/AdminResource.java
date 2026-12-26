@@ -525,6 +525,12 @@ public class AdminResource {
         if (challenge == null) {
             return erreur(Response.Status.BAD_REQUEST, "challenge introuvable");
         }
+        // Seuls QUIZ et ENIGME consomment la table questions — Memory et
+        // Arène sont des jeux de score sans contenu textuel.
+        if (challenge.getType() != Challenge.ChallengeType.QUIZ
+                && challenge.getType() != Challenge.ChallengeType.ENIGME) {
+            return erreur(Response.Status.BAD_REQUEST, "type_defi_non_supporte");
+        }
         int count = body.get("count") instanceof Number n ? n.intValue() : 5;
         // Règle métier : 5 questions max par génération (évite les
         // accumulations de questions IA en attente de modération).
