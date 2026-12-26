@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * Sonde de santé — GET /api/health.
- * Vérifie la base de données (SELECT 1) et la disponibilité de l'IA.
+ * Vérifie la base de données (requête JPA) et la disponibilité de l'IA.
  * 200 si la BDD répond, 503 sinon — pour le monitoring/déploiement.
  */
 @RequestScoped
@@ -43,10 +43,11 @@ public class HealthResource {
         return Response.ok(corps).build();
     }
 
-    /** Test minimal de connectivité BDD. */
+    /** Test minimal de connectivité BDD (requête JPQL via Hibernate). */
     private boolean baseDeDonneesOk() {
         try {
-            em.createNativeQuery("SELECT 1").getSingleResult();
+            em.createQuery("SELECT COUNT(u) FROM User u", Long.class)
+                    .getSingleResult();
             return true;
         } catch (Exception e) {
             return false;

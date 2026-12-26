@@ -132,19 +132,6 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
     }
 
     /**
-     * Migration idempotente : la colonne challenges.type est un ENUM MySQL
-     * que ddl-auto=update ne modifie pas — on ajoute 'ARENA' (jeu de
-     * réflexes de l'Arène, distinct du quiz). Exécutée à chaque boot par
-     * PlanificateurSalles ; sans effet si déjà migrée.
-     */
-    @Transactional
-    public void ajouterArenaALenumType() {
-        em.createNativeQuery("ALTER TABLE challenges MODIFY COLUMN `type` "
-                + "ENUM('ENIGME','ESCAPE_ROOM','MEMORY','QUIZ','TRAITOR','ARENA') NOT NULL")
-                .executeUpdate();
-    }
-
-    /**
      * Seed idempotent : crée le défi ARENE (localisation Arène) si absent —
      * nécessaire pour enregistrer les scores du jeu de réflexes.
      * @return true si un défi a été créé

@@ -4,6 +4,7 @@ import com.mysterycity.entity.LoginThrottleEntry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.NoResultException;
+import jakarta.persistence.PersistenceException;
 import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 
@@ -53,8 +54,7 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
      * métier, et le compteur survit même si le login rollback.
      *
      * Déroulé :
-     *   1) INSERT ... ON DUPLICATE KEY UPDATE idempotent → garantit la ligne
-     *      sans jamais lever de violation d'unicité (courses au premier échec).
+     *   1) find-or-create JPA → garantit la ligne (premier échec sur la clé).
      *   2) SELECT ... FOR UPDATE → sérialise les échecs concurrents sur la clé.
      *   3) Application de la règle métier (fenêtre, paliers, blocage).
      */
@@ -62,17 +62,26 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
     public void incrementerEchec(String cle, long maintenant,
                                  int seuilEchecs, long fenetreMs,
                                  long blocageBaseMs, long blocageMaxMs) {
-        em.createNativeQuery(
-                "INSERT INTO login_throttle (cle, debut, echecs, bloque_jusqu, paliers, maj) "
-                        + "VALUES (:cle, :maintenant, 0, 0, 0, :maintenant) "
-                        + "ON DUPLICATE KEY UPDATE id = id")
-                .setParameter("cle", cle)
-                .setParameter("maintenant", maintenant)
-                .executeUpdate();
-
-        LoginThrottleEntry e = requeteParCle(cle)
-                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
-                .getSingleResult();
+        LoginThrottleEntry e = null;
+        try {
+            e = requeteParCle(cle)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                    .getSingleResult();
+        } catch (NoResultException absent) {
+            // Premier échec sur cette clé : on crée la ligne nous-mêmes.
+            e = new LoginThrottleEntry(cle, maintenant);
+            em.persist(e);
+            try {
+                em.flush();
+            } catch (PersistenceException conflit) {
+                // Une transaction concurrente a inséré la ligne entre le
+                // SELECT et le flush — on recharge la version gagnante.
+                em.clear();
+            }
+            e = requeteParCle(cle)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                    .getSingleResult();
+        }
 
         if (maintenant - e.getDebut() > fenetreMs) {
             // Fenêtre expirée : on repart à zéro (le blocage éventuel est conservé)

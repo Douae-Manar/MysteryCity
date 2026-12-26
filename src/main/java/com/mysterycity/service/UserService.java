@@ -224,82 +224,79 @@ public class UserService {
     @Transactional
     public void supprimerDefinitivement(Long userId) {
         // 1) Sessions créées par l'utilisateur → suppression complète
-        @SuppressWarnings("unchecked")
-        List<Long> creees = em.createNativeQuery(
-                        "SELECT id FROM game_sessions WHERE creator_id = ?1")
-                .setParameter(1, userId).getResultList();
+        List<Long> creees = em.createQuery(
+                        "SELECT s.id FROM GameSession s WHERE s.creator.id = :uid",
+                        Long.class)
+                .setParameter("uid", userId).getResultList();
         for (Long sid : creees) {
-            Object code = em.createNativeQuery(
-                            "SELECT session_code FROM game_sessions WHERE id = ?1")
-                    .setParameter(1, sid).getSingleResult();
+            String code = em.createQuery(
+                            "SELECT s.sessionCode FROM GameSession s WHERE s.id = :sid",
+                            String.class)
+                    .setParameter("sid", sid).getSingleResult();
             supprimerSousArbreSession(sid);
-            em.createNativeQuery("DELETE FROM chat_messages WHERE session_code = ?1")
-                    .setParameter(1, code).executeUpdate();
+            em.createQuery("DELETE FROM ChatMessage m WHERE m.sessionCode = :code")
+                    .setParameter("code", code).executeUpdate();
         }
 
-        // 2) Participations dans les sessions des autres joueurs
-        @SuppressWarnings("unchecked")
-        List<Long> spIds = em.createNativeQuery(
-                        "SELECT id FROM session_players WHERE player_id = ?1")
-                .setParameter(1, userId).getResultList();
-        if (!spIds.isEmpty()) {
-            em.createNativeQuery(
-                            "DELETE v FROM traitor_votes v " +
-                            "JOIN session_players sp ON (v.voter_player_id = sp.id OR v.target_player_id = sp.id) " +
-                            "WHERE sp.player_id = ?1")
-                    .setParameter(1, userId).executeUpdate();
-            em.createNativeQuery("DELETE FROM session_players WHERE player_id = ?1")
-                    .setParameter(1, userId).executeUpdate();
-        }
+        // 2) Participations dans les sessions des autres joueurs :
+        // d'abord les votes où il est électeur ou cible, puis sa ligne.
+        em.createQuery(
+                        "DELETE FROM TraitorVote v WHERE v.voter.player.id = :uid "
+                        + "OR v.target.player.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM SessionPlayer sp WHERE sp.player.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
 
-        // 3) Tables filles directes de `users`
-        em.createNativeQuery(
-                        "DELETE aa FROM attempt_answers aa " +
-                        "JOIN attempts a ON aa.attempt_id = a.id WHERE a.user_id = ?1")
-                .setParameter(1, userId).executeUpdate();
-        String[] tables = {
-                "attempts", "escape_clues", "progression", "notifications",
-                "feedbacks", "blocage_admin", "deblocage_admin",
-                "password_reset_tokens", "chat_messages"
-        };
-        String[] colonnes = {
-                "user_id", "player_id", "user_id", "user_id",
-                "user_id", "user_id", "user_id",
-                "user_id", "user_id"
-        };
-        for (int i = 0; i < tables.length; i++) {
-            em.createNativeQuery("DELETE FROM " + tables[i] + " WHERE " + colonnes[i] + " = ?1")
-                    .setParameter(1, userId).executeUpdate();
-        }
+        // 3) Tables filles directes de `users` (ordre FK)
+        em.createQuery("DELETE FROM AttemptAnswer aa WHERE aa.attempt.user.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM Attempt a WHERE a.user.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM EscapeClue c WHERE c.player.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM Progression p WHERE p.user.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM Notification n WHERE n.user.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM Feedback f WHERE f.user.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM BlocageAdmin b WHERE b.user.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM DeblocageAdmin d WHERE d.user.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM PasswordResetToken t WHERE t.user.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
+        em.createQuery("DELETE FROM ChatMessage m WHERE m.userId = :uid")
+                .setParameter("uid", userId).executeUpdate();
 
         // 4) L'utilisateur lui-même
-        em.createNativeQuery("DELETE FROM users WHERE id = ?1")
-                .setParameter(1, userId).executeUpdate();
+        em.createQuery("DELETE FROM User u WHERE u.id = :uid")
+                .setParameter("uid", userId).executeUpdate();
     }
 
-    /** Supprime tout le contenu d'une session multijoueur (ordre FK). */
+    /** Supprime tout le contenu d'une session multijoueur (ordre FK, JPQL). */
     private void supprimerSousArbreSession(Long sessionId) {
-        em.createNativeQuery(
-                        "DELETE v FROM traitor_votes v " +
-                        "JOIN traitor_rounds r ON v.round_id = r.id WHERE r.session_id = ?1")
-                .setParameter(1, sessionId).executeUpdate();
-        em.createNativeQuery(
-                        "DELETE v FROM traitor_votes v " +
-                        "JOIN session_players sp ON (v.voter_player_id = sp.id OR v.target_player_id = sp.id) " +
-                        "WHERE sp.session_id = ?1")
-                .setParameter(1, sessionId).executeUpdate();
-        em.createNativeQuery(
-                        "DELETE ec FROM escape_clues ec " +
-                        "JOIN escape_puzzles ep ON ec.puzzle_id = ep.id WHERE ep.session_id = ?1")
-                .setParameter(1, sessionId).executeUpdate();
-        em.createNativeQuery("DELETE FROM escape_puzzles WHERE session_id = ?1")
-                .setParameter(1, sessionId).executeUpdate();
-        em.createNativeQuery("DELETE FROM traitor_rounds WHERE session_id = ?1")
-                .setParameter(1, sessionId).executeUpdate();
-        em.createNativeQuery("DELETE FROM session_players WHERE session_id = ?1")
-                .setParameter(1, sessionId).executeUpdate();
-        em.createNativeQuery("DELETE FROM game_sessions WHERE id = ?1")
-                .setParameter(1, sessionId).executeUpdate();
+        // Votes rattachés aux rounds de la session
+        em.createQuery(
+                        "DELETE FROM TraitorVote v WHERE v.traitorRound.gameSession.id = :sid")
+                .setParameter("sid", sessionId).executeUpdate();
+        // Votes des joueurs de la session (filet de sécurité)
+        em.createQuery(
+                        "DELETE FROM TraitorVote v WHERE v.voter.gameSession.id = :sid "
+                        + "OR v.target.gameSession.id = :sid")
+                .setParameter("sid", sessionId).executeUpdate();
+        // Indices d'évasion → énigmes → rounds → joueurs → session
+        em.createQuery(
+                        "DELETE FROM EscapeClue c WHERE c.escapePuzzle.gameSession.id = :sid")
+                .setParameter("sid", sessionId).executeUpdate();
+        em.createQuery("DELETE FROM EscapePuzzle p WHERE p.gameSession.id = :sid")
+                .setParameter("sid", sessionId).executeUpdate();
+        em.createQuery("DELETE FROM TraitorRound r WHERE r.gameSession.id = :sid")
+                .setParameter("sid", sessionId).executeUpdate();
+        em.createQuery("DELETE FROM SessionPlayer sp WHERE sp.gameSession.id = :sid")
+                .setParameter("sid", sessionId).executeUpdate();
+        em.createQuery("DELETE FROM GameSession s WHERE s.id = :sid")
+                .setParameter("sid", sessionId).executeUpdate();
     }
 
     /**
