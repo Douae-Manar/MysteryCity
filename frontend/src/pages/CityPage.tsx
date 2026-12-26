@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Lock, CheckCircle2, Play, Sparkles, Box, Eye, X } from 'lucide-react';
@@ -120,10 +120,12 @@ function BuildingSprite({
                             zone,
                             status,
                             onSelect,
+                            labelPortalRef,
                         }: {
     zone: ZoneConfig;
     status: string;
     onSelect: (zone: ZoneConfig, status: string) => void;
+    labelPortalRef?: RefObject<HTMLDivElement | null>;
 }) {
     const texture = useLoader(THREE.TextureLoader, zone.buildingImage);
     const isLocked = status === 'LOCKED';
@@ -200,10 +202,10 @@ function BuildingSprite({
                     />
                 </mesh>
             </Billboard>
-            <Billboard position={[0, 4.4, 0]}>
-                {/* Html (DOM) au lieu de Text : plus aucun téléchargement de
-                    police CDN → la scène 3D fonctionne hors ligne. */}
-                <Html center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+            {/* Html sans Billboard : le portal DOM de drei se remonte
+                mal après une navigation SPA (StrictMode) — une étiquette
+                disparaissait au retour sur la ville. */}
+            <Html portal={labelPortalRef as RefObject<HTMLElement> | undefined} position={[0, 4.4, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
                     <div
                         ref={labelRef}
                         style={{
@@ -220,8 +222,7 @@ function BuildingSprite({
                     >
                         {`${isLocked ? '🔒 ' : isCompleted ? '✔ ' : ''}${zone.label}`}
                     </div>
-                </Html>
-            </Billboard>
+            </Html>
         </group>
     );
 }
@@ -370,6 +371,7 @@ function City3DScene({
                          targetPos,
                          onBuildingClick,
                          onArriveTarget,
+                         labelPortalRef,
                      }: {
     zones: ZoneConfig[];
     resolveStatus: (key: string) => string;
@@ -378,6 +380,7 @@ function City3DScene({
     targetPos: [number, number, number] | null;
     onBuildingClick: (zone: ZoneConfig, status: string) => void;
     onArriveTarget: () => void;
+    labelPortalRef?: RefObject<HTMLDivElement | null>;
 }) {
     return (
         <Canvas camera={{ position: [0, 12.5, 18.5], fov: 46 }}>
@@ -394,6 +397,7 @@ function City3DScene({
                     zone={zone}
                     status={resolveStatus(zone.key)}
                     onSelect={onBuildingClick}
+                    labelPortalRef={labelPortalRef}
                 />
             ))}
 
@@ -419,6 +423,10 @@ export function CityPage() {
     );
     const [pendingZone, setPendingZone] = useState<ZoneConfig | null>(null);
     const [guestZone, setGuestZone] = useState<ZoneConfig | null>(null);
+    // Couche stable pour les étiquettes Html 3D : hors du Suspense, elle
+    // n'est jamais remplacée — évite qu'un portal drei se monte dans un
+    // sous-arbre recréé et qu'une étiquette disparaisse au retour.
+    const labelLayerRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
         setShow3D(!(user?.lightMode ?? false));
@@ -632,6 +640,10 @@ export function CityPage() {
                         className="mc-card"
                         style={{ height: 480, marginBottom: '1.75rem', overflow: 'hidden', position: 'relative' }}
                     >
+                        <div
+                            ref={labelLayerRef}
+                            style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 20, overflow: 'hidden' }}
+                        />
                         <Suspense
                             fallback={
                                 <div
@@ -662,6 +674,7 @@ export function CityPage() {
                                             navigate(route);
                                         }
                                     }}
+                                    labelPortalRef={labelLayerRef}
                                 />
                             </SceneErrorBoundary>
                         </Suspense>
