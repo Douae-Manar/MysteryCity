@@ -961,11 +961,11 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     <strong>📚 Quiz de la Bibliothèque</strong> — le seul jeu à QCM.
                     En partie, l'IA génère les questions <strong>à la volée</strong> — elles ne sont jamais stockées.
                 </p>
-                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici (réserve de secours — utilisée seulement si l'IA est KO) :</p>
+                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici — préparer le secours AVANT que l'IA bloque :</p>
                 <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.6 }}>
-                    <li><strong>Générer (5)</strong> → l'IA crée 5 questions inactives → relis → <strong>Activer</strong> les bonnes, supprime les mauvaises</li>
-                    <li><strong>Activer / Désactiver / Supprimer</strong> les questions de la réserve</li>
-                    <li>Max <strong>5 inactives</strong> en attente par défi (auto-purge à chaque génération) — la maintenance garde ~3 actives, toutes les 6 h</li>
+                    <li><strong>Générer (5)</strong> → l'IA crée 5 questions <strong>stockées en BD</strong> (inactives) → relis → <strong>Activer</strong> les bonnes</li>
+                    <li>Ces questions actives formeront la <strong>réserve utilisée en jeu si l'IA ne fonctionne plus</strong></li>
+                    <li>Max <strong>5 en attente</strong> par défi (auto-purge à chaque génération) — la maintenance garde ~3 actives, toutes les 6 h</li>
                 </ul>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
@@ -1146,11 +1146,11 @@ function EnigmesTab() {
                     <strong>🗝️ Escape Room</strong> — jeu coopératif : les joueurs résolvent des énigmes pour s'échapper.
                     En partie, l'IA génère les énigmes <strong>à la volée</strong> — nouvelles à chaque partie.
                 </p>
-                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici (catalogue de secours — utilisé seulement si l'IA est KO) :</p>
+                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici — préparer le secours AVANT que l'IA bloque :</p>
                 <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.6 }}>
-                    <li><strong>Générer</strong> → l'IA crée des énigmes inactives → relis → <strong>Activer</strong> les bonnes</li>
+                    <li><strong>Générer</strong> → l'IA crée des énigmes <strong>stockées en BD</strong> (inactives) → relis → <strong>Activer</strong> les bonnes</li>
                     <li><strong>Activer / Désactiver / Supprimer</strong> les énigmes de la réserve</li>
-                    <li>La maintenance garde ~10 énigmes actives comme secours, toutes les 6 h</li>
+                    <li>Ces énigmes seront utilisées en jeu <strong>si l'IA ne fonctionne plus</strong> — la maintenance garde ~10 actives, toutes les 6 h</li>
                 </ul>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
@@ -1460,11 +1460,11 @@ function ObjetsCacheTab() {
                     puis reconstitue un puzzle.
                     En partie, l'IA invente <strong>un thème + les 10 objets à cacher</strong> — nouveau à chaque partie.
                 </p>
-                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici (catalogue de secours — utilisé seulement si l'IA est KO) :</p>
+                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici — préparer le secours AVANT que l'IA bloque :</p>
                 <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.6 }}>
-                    <li><strong>+ Ajouter</strong> un objet (émoji + nom) à la réserve</li>
+                    <li><strong>+ Ajouter</strong> des objets (émoji + nom) <strong>stockés en BD</strong> à la réserve</li>
                     <li><strong>Supprimer</strong> les objets que tu n'aimes pas</li>
-                    <li>Le jeu pioche 10 objets dedans <strong>uniquement si l'IA ne répond pas</strong></li>
+                    <li>Ces objets seront utilisés en jeu <strong>si l'IA ne fonctionne plus</strong> (10 piochés au hasard)</li>
                 </ul>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
