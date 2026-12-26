@@ -630,15 +630,17 @@ public class SoloGameService {
      */
     private int seuilPour(Attempt att) {
         Challenge ch = att.getChallenge();
+        // Score requis configuré par l'admin (challenge.passingScore)
+        // prime sur le calcul automatique — pour TOUS les types de jeu.
+        if (ch != null && ch.getPassingScore() != null && ch.getPassingScore() > 0) {
+            return ch.getPassingScore();
+        }
         if (ch != null && ch.getType() == Challenge.ChallengeType.QUIZ) {
             Integer total = att.getTotalQuestions();
             if (total != null && total > 0) {
                 // 10 points par question (valeur standard des questions)
                 return (int) Math.ceil(total * 10 * 0.60);
             }
-        }
-        if (ch != null && ch.getPassingScore() != null) {
-            return ch.getPassingScore();
         }
         return 60;
     }

@@ -20,6 +20,7 @@ interface QuizQuestion {
 interface QuizStartResponse {
     attemptId?: number | string;
     sessionId?: number | string;
+    timeLimit?: number;
     questions?: QuizQuestion[];
 }
 
@@ -133,6 +134,11 @@ export function QuizPage() {
             } else {
                 setSessionId(data?.attemptId ?? data?.sessionId ?? null);
                 setQuestions(qs);
+                // Durée du défi configurée par l'admin (challenge.timeLimit)
+                // — fallback 30 s si le serveur n'en renvoie pas.
+                const limite = typeof data?.timeLimit === 'number' && data.timeLimit > 0
+                    ? data.timeLimit : 30;
+                setTimeLeft(limite);
             }
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Impossible de démarrer le quiz.');

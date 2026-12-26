@@ -174,6 +174,10 @@ public class SoloResource {
         reponse.put("attemptId", attempt.getId());
         reponse.put("challengeId", challenge.getId());
         reponse.put("category", cat.name());
+        // Durée configurable par l'admin (challenge.timeLimit) — le client
+        // l'utilise pour son chrono au lieu d'une valeur codée en dur.
+        reponse.put("timeLimit", challenge.getTimeLimit() != null && challenge.getTimeLimit() > 0
+                ? challenge.getTimeLimit() : 30);
         reponse.put("questions", questions.stream().map(this::questionSansReponse).toList());
         return Response.ok(reponse).build();
     }
