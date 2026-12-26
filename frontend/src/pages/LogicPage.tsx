@@ -283,6 +283,26 @@ export function LogicPage() {
         }
     };
 
+    // Valider : retire les pièces mal placées (retourne à la réserve),
+    // garde les pièces bien placées.
+    const validatePuzzle = () => {
+        if (phase !== 'puzzle' || result || modelVisible) return;
+        const grid = [...puzzleGrid];
+        const tray = [...puzzleTray];
+        grid.forEach((piece, cell) => {
+            if (piece !== null && piece !== cell) {
+                // Pièce mal placée : retour en réserve
+                tray.push(piece);
+                grid[cell] = null;
+            }
+        });
+        setPuzzleGrid(grid);
+        setPuzzleTray(tray);
+        setSelectedPiece(null);
+        // Met à jour le compteur de pièces correctes
+        puzzleSolvedRef.current = grid.filter((p, i) => p === i).length;
+    };
+
     const handleObjectClick = async (obj: CacheObject) => {
         if (!sessionId || result || submitting || foundIds.has(obj.id)) return;
         try {
@@ -449,11 +469,24 @@ export function LogicPage() {
                         <h2 style={{ margin: '0 0 0.4rem', color: '#f5c542', textAlign: 'center' }}>
                             {emojiPuzzle ? `🧩 Puzzle — Reconstitue la carte${puzzleTheme ? ` « ${puzzleTheme} »` : ''}` : '🧩 Puzzle — Reconstitue l\u2019image'}
                         </h2>
-                        <p style={{ color: '#cbd5e1', textAlign: 'center', marginBottom: '1.1rem' }}>
+                        <p style={{ color: '#cbd5e1', textAlign: 'center', marginBottom: '0.6rem' }}>
                             {modelVisible
                                 ? `👀 Mémorise le modèle — il disparaît dans ${previewLeft}s !`
                                 : 'Le modèle est caché : organise le puzzle de mémoire. Clique une pièce en réserve puis une case. ⏱️ ' + timeLeft + 's'}
                         </p>
+                        {!modelVisible && (
+                            <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
+                                <button
+                                    type="button"
+                                    onClick={validatePuzzle}
+                                    className="mc-btn-secondary"
+                                    style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem' }}
+                                    title="Retire les pièces mal placées et les remet dans la réserve"
+                                >
+                                    Valider
+                                </button>
+                            </div>
+                        )}
                         <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'flex-start', justifyContent: 'center', flexWrap: 'wrap' }}>
                             {/* Carte modèle : visible 5 s puis masquée — le joueur joue de mémoire */}
                             <div className="mc-card" style={{ padding: '0.75rem', textAlign: 'center', background: 'rgba(15,23,42,0.6)', flexShrink: 0 }}>
