@@ -712,6 +712,14 @@ public class SalleEvasionService {
                 Map.of("type", "phase_ended", "phase", "FINISHED"));
         // Fin de partie : le chat est effacé (mémoire + BDD)
         SalleWebSocket.effacerHistoriqueChat(session.getSessionCode());
+        // Notification persistante pour les joueurs déconnectés —
+        // le game_ended WS seul serait perdu s'ils sont hors ligne.
+        String nomJeu = "ESCAPED".equals(resultat)
+                ? "Escape Room — évasion réussie" : "Escape Room";
+        for (SessionPlayer p : session.getPlayers()) {
+            if (p.getIsBot() || p.getPlayer() == null) continue;
+            notificationService.notifyGameCompleted(p.getPlayer().getId(), nomJeu);
+        }
     }
 
     /** Diffuse l'état de départ : énigmes (sans solution) + indices du joueur. */

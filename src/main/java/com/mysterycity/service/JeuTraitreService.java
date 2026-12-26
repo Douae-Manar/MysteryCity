@@ -715,6 +715,18 @@ public class JeuTraitreService {
         gameSessionDAO.update(session);
 
         attribuerXp(session, campVainqueur);
+
+        // Notification persistante de fin de partie pour les joueurs
+        // déconnectés — le game_ended WS seul serait perdu.
+        String resultat = "INNOCENTS".equals(campVainqueur)
+                ? "Les innocents ont gagné" : "Les traîtres ont gagné";
+        for (SessionPlayer p : session.getPlayers()) {
+            if (p.getIsBot() || p.getPlayer() == null) continue;
+            notificationService.notifySystem(p.getPlayer(),
+                    "Partie terminée — Le Traître",
+                    "Le Traître est terminé : " + resultat + ".",
+                    "/rooms/" + session.getSessionCode());
+        }
     }
 
     /**

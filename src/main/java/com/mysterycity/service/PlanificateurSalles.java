@@ -13,6 +13,7 @@ import com.mysterycity.entity.Feedback;
 import com.mysterycity.entity.GameSession;
 import com.mysterycity.entity.Notification;
 import com.mysterycity.entity.Question;
+import com.mysterycity.entity.SessionPlayer;
 import com.mysterycity.entity.User;
 import com.mysterycity.websocket.SalleWebSocket;
 import jakarta.annotation.PostConstruct;
@@ -143,14 +144,16 @@ public class PlanificateurSalles {
                     .findExpiredLobbies(maintenant.minusMinutes(DUREE_LOBBY_MINUTES));
             for (GameSession s : lobbies) {
                 salleService.expirerSalle(s.getId());
-                diffuserFermeture(s);
+                diffuserFermeture(s, true);
             }
             List<GameSession> terminees = gameSessionDAO
                     .findFinishedBefore(maintenant.minusMinutes(DUREE_FIN_MINUTES));
             for (GameSession s : terminees) {
                 s.setStatus(GameSession.SessionStatus.CANCELLED);
                 gameSessionDAO.update(s);
-                diffuserFermeture(s);
+                // Pas de notification : la partie était déjà FINISHED,
+                // les joueurs ont reçu game_ended + notification de fin.
+                diffuserFermeture(s, false);
             }
         } catch (Exception e) {
             // Une erreur ne doit pas interrompre les passages suivants
@@ -178,12 +181,36 @@ public class PlanificateurSalles {
             s.setStatus(GameSession.SessionStatus.CANCELLED);
             s.setEndedAt(LocalDateTime.now());
             gameSessionDAO.update(s);
+            // Les joueurs déconnectés par le redémarrage sont prévenus
+            // par notification persistante (le WS ne peut pas les joindre).
+            for (SessionPlayer p : s.getPlayers()) {
+                if (p.getIsBot() || p.getPlayer() == null) continue;
+                notificationService.notifySystem(p.getPlayer(),
+                        "Partie interrompue",
+                        "La partie " + s.getSessionCode()
+                                + " a été interrompue par un redémarrage du serveur.",
+                        "/rooms/" + s.getSessionCode());
+            }
         }
     }
 
-    /** Informe les clients connectés que la room est fermée. */
-    private void diffuserFermeture(GameSession s) {
+    /**
+     * Informe les clients connectés que la room est fermée. Quand
+     * {@code notifier} est vrai (lobby expiré avant le départ), persiste
+     * aussi une notification par joueur humain — le WS seul serait perdu
+     * si le joueur est déconnecté au moment de la fermeture.
+     */
+    private void diffuserFermeture(GameSession s, boolean notifier) {
         SalleWebSocket.diffuser(s.getSessionCode(), Map.of("type", "room_closed"));
+        if (!notifier) return;
+        String titre = "Salle fermée";
+        String message = "La salle " + s.getSessionCode()
+                + " a été fermée : la partie n'a pas pu démarrer à temps.";
+        for (SessionPlayer p : s.getPlayers()) {
+            if (p.getIsBot() || p.getPlayer() == null) continue;
+            notificationService.notifySystem(p.getPlayer(), titre, message,
+                    "/rooms/" + s.getSessionCode());
+        }
     }
 
     // ------------------------------------------------------------------
