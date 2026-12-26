@@ -51,6 +51,9 @@ public class JeuTraitreService {
     @Inject
     private MoteurPhaseService moteurPhaseService;
 
+    @Inject
+    private GenerateurQuestionsIA generateurIA;
+
     // Montants d'XP configurables par l'admin (ParametreJeu — BK-20)
     private static final int MAX_ENQUETES_PAR_PARTIE = 2;
     private static final int MAX_PARTIES_XP_PAR_JOUR = 5;
@@ -196,8 +199,10 @@ public class JeuTraitreService {
             {"🐙", "une pieuvre"}, {"📚", "une pile de livres"}, {"🎭", "un masque"}
     };
 
-    /** Tire la carte commune : un objet au hasard pour toute la salle. */
+    /** Tire la carte commune : objet inventé par l'IA, sinon liste de secours. */
     private jakarta.json.JsonObject genererCarte() {
+        jakarta.json.JsonObject ia = generateurIA.genererObjetCarte();
+        if (ia != null) return ia;
         String[] o = OBJETS_CARTE[new java.util.Random().nextInt(OBJETS_CARTE.length)];
         return jakarta.json.Json.createObjectBuilder()
                 .add("emoji", o[0]).add("nom", o[1]).build();

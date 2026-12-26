@@ -333,6 +333,63 @@ public class GenerateurQuestionsIA {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Place du Traître — carte commune « Le Sceau » (emoji + nom)
+    // ------------------------------------------------------------------
+
+    // Objets « carte » déjà servis (anti-répétition, borné à 200)
+    private final java.util.Set<String> cartesServies =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Tire la carte commune du Sceau pour Le Traître : UN objet emoji+nom
+     * inventé par l'IA à chaque round — variété infinie au lieu de la
+     * liste fixe de secours.
+     * @return JsonObject {emoji, nom} ou null si l'IA est indisponible
+     */
+    public jakarta.json.JsonObject genererObjetCarte() {
+        if (!disponible()) return null;
+        try {
+            String interdits = cartesServies.isEmpty() ? "" :
+                    "\nObjets déjà utilisés dans des parties précédentes (varie !) : "
+                            + String.join(" | ",
+                                    List.copyOf(cartesServies).stream().limit(60).toList());
+            String prompt = """
+                    Tu es le générateur de contenu du jeu vidéo Mystery City (jeu « Place du Traître »).
+                    Invente UN objet de « carte secrète commune » : un élément concret, évocateur
+                    et facile à faire deviner en un mot (exemples de style : "une boussole",
+                    "un éventail", "un grelot", "un sextant"). Tous les innocents partagent CET
+                    objet ; le traître ne le connaît pas et doit le deviner aux indices.
+                    Fournis :
+                    - "emoji" : UN seul émoji illustrant l'objet
+                    - "nom" : le nom court en français avec article (ex. "une boussole")
+                    %s
+                    Réponds UNIQUEMENT avec un objet JSON, sans texte autour :
+                    {"emoji":"🧭","nom":"une boussole"}
+                    """.formatted(interdits);
+            String contenu = clientIA.demander(prompt, 0.9);
+            int debut = contenu.indexOf('{');
+            int fin = contenu.lastIndexOf('}');
+            if (debut < 0 || fin <= debut) return null;
+            try (jakarta.json.JsonReader reader = jakarta.json.Json.createReader(
+                    new java.io.StringReader(contenu.substring(debut, fin + 1)))) {
+                JsonObject obj = reader.readObject();
+                String emoji = obj.getString("emoji", "").trim();
+                String nom = obj.getString("nom", "").trim();
+                if (emoji.isEmpty() || emoji.length() > 16
+                        || nom.isEmpty() || nom.length() > 60) {
+                    return null;
+                }
+                if (cartesServies.size() >= 200) cartesServies.clear();
+                cartesServies.add(nom.toLowerCase());
+                return jakarta.json.Json.createObjectBuilder()
+                        .add("emoji", emoji).add("nom", nom).build();
+            }
+        } catch (Exception e) {
+            return null; // IA indisponible → le service retombe sur la liste fixe
+        }
+    }
+
     /** Extrait des paires {emoji, nom} valides depuis un tableau JSON. */
     private List<String[]> extrairePairesEmojiNom(JsonArray arr, int max) {
         List<String[]> out = new ArrayList<>();
