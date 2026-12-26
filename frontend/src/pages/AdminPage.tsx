@@ -1523,7 +1523,7 @@ function ContenuTab() {
                     </div>
                     <div style={{ flex: 1, minWidth: 240, background: 'rgba(245,197,66,0.08)', border: '1px solid rgba(245,197,66,0.3)', borderRadius: 8, padding: '0.6rem 0.8rem' }}>
                         <strong style={{ color: '#f5c542' }}>Si l'IA est KO</strong><br />
-                        <span style={{ color: '#cbd5e1' }}>Le jeu bascule sur <strong>ce que tu gères dans cette page</strong> : les questions/objets/énigmes <strong>ACTIFS en BD</strong> sont piochés à la place. Inactifs = jamais utilisés.</span>
+                        <span style={{ color: '#cbd5e1' }}>Le jeu bascule sur <strong>ce que tu gères dans cette page</strong> : les questions/objets/énigmes <strong>ACTIFS en BD</strong> sont piochés à la place. Les <strong>inactifs</strong> attendent ta décision : <strong>Activer</strong> ou <strong>Supprimer</strong>.</span>
                     </div>
                 </div>
             </Card>
