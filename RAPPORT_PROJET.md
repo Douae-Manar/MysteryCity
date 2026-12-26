@@ -73,7 +73,7 @@ Développer une plateforme web de jeu éducatif multijoueur complète et fonctio
 
 ### 1.3.2 Objectifs spécifiques
 
-- Mettre en place un système d'authentification multi-fournisseur (email/mot de passe, Google, Facebook) avec gestion de session sécurisée et protection anti brute-force ;
+- Mettre en place un système d'authentification multi-fournisseur (email/mot de passe, Google) avec gestion de session sécurisée et protection anti brute-force ;
 - Développer une cité virtuelle 3D explorable, avec progression persistante par zones et défis ;
 - Implémenter plusieurs types de jeux solo : quiz à choix multiples, memory, objets cachés et énigmes ;
 - Implémenter des modes multijoueurs temps réel : « Le Traître » (déduction sociale avec bots), « Escape Room » (énigmes coopératives) et l'Arène (défis chronométrés) ;
@@ -108,7 +108,7 @@ Le développement s'est appuyé sur Git pour le versioning, avec des itérations
 
 ### 2.1.2 Exigences fonctionnelles
 
-- **Authentification** : inscription, connexion email/pseudo, OAuth Google et Facebook, mot de passe oublié/réinitialisation, déconnexion ;
+- **Authentification** : inscription, connexion email/pseudo, OAuth Google, mot de passe oublié/réinitialisation, déconnexion ;
 - **Cité et progression** : exploration d'une carte de zones, déblocage séquentiel des défis, suivi par défi (disponible, en cours, terminé), XP et niveaux ;
 - **Jeux solo** : quiz à choix multiples (avec indices de difficulté), memory (paires), objets cachés (recherche + puzzle), énigmes (saisie de réponse) ;
 - **Multijoueur** : création/rejoissance de salons par code, salle d'attente avec préparation, démarrage avec bots de comblement, chat texte, vocal WebRTC, spectateurs ;
@@ -142,7 +142,7 @@ Le développement s'est appuyé sur Git pour le versioning, avec des itérations
 | UI | Tailwind CSS 4, Framer Motion, Lucide | Design responsive, animations |
 | 3D | Three.js / React Three Fiber | Rendu 3D dans le navigateur (cité) |
 | IA | API compatible OpenAI (Gemini) | Génération de contenu multilingue |
-| Auth externe | OAuth2 Google / Facebook | Réduction des frictions d'inscription |
+| Auth externe | OAuth2 Google | Réduction des frictions d'inscription |
 | Build | Maven (WAR), npm/Vite | Gestion des dépendances, packaging standard |
 
 ### 2.2.2 API REST sémantique
@@ -227,7 +227,7 @@ Les entités principales : `User`, `Progression`, `Challenge`, `Question`, `Enig
 
 **Authentification et comptes**
 - Inscription avec pseudo/email/mot de passe, validation et hachage sécurisé ;
-- Connexion par email ou pseudo, OAuth Google et Facebook (flux Authorization Code + état anti-CSRF) ;
+- Connexion par email ou pseudo, OAuth Google (flux Authorization Code + état anti-CSRF) ;
 - Mot de passe oublié : jeton de réinitialisation à durée limitée, réponse anti-énumération ;
 - Sessions HTTP partagées avec les WebSockets (mapping session → userId), renouvellement d'ID après login (anti session-fixation), throttle anti brute-force par IP et par compte ;
 - Suppression de compte avec purge ordonnée des données liées.

@@ -32,11 +32,11 @@ MysteryCity est une plateforme web de jeu éducatif : le joueur explore une cit�
 | **Back-end** | Java 21, Jakarta EE (JAX-RS REST, CDI, WebSocket JSR 356), déployé sur WildFly 41 — packaging WAR via Maven |
 | **Base de données** | MySQL 8 |
 | **Outils / Hébergement** | Maven, Node.js, Vite, Git/GitHub, WildFly (serveur d'apps Java EE) |
-| **Autres outils / librairies** | Three.js / React Three Fiber (rendu 3D), Framer Motion, WebRTC (vocal P2P), API IA compatible OpenAI (Gemini), OAuth2 (Google/Facebook) |
+| **Autres outils / librairies** | Three.js / React Three Fiber (rendu 3D), Framer Motion, WebRTC (vocal P2P), API IA compatible OpenAI (Gemini), OAuth2 Google |
 
 ## 4. FONCTIONNALITÉS DÉVELOPPÉES
 
-- Authentification multi-fournisseur : email/mot de passe + OAuth Google et Facebook
+- Authentification multi-fournisseur : email/mot de passe + OAuth Google
 - Mot de passe oublié / réinitialisation sécurisé (jeton à durée limitée)
 - Cité virtuelle 3D explorable avec zones et défis
 - Système de progression : XP, niveaux, déblocage séquentiel des défis
@@ -66,7 +66,7 @@ MysteryCity est une plateforme web de jeu éducatif : le joueur explore une cit�
 | Champ | Valeur |
 |---|---|
 | **Nom de la base** | `mysterycity` |
-| **Nombre de tables** | 19 |
+| **Nombre de tables** | 22 (19 dans le script SQL + 3 créées automatiquement par JPA/Hibernate) |
 | **Tables principales** | `users`, `progression`, `challenges`, `questions`, `enigmes`, `escape_puzzles`, `escape_clues`, `attempts`, `attempt_answers`, `game_sessions`, `session_players`, `traitor_rounds`, `traitor_votes`, `notifications`, `feedbacks`, `parametres_jeu`, `login_throttle`, `password_reset_tokens`, `objets_cache` |
 
 ## 6. SÉCURITÉ & BONNES PRATIQUES
