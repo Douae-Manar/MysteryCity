@@ -1977,7 +1977,7 @@ function AnnoncesTab() {
     const [title, setTitle] = useState('');
     const [message, setMessage] = useState('');
     const [actionUrl, setActionUrl] = useState('');
-    const [cible, setCible] = useState<'TOUS' | 'ADMINS' | 'USER'>('TOUS');
+    const [cible, setCible] = useState<'TOUS' | 'USER'>('TOUS');
     const [userId, setUserId] = useState('');
     const [sending, setSending] = useState(false);
     const [showForm, setShowForm] = useState(false);
@@ -2058,9 +2058,8 @@ function AnnoncesTab() {
                             <input value={actionUrl} onChange={(e) => setActionUrl(e.target.value)} placeholder="Lien d'action (optionnel, ex. /city)" style={inputStyle} />
                             <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
                                 <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Destinataires :</label>
-                                <select value={cible} onChange={(e) => setCible(e.target.value as 'TOUS' | 'ADMINS' | 'USER')} style={{ ...inputStyle, width: 'auto' }}>
+                                <select value={cible} onChange={(e) => setCible(e.target.value as 'TOUS' | 'USER')} style={{ ...inputStyle, width: 'auto' }}>
                                     <option value="TOUS">Tous les joueurs</option>
-                                    <option value="ADMINS">Admins uniquement</option>
                                     <option value="USER">Un joueur précis</option>
                                 </select>
                                 {cible === 'USER' && (

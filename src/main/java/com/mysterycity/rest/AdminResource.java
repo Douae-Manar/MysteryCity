@@ -894,8 +894,8 @@ public class AdminResource {
     /**
      * POST /api/admin/notifications — envoie une notification ADMIN_MESSAGE.
      * Corps : {title (requis), message, actionUrl?, cible?, userId?}
-     * Ciblage : userId → ce joueur uniquement ; cible="ADMINS" → admins
-     * actifs ; sinon ("TOUS" ou absent) → tous les utilisateurs actifs.
+     * Ciblage : userId → ce joueur uniquement ; sinon → tous les
+     * joueurs (rôle USER, expéditeur exclu).
      * Persistée en base + poussée en temps réel via /ws/notifications/{userId}.
      */
     @POST
@@ -920,11 +920,6 @@ public class AdminResource {
             if (cibles.isEmpty()) {
                 return erreur(Response.Status.NOT_FOUND, "utilisateur introuvable");
             }
-        } else if ("ADMINS".equals(cible)) {
-            cibles = userDAO.findAll().stream()
-                    .filter(u -> Boolean.TRUE.equals(u.getActive())
-                            && u.getRole() == User.UserRole.ADMIN)
-                    .toList();
         } else {
             // Broadcast « Tous les joueurs » : rôle USER uniquement et
             // SANS l'expéditeur — un admin qui a aussi un compte joueur
