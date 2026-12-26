@@ -144,7 +144,10 @@ export function LogicPage() {
         return () => clearTimeout(t);
     }, [phase, result, modelVisible, previewLeft]);
 
-    // Minuteur
+    // Minuteur — redémarre à chaque changement de phase : quand le chrono
+    // des Objets Cachés expire (intervalle auto-nettoyé à 0), la transition
+    // vers le puzzle (phase='puzzle', timeLeft=60) recrée l'interval ici.
+    // Sans 'phase' dans les deps, le puzzle restait figé à 60s.
     useEffect(() => {
         if (!sessionId || result) return;
         const t = setInterval(() => {
@@ -157,7 +160,7 @@ export function LogicPage() {
             });
         }, 1000);
         return () => clearInterval(t);
-    }, [sessionId, result]);
+    }, [sessionId, result, phase]);
 
     // Transition vers le puzzle : pièces mélangées dans la réserve,
     // grille vide — le joueur reconstitue l'image morceau par morceau.
@@ -288,16 +291,18 @@ export function LogicPage() {
     };
 
     // Valider : retire les pièces mal placées (retourne à la réserve),
-    // garde les pièces bien placées.
+    // garde les pièces bien placées — avec feedback pour le joueur.
     const validatePuzzle = () => {
         if (phase !== 'puzzle' || result || modelVisible) return;
         const grid = [...puzzleGrid];
         const tray = [...puzzleTray];
+        let retirees = 0;
         grid.forEach((piece, cell) => {
             if (piece !== null && piece !== cell) {
                 // Pièce mal placée : retour en réserve
                 tray.push(piece);
                 grid[cell] = null;
+                retirees++;
             }
         });
         setPuzzleGrid(grid);
@@ -305,6 +310,11 @@ export function LogicPage() {
         setSelectedPiece(null);
         // Met à jour le compteur de pièces correctes
         puzzleSolvedRef.current = grid.filter((p, i) => p === i).length;
+        if (retirees > 0) {
+            toast.info(`${retirees} pièce(s) mal placée(s) retournée(s) en réserve.`);
+        } else {
+            toast.success('Tout est bien placé — continue !');
+        }
     };
 
     const handleObjectClick = async (obj: CacheObject) => {
