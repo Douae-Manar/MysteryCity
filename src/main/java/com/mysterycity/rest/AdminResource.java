@@ -69,6 +69,7 @@ public class AdminResource {
     @Inject private com.mysterycity.service.ReglesJeuService reglesJeuService;
     @Inject private CityResource cityResource;
     @Inject private UserService userService;
+    @Inject private com.mysterycity.bean.UtilisateurSession utilisateurSession;
 
     // ==================================================================
     // Tableau de bord
@@ -925,9 +926,15 @@ public class AdminResource {
                             && u.getRole() == User.UserRole.ADMIN)
                     .toList();
         } else {
-            // Broadcast : uniquement les comptes actifs
+            // Broadcast « Tous les joueurs » : rôle USER uniquement et
+            // SANS l'expéditeur — un admin qui a aussi un compte joueur
+            // ne doit pas recevoir sa propre annonce.
+            Long expediteurId = utilisateurSession.getUtilisateur() != null
+                    ? utilisateurSession.getUtilisateur().getId() : null;
             cibles = userDAO.findAll().stream()
-                    .filter(u -> Boolean.TRUE.equals(u.getActive()))
+                    .filter(u -> Boolean.TRUE.equals(u.getActive())
+                            && u.getRole() == User.UserRole.USER
+                            && (expediteurId == null || !u.getId().equals(expediteurId)))
                     .toList();
         }
 
