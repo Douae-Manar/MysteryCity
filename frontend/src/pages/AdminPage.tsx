@@ -20,6 +20,7 @@ interface AdminStats {
     questionsActives?: number;
     questionsInactives?: number;
     questionsGenereesIA?: number;
+    totalObjetsCache?: number;
     totalEnigmes?: number;
     totalSessions?: number;
     totalAttempts?: number;
@@ -385,11 +386,11 @@ function DashboardTab() {
             <h3 style={{ color: '#f5c542', margin: '0 0 0.7rem' }}>Vue d'ensemble</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.9rem', marginBottom: '1.5rem' }}>
                 <Kpi label="Joueurs" value={stats?.totalUsers ?? '—'} accent="#38bdf8" />
-                <Kpi label="Questions en BD" value={stats?.totalQuestions ?? '—'} />
+                <Kpi label="Questions Quiz (BD)" value={stats?.totalQuestions ?? '—'} />
                 <Kpi label="Questions actives" value={stats?.questionsActives ?? '—'} accent="#22c55e" />
                 <Kpi label="Questions IA en attente" value={stats?.questionsGenereesIA ?? '—'} accent="#a78bfa" />
-                <Kpi label="Questions inactives" value={stats?.questionsInactives ?? '—'} />
-                <Kpi label="Énigmes" value={stats?.totalEnigmes ?? '—'} />
+                <Kpi label="Objets cachés" value={stats?.totalObjetsCache ?? '—'} accent="#34d399" />
+                <Kpi label="Énigmes Escape" value={stats?.totalEnigmes ?? '—'} />
                 <Kpi label="Sessions" value={stats?.totalSessions ?? '—'} />
                 <Kpi label="Tentatives" value={stats?.totalAttempts ?? '—'} />
                 <Kpi label="Feedbacks" value={stats?.totalFeedbacks ?? '—'} />

@@ -93,6 +93,7 @@ public class AdminResource {
         stats.put("questionsInactives", questionDAO.countInactives());
         stats.put("questionsGenereesIA", questionDAO.countGenereesIA());
         stats.put("totalEnigmes", enigmeDAO.count());
+        stats.put("totalObjetsCache", objetCacheItemDAO.count());
         stats.put("totalSessions", gameSessionDAO.count());
         stats.put("totalAttempts", attemptDAO.count());
         stats.put("totalFeedbacks", feedbackService.count());
