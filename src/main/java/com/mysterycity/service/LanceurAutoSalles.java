@@ -19,7 +19,7 @@ import java.util.logging.Logger;
 
 /**
  * LanceurAutoSalles — démarre automatiquement une salle dès que le nombre
- * de joueurs requis est atteint (pas besoin que l'hôte clique « Lancer »).
+ * de joueurs requis est atteint (démarrage automatique, sans action de l'hôte).
  *
  * @Singleton @Startup : instancié au déploiement (contrairement au CDI
  * lazy). Toutes les 5 secondes, parcourt les salons LOBBY/WAITING.
@@ -155,7 +155,7 @@ public class LanceurAutoSalles {
         msg.put("text", "⏳ En attente d'invités : les places restantes seront "
                 + "remplies par des IA. La partie démarre dans "
                 + regles.entier("delai_invites_secondes")
-                + "s — partagez le code pour jouer avec vos amis, ou cliquez « Lancer » !");
+                + "s — partagez le code pour jouer avec vos amis !");
         msg.put("time", java.time.LocalDateTime.now().toString());
         com.mysterycity.websocket.SalleWebSocket.diffuser(s.getSessionCode(), msg);
     }
