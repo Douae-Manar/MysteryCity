@@ -50,6 +50,9 @@ public class AuthService {
     @Inject
     private UserService userService;
 
+    @Inject
+    private NotificationService notificationService;
+
     /**
      * Inscrit un nouvel utilisateur et débloque son premier défi.
      *
@@ -63,6 +66,8 @@ public class AuthService {
         User saved = userDAO.create(user);
         // Crée la ligne `progression` du premier défi actif (AVAILABLE).
         progressionDAO.unlockFirst(saved);
+        // Notification de bienvenue (persistée + WS)
+        notificationService.notifyWelcome(saved);
         return saved;
     }
 

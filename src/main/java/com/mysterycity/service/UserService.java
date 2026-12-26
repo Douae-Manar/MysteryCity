@@ -90,6 +90,8 @@ public class UserService {
         lierProvider(user, providerUpper, providerId);
         User saved = userDAO.create(user);
         progressionDAO.unlockFirst(saved);
+        // Notification de bienvenue pour les comptes OAuth (Google/Facebook)
+        notificationService.notifyWelcome(saved);
         return saved;
     }
 

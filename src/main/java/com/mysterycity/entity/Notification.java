@@ -60,7 +60,8 @@ public class Notification {
         GAME_STARTED,
         GAME_COMPLETED,
         NEW_HIGH_SCORE,
-        ADMIN_MESSAGE
+        ADMIN_MESSAGE,
+        WELCOME
     }
 
     // Constructeurs

@@ -128,6 +128,23 @@ public class NotificationService {
         diffuser(n);
     }
 
+    /**
+     * Notification de bienvenue — envoyée une fois à la création du compte
+     * (inscription locale ou OAuth Google/Facebook). Persistée + poussée
+     * en WS comme les autres notifications métier.
+     */
+    @Transactional
+    public void notifyWelcome(User user) {
+        if (user == null || user.getId() == null) return;
+        Notification n = new Notification(user, Notification.NotificationType.WELCOME,
+                "Bienvenue à Mystery City !");
+        n.setMessage("Ton compte est prêt. Explore la ville et commence par la Bibliothèque — "
+                + "chaque niveau terminé débloque le suivant.");
+        n.setActionUrl("/city");
+        notificationDAO.create(n);
+        diffuser(n);
+    }
+
     // ==================================================================
     // Interne
     // ==================================================================
