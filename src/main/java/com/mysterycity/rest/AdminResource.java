@@ -663,6 +663,15 @@ public class AdminResource {
     @GET
     @Path("/enigmes")
     public Response getEnigmes(@QueryParam("active") String active) {
+        // "pending" = inactives générées par IA (en attente de modération)
+        if ("pending".equals(active)) {
+            List<Enigme> enigmes = enigmeDAO.findByActive(false);
+            // Limiter aux 5 dernières (comme pour les questions)
+            if (enigmes.size() > 5) {
+                enigmes = enigmes.subList(0, 5);
+            }
+            return Response.ok(enigmes).build();
+        }
         Boolean act = active != null && !active.isBlank() ? Boolean.parseBoolean(active) : null;
         List<Enigme> enigmes = act != null
                 ? enigmeDAO.findByActive(act)

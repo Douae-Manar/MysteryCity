@@ -224,14 +224,14 @@ public class QuestionDAO extends GenericDAO<Question> {
         String filtreCat = cat != null ? " AND q.category = :cat" : "";
         var select = em.createQuery(
                 "SELECT q.id FROM Question q WHERE q.challenge.id = :cid " +
-                "AND q.active = false " + filtreCat +
+                "AND q.active = false " + filtreCat + " " +
                 "AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa) " +
                 "ORDER BY q.id DESC", Long.class)
                 .setParameter("cid", challengeId);
         if (cat != null) select.setParameter("cat", cat);
         List<Long> aConserver = select.setMaxResults(max).getResultList();
         String jpql = "DELETE FROM Question q WHERE q.challenge.id = :cid " +
-                "AND q.active = false " + filtreCat +
+                "AND q.active = false " + filtreCat + " " +
                 "AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa)" +
                 (aConserver.isEmpty() ? "" : " AND q.id NOT IN :ids");
         var delete = em.createQuery(jpql).setParameter("cid", challengeId);
@@ -250,8 +250,8 @@ public class QuestionDAO extends GenericDAO<Question> {
         StringBuilder jpql = new StringBuilder("SELECT q FROM Question q WHERE 1=1");
         if (category != null) jpql.append(" AND q.category = :cat");
         if (Boolean.TRUE.equals(enAttente)) {
-            jpql.append(" AND q.active = false AND q.origine = :orig"
-                    + " AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa)");
+            jpql.append(" AND q.active = false AND q.origine = :orig "
+                    + "AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa)");
         } else if (active != null) {
             jpql.append(" AND q.active = :act");
         }

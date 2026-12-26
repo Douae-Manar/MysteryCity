@@ -1098,7 +1098,7 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
 
 function EnigmesTab() {
     const [enigmes, setEnigmes] = useState<AdminEnigme[]>([]);
-    const [active, setActive] = useState('true'); // défaut : actives = celles du jeu
+    const [active, setActive] = useState('pending'); // défaut : 5 dernières énigmes en attente
     const [loading, setLoading] = useState(false);
     const [genCount, setGenCount] = useState('3');
     const [generating, setGenerating] = useState(false);
@@ -1124,7 +1124,7 @@ function EnigmesTab() {
                 method: 'POST', body: JSON.stringify({ count: Number(genCount) || 3 }),
             });
             toast.success(`${res?.created ?? 0} énigme(s) générée(s) — en attente de modération`);
-            setActive('false');
+            setActive('pending'); // Affiche seulement les nouvelles énigmes générées
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Génération impossible');
         } finally {
@@ -1187,7 +1187,8 @@ function EnigmesTab() {
                     <select value={active} onChange={(e) => setActive(e.target.value)} style={inputStyle}>
                         <option value="">Toutes</option>
                         <option value="true">Actives</option>
-                        <option value="false">En attente</option>
+                        <option value="pending">En attente (5 dernières)</option>
+                        <option value="false">Toutes inactives</option>
                     </select>
                     <button type="button" className="mc-btn-secondary" onClick={load} disabled={loading}>
                         <RefreshCw size={15} />
@@ -2110,7 +2111,6 @@ function AnnoncesTab() {
                                     {n.type === 'SYSTEM'
                                         ? <span>→ Système</span>
                                         : <span>→ Annonce joueurs</span>}
-                                    {n.actionUrl && <span>· <a href={n.actionUrl} style={{ color: '#38bdf8' }}>Lien</a></span>}
                                     {n.createdAt && <span>· {new Date(n.createdAt).toLocaleDateString('fr-FR')}</span>}
                                 </div>
                             </div>
