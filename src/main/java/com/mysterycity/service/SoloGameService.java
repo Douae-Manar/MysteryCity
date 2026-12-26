@@ -551,6 +551,9 @@ public class SoloGameService {
 
             boolean premier = rang == 1 && precedent != 1;
             boolean progres = precedent > 0 && rang < precedent && rang <= 10;
+            // Baisse de rang : notifiée seulement si le joueur était dans
+            // le top 20 — évite de spammer les joueurs de fin de tableau.
+            boolean baisse = precedent > 0 && rang > precedent && precedent <= 20;
             if (premier) {
                 notificationService.notifySystem(user,
                         "🏆 Félicitations !",
@@ -562,6 +565,13 @@ public class SoloGameService {
                         "📈 Classement en hausse",
                         "Vous êtes passé de la position " + precedent
                                 + " à la position " + rang + " au classement.",
+                        "/leaderboard");
+            } else if (baisse) {
+                notificationService.notifySystem(user,
+                        "Classement en baisse",
+                        "Vous êtes passé de la position " + precedent
+                                + " à la position " + rang + " au classement. "
+                                + "Rejouez pour remonter !",
                         "/leaderboard");
             }
         } catch (Exception e) {
