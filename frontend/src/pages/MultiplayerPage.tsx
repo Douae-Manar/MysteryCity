@@ -1766,7 +1766,7 @@ function GameEndCard({
 }) {
     const navigate = useNavigate();
     // Escape Room : winnerSide = COLLECTIF + gameResult = ESCAPED/FAILED/TIME_OUT
-    const estCollectif = gameEnd?.winnerSide === 'COLLECTIF';
+    const estCollectif = gameEnd?.winnerSide === 'COLLECTIF' || gameEnd?.game === 'ESCAPE_ROOM';
     const evasionReussie = estCollectif && gameEnd?.gameResult === 'ESCAPED';
     const vainqueur = estCollectif
         ? (evasionReussie ? 'Votre équipe' : 'Personne')
@@ -1828,13 +1828,24 @@ function GameEndCard({
                             🚪 Quitter la salle
                         </button>
                     )}
-                    <button
-                        type="button"
-                        className="mc-btn-secondary"
-                        onClick={() => { onLeave?.(); navigate('/city'); }}
-                    >
-                        🏘️ Retour à la ville
-                    </button>
+                    {estCollectif ? (
+                        <button
+                            type="button"
+                            className="mc-btn-secondary"
+                            onClick={() => { onLeave?.(); navigate('/city'); }}
+                        >
+                            🏘️ Retour à la ville
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            className="mc-btn"
+                            style={{ background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)' }}
+                            onClick={() => { onLeave?.(); navigate('/multi/ESCAPE_ROOM'); }}
+                        >
+                            ➡️ Niveau suivant : Escape Room
+                        </button>
+                    )}
                 </div>
             )}
         </div>
