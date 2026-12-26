@@ -159,37 +159,41 @@ export function LogicPage() {
         return () => clearInterval(t);
     }, [sessionId, result]);
 
-    // Fin de partie quand le temps est écoulé ou tout est trouvé
+    // Transition vers le puzzle : pièces mélangées dans la réserve,
+    // grille vide — le joueur reconstitue l'image morceau par morceau.
+    const startPuzzle = () => {
+        const order = Array.from({ length: PUZZLE_SIZE * PUZZLE_SIZE }, (_, i) => i);
+        for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+        }
+        setPuzzleGrid(Array(PUZZLE_SIZE * PUZZLE_SIZE).fill(null));
+        setPuzzleTray(order);
+        setSelectedPiece(null);
+        // Image différente à chaque partie (re-tirage si identique à la précédente)
+        let img = PUZZLE_IMAGES[Math.floor(Math.random() * PUZZLE_IMAGES.length)];
+        if (PUZZLE_IMAGES.length > 1) {
+            while (img === lastPuzzleImageRef.current) {
+                img = PUZZLE_IMAGES[Math.floor(Math.random() * PUZZLE_IMAGES.length)];
+            }
+        }
+        lastPuzzleImageRef.current = img;
+        setPuzzleImage(img);
+        puzzleSolvedRef.current = 0;
+        setModelVisible(true);
+        setPreviewLeft(5);
+        setPhase('puzzle');
+        setTimeLeft(60); // 60s pour le puzzle
+    };
+
+    // Fin de phase Objets Cachés : transition vers le puzzle (obligatoire)
     useEffect(() => {
         if (!sessionId || result || submitting || loading) return;
         const allFound = objects.length > 0 && foundIds.size >= objects.length;
-        if (timeLeft === 0) {
+        if (phase === 'hidden' && (allFound || timeLeft === 0)) {
+            startPuzzle();
+        } else if (phase === 'puzzle' && timeLeft === 0) {
             submitResult();
-        } else if (allFound && phase === 'hidden') {
-            // Transition vers le puzzle : pièces mélangées dans la réserve,
-            // grille vide — le joueur reconstitue l'image morceau par morceau.
-            const order = Array.from({ length: PUZZLE_SIZE * PUZZLE_SIZE }, (_, i) => i);
-            for (let i = order.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [order[i], order[j]] = [order[j], order[i]];
-            }
-            setPuzzleGrid(Array(PUZZLE_SIZE * PUZZLE_SIZE).fill(null));
-            setPuzzleTray(order);
-            setSelectedPiece(null);
-            // Image différente à chaque partie (re-tirage si identique à la précédente)
-            let img = PUZZLE_IMAGES[Math.floor(Math.random() * PUZZLE_IMAGES.length)];
-            if (PUZZLE_IMAGES.length > 1) {
-                while (img === lastPuzzleImageRef.current) {
-                    img = PUZZLE_IMAGES[Math.floor(Math.random() * PUZZLE_IMAGES.length)];
-                }
-            }
-            lastPuzzleImageRef.current = img;
-            setPuzzleImage(img);
-            puzzleSolvedRef.current = 0;
-            setModelVisible(true);
-            setPreviewLeft(5);
-            setPhase('puzzle');
-            setTimeLeft(60); // 60s pour le puzzle
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [timeLeft, foundIds, objects.length, sessionId, result, phase]);
