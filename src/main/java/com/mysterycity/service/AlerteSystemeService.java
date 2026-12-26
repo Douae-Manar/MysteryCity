@@ -65,7 +65,9 @@ public class AlerteSystemeService {
             for (User u : userDAO.findAll()) {
                 if (u.getRole() == User.UserRole.ADMIN
                         && Boolean.TRUE.equals(u.getActive())) {
-                    notificationService.notifySystem(u, titre, message, "/admin");
+                    // ADMIN_MESSAGE : visible dans l'onglet Annonces de
+                    // l'espace admin (SYSTEM n'y apparaît pas).
+                    notificationService.notifyAdminMessage(u, titre, message, "/admin");
                 }
             }
             LOG.log(Level.WARNING, "Alerte admin envoyée : {0} — {1}",
