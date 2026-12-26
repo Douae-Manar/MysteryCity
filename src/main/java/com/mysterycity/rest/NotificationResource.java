@@ -8,6 +8,7 @@ import com.mysterycity.entity.User;
 import com.mysterycity.service.NotificationService;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -106,5 +107,46 @@ public class NotificationResource {
         notif.markAsRead();
         notificationDAO.update(notif);
         return Response.ok(Map.of("marked", true)).build();
+    }
+
+    /**
+     * DELETE /api/notifications/mine — purge les notifications de
+     * l'utilisateur. ?lues=true ne supprime que les déjà lues,
+     * sinon tout est effacé.
+     */
+    @DELETE
+    @Path("/mine")
+    @Transactional
+    public Response deleteMine(@jakarta.ws.rs.QueryParam("lues") String lues) {
+        Long userId = session.exigerUtilisateur();
+        int supprimees;
+        if ("true".equalsIgnoreCase(lues)) {
+            supprimees = notificationDAO.deleteReadByUser(userId);
+        } else {
+            supprimees = notificationDAO.deleteAllByUser(userId);
+        }
+        return Response.ok(Map.of("supprimees", supprimees)).build();
+    }
+
+    /**
+     * DELETE /api/notifications/{id} — supprime une notification
+     * appartenant à l'utilisateur connecté.
+     */
+    @DELETE
+    @Path("/{id}")
+    @Transactional
+    public Response deleteOne(@PathParam("id") Long id) {
+        Long userId = session.exigerUtilisateur();
+        Notification notif = notificationDAO.findById(id).orElse(null);
+        if (notif == null) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "notification_not_found")).build();
+        }
+        if (!notif.getUser().getId().equals(userId)) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("error", "not_your_notification")).build();
+        }
+        notificationDAO.delete(id);
+        return Response.ok(Map.of("supprimee", true)).build();
     }
 }

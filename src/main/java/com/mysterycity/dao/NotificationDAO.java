@@ -107,6 +107,22 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 .executeUpdate();
     }
 
+    /** Supprime toutes les notifications d'un utilisateur. */
+    public int deleteAllByUser(Long userId) {
+        return em.createQuery(
+                "DELETE FROM Notification n WHERE n.user.id = :uid")
+                .setParameter("uid", userId)
+                .executeUpdate();
+    }
+
+    /** Supprime uniquement les notifications déjà lues d'un utilisateur. */
+    public int deleteReadByUser(Long userId) {
+        return em.createQuery(
+                "DELETE FROM Notification n WHERE n.user.id = :uid AND n.isRead = true")
+                .setParameter("uid", userId)
+                .executeUpdate();
+    }
+
     /** Vrai si une invitation GAME_INVITATION existe déjà pour cette salle. */
     public boolean dejaInvitePourRoom(Long userId, String roomName) {
         Long count = em.createQuery(

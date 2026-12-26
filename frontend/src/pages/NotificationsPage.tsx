@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, Bell, CheckCheck, RefreshCw, ChevronDown, ChevronUp, Sparkles, Check } from 'lucide-react';
+import { ArrowLeft, Bell, CheckCheck, RefreshCw, ChevronDown, ChevronUp, Sparkles, Check, Trash2 } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 
 interface NotificationItem {
@@ -57,6 +57,27 @@ export function NotificationsPage() {
         }
     };
 
+    const deleteNotification = async (id: number | string) => {
+        try {
+            await apiFetch(`/notifications/${id}`, { method: 'DELETE' });
+            setItems((prev) => prev.filter((n) => (n.id ?? -1) !== id));
+            window.dispatchEvent(new Event('notification-refresh'));
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Suppression impossible');
+        }
+    };
+
+    const deleteReadNotifications = async () => {
+        try {
+            await apiFetch('/notifications/mine?lues=true', { method: 'DELETE' });
+            setItems((prev) => prev.filter((n) => !(n.read ?? n.isRead)));
+            window.dispatchEvent(new Event('notification-refresh'));
+            toast.success('Notifications lues supprimées');
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Suppression impossible');
+        }
+    };
+
     const toggleExpand = (id: number | string) => {
         setExpanded((prev) => {
             const next = new Set(prev);
@@ -94,6 +115,17 @@ export function NotificationsPage() {
                         >
                             <CheckCheck size={15} /> Tout lire
                         </button>
+                        {items.some((n) => n.read ?? n.isRead) && (
+                            <button
+                                type="button"
+                                onClick={deleteReadNotifications}
+                                className="mc-btn-secondary"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                title="Supprime toutes les notifications déjà lues"
+                            >
+                                <Trash2 size={15} /> Effacer les lues
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={loadNotifications}
@@ -177,6 +209,23 @@ export function NotificationsPage() {
                                                                 }}
                                                             >
                                                                 {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                                            </button>
+                                                        )}
+                                                        {n.id != null && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => { e.stopPropagation(); deleteNotification(notifId); }}
+                                                                title="Supprimer cette notification"
+                                                                style={{
+                                                                    background: 'none',
+                                                                    border: 'none',
+                                                                    color: '#64748b',
+                                                                    cursor: 'pointer',
+                                                                    padding: 2,
+                                                                    display: 'flex',
+                                                                }}
+                                                            >
+                                                                <Trash2 size={14} />
                                                             </button>
                                                         )}
                                                     </div>
