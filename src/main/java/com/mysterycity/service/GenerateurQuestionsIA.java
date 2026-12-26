@@ -480,7 +480,7 @@ public class GenerateurQuestionsIA {
                 - "correct" = index de la bonne option (0 à 3), réparti aléatoirement
                 - options courtes (noms de pays), énoncé max 25 mots
                 - pour chaque question, mets OBLIGATOIREMENT "image"
-                Réponds UNIQUEMENT avec un tableau JSON, sans texte autour :
+                %sRéponds UNIQUEMENT avec un tableau JSON, sans texte autour :
                 [{"question":"...","options":["...","...","...","..."],"correct":0,"image":"https://flagcdn.com/w320/fr.png"}]
                 """.formatted(nombre, theme, interdit, niveau);
     }
