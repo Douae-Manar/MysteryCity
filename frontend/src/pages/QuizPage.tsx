@@ -81,7 +81,7 @@ export function QuizPage() {
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [result, setResult] = useState<QuizSubmitResponse | null>(null);
-    const [timeLeft, setTimeLeft] = useState(60);
+    const [timeLeft, setTimeLeft] = useState(30);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // Le timeout appelle la DERNIÈRE version du submit via ref — sans ça,
     // la closure de setInterval capturait answers={} et sessionId périmés,
@@ -117,7 +117,7 @@ export function QuizPage() {
         setResult(null);
         setAnswers({});
         setCurrentIndex(0);
-        setTimeLeft(60);
+        setTimeLeft(30);
         timeoutFiredRef.current = false;
 
         try {
