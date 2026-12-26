@@ -901,6 +901,8 @@ public class AdminResource {
             }
             parametreDAO.definir(e.getKey(), valeur);
         }
+        // Mettre à jour les règles connues (User.XP_PAR_NIVEAU, etc.)
+        reglesJeuService.modifierRegles(body);
         // Information automatique aux joueurs : une règle de jeu a évolué
         if (regleJeuModifiee) {
             for (User u : userDAO.findAll()) {
