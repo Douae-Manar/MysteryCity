@@ -51,6 +51,10 @@ C:\xampp\mysql\bin\mysql.exe -h <hote>.proxy.rlwy.net -P <port> -u root -p railw
 (mot de passe : variable `MYSQLPASSWORD` du service MySQL). Redéployer ensuite
 le service app.
 
+> Utiliser l'export phpMyAdmin (sans `USE`). `database/mysterycity.sql` du dépôt
+> contient `CREATE DATABASE mysterycity; USE mysterycity;` : si c'est lui qui est
+> importé, mettre `MYSQLDATABASE=mysterycity` dans les variables du service app.
+
 ## 4. Google Cloud Console
 
 Ajouter `https://<app>.up.railway.app/mysterycity/api/auth/oauth/google/callback`
