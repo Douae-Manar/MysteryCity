@@ -185,8 +185,11 @@ public class SoloResource {
     @Path("/quiz/submit")
     public Response submitQuiz(QuizSubmission submission) {
         Long userId = utilisateurConnecte();
+        // answers peut être vide : temps écoulé sans aucune réponse =
+        // tentative terminée avec score 0 (le frontend soumet quand même
+        // pour afficher le feedback, comme les autres jeux).
         if (submission == null || submission.getAttemptId() == null
-                || submission.getAnswers() == null || submission.getAnswers().isEmpty()) {
+                || submission.getAnswers() == null) {
             throw new BadRequestException("attemptId et answers requis");
         }
         Attempt attempt = gameService.submitQuizAnswers(userId, submission.getAttemptId(), submission.getAnswers());

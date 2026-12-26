@@ -83,6 +83,11 @@ export function QuizPage() {
     const [result, setResult] = useState<QuizSubmitResponse | null>(null);
     const [timeLeft, setTimeLeft] = useState(60);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // Le timeout appelle la DERNIÈRE version du submit via ref — sans ça,
+    // la closure de setInterval capturait answers={} et sessionId périmés,
+    // la soumission échouait et les questions restaient affichées.
+    const submitRef = useRef<() => void>(() => {});
+    const timeoutFiredRef = useRef(false);
 
     const activeAvatar = useMemo(() => {
         const id = localStorage.getItem('mc_avatar_id') || 'avatar_01';
@@ -113,6 +118,7 @@ export function QuizPage() {
         setAnswers({});
         setCurrentIndex(0);
         setTimeLeft(60);
+        timeoutFiredRef.current = false;
 
         try {
             const query = topic
@@ -135,23 +141,31 @@ export function QuizPage() {
         }
     };
 
+    // Minuteur : descend jusqu'à 0, puis un effet dédié soumet — jamais
+    // d'appel async dans l'updater setState (closure périmée).
     useEffect(() => {
-        if (questions.length > 0 && !result) {
-            timerRef.current = setInterval(() => {
-                setTimeLeft((prev) => {
-                    if (prev <= 1) {
-                        clearInterval(timerRef.current!);
-                        handleSubmitQuiz();
-                        return 0;
-                    }
-                    return prev - 1;
-                });
-            }, 1000);
-        }
+        if (questions.length === 0 || result) return;
+        timerRef.current = setInterval(() => {
+            setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+        }, 1000);
         return () => {
             if (timerRef.current) clearInterval(timerRef.current);
         };
     }, [questions.length, result]);
+
+    // Temps écoulé → soumission directe, une seule fois (feedback comme
+    // les autres jeux). submitRef garantit les réponses les plus récentes.
+    useEffect(() => {
+        submitRef.current = () => { void handleSubmitQuiz(); };
+    });
+
+    useEffect(() => {
+        if (timeLeft === 0 && questions.length > 0 && !result
+                && sessionId && !timeoutFiredRef.current) {
+            timeoutFiredRef.current = true;
+            submitRef.current();
+        }
+    }, [timeLeft, questions.length, result, sessionId]);
 
     const handleGenerateFreeTopic = (selection: TopicSelection) => {
         const label = selection.subtopic ? `${selection.domain} — ${selection.subtopic}` : selection.domain;
@@ -187,10 +201,8 @@ export function QuizPage() {
                         answer,
                     })),
             };
-            if (payload.answers.length === 0) {
-                toast.error('Aucune réponse valide à soumettre.');
-                return;
-            }
+            // answers peut être vide (timeout sans réponse) → score 0,
+            // le backend termine la tentative et le feedback s'affiche.
             const res = await apiFetch<QuizSubmitResponse>('/solo/quiz/submit', {
                 method: 'POST',
                 body: JSON.stringify(payload),
@@ -398,6 +410,7 @@ export function QuizPage() {
                                     <button
                                         key={choice.key}
                                         type="button"
+                                        disabled={timeLeft === 0 || submitting}
                                         onClick={() => handleSelectAnswer(choice.value)}
                                         className={isSelected ? 'mc-btn' : 'mc-btn-secondary'}
                                         style={{
