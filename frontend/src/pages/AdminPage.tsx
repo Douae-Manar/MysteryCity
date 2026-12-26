@@ -1244,7 +1244,7 @@ function StatistiquesTab() {
             <Card>
                 <p style={{ margin: '0 0 0.8rem', fontSize: '0.8rem', color: '#94a3b8' }}>
                     « Salons créés » = parties multijoueur lancées (Traître, Escape Room) · « Tentatives » = parties solo (Quiz, Memory, Arène, Objets Cachés & Puzzle).
-                    « Victoires / Défaites » = résultats gagnés ou perdus : camps vainqueurs et évasions en collectif, tentatives réussies ou ratées en solo · « Rounds » = manches jouées.
+                    « Joueurs gagnés / échoués » = résultats gagnés ou perdus : camps vainqueurs et évasions en collectif, tentatives réussies ou ratées en solo · « Rounds » = manches jouées.
                 </p>
                 <div style={{ overflowX: 'auto' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -1253,9 +1253,8 @@ function StatistiquesTab() {
                                 <th style={thStyle}>Jeu</th>
                                 <th style={thStyle}>Salons créés</th>
                                 <th style={thStyle}>Rounds</th>
-                                <th style={thStyle}>Victoires / Défaites</th>
+                                <th style={thStyle}>Joueurs gagnés / échoués</th>
                                 <th style={thStyle}>Tentatives</th>
-                                <th style={thStyle}>Joueurs</th>
                                 <th style={thStyle}>Taux réussite</th>
                                 <th style={thStyle}>Popularité</th>
                             </tr>
@@ -1303,7 +1302,6 @@ function StatistiquesTab() {
                                             ) : '—'}
                                         </td>
                                         <td style={tdStyle}>{g.tentatives || 0}</td>
-                                        <td style={tdStyle}>{g.joueursUniques || 0}</td>
                                         <td style={tdStyle}>
                                             {g.tauxReussite >= 0 ? `${g.tauxReussite.toFixed(0)} %` : '—'}
                                         </td>
@@ -1319,7 +1317,7 @@ function StatistiquesTab() {
                                 );
                             })}
                             {stats.length === 0 && (
-                                <tr><td style={tdStyle} colSpan={8}>{loading ? 'Chargement...' : 'Aucune donnée.'}</td></tr>
+                                <tr><td style={tdStyle} colSpan={7}>{loading ? 'Chargement...' : 'Aucune donnée.'}</td></tr>
                             )}
                         </tbody>
                     </table>
