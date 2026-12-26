@@ -548,17 +548,6 @@ export function MultiplayerPage() {
         }
     };
 
-    const startGame = async () => {
-        if (!roomCode || isGuest) return;
-        try {
-            await apiFetch(`/rooms/${encodeURIComponent(roomCode)}/start`, { method: 'POST' });
-            fetchRoom(roomCode);
-            toast.success('Partie lancée');
-        } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : 'Impossible de lancer');
-        }
-    };
-
     const sendChat = () => {
         const text = chatText.trim();
         if (!text) return;
@@ -786,22 +775,6 @@ export function MultiplayerPage() {
                                     <>
                                         {isLobby && (
                                             <>
-                                                <button
-                                                    type="button"
-                                                    className="mc-btn"
-                                                    onClick={startGame}
-                                                    disabled={!isHost || !peutDemarrer}
-                                                    title={!isHost
-                                                        ? 'Seul l\'hôte peut lancer — la partie démarre automatiquement dès que le quota de joueurs est atteint'
-                                                        : !peutDemarrer
-                                                            ? `En attente de joueurs — minimum ${minPlayers} (${joueursActifs}/${minPlayers})`
-                                                            : undefined}
-                                                    style={!isHost || !peutDemarrer
-                                                        ? { opacity: 0.45, cursor: 'not-allowed' }
-                                                        : undefined}
-                                                >
-                                                    Lancer
-                                                </button>
                                                 {avecIA && (
                                                     <span style={{ color: '#c084fc', fontSize: '0.8rem', alignSelf: 'center' }}>
                                                         ⏳ En attente d&apos;invités — les IA compléteront les places restantes
