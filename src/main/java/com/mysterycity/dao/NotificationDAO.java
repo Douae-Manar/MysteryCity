@@ -16,16 +16,22 @@ public class NotificationDAO extends GenericDAO<Notification> {
     }
 
     /**
-     * Renvoie les ANNONCES ADMIN (type ADMIN_MESSAGE) pour l'onglet
-     * Annonces de l'espace admin — pas les notifications métier
-     * personnelles des joueurs (WELCOME, XP_GAINED, etc.).
-     * Les annonces identiques (même titre+message) sont regroupées.
+     * Renvoie les ANNONCES pour l'onglet Annonces de l'espace admin :
+     *  - ADMIN_MESSAGE : annonces publiées par l'admin (regroupées) ;
+     *  - SYSTEM adressées à un ADMIN : alertes automatiques du système
+     *    (IA KO, erreurs, notes en baisse…).
+     * Les notifications métier des joueurs (XP, bienvenue…) sont exclues.
      */
     public List<Notification> findActive() {
         List<Notification> all = em.createQuery(
-                "SELECT n FROM Notification n WHERE n.type = :type ORDER BY n.createdAt DESC",
+                "SELECT n FROM Notification n WHERE "
+                + "n.type = :adminMsg "
+                + "OR (n.type = :system AND n.user.role = :adminRole) "
+                + "ORDER BY n.createdAt DESC",
                 Notification.class)
-                .setParameter("type", Notification.NotificationType.ADMIN_MESSAGE)
+                .setParameter("adminMsg", Notification.NotificationType.ADMIN_MESSAGE)
+                .setParameter("system", Notification.NotificationType.SYSTEM)
+                .setParameter("adminRole", com.mysterycity.entity.User.UserRole.ADMIN)
                 .setMaxResults(500)
                 .getResultList();
 

@@ -86,6 +86,7 @@ interface AdminNotification {
     actionUrl?: string;
     isRead?: boolean;
     createdAt?: string;
+    type?: string;
     user?: { id?: number; username?: string };
 }
 
@@ -2083,13 +2084,18 @@ function AnnoncesTab() {
                             <div style={{ minWidth: 0 }}>
                                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                                     <span style={{ color: '#f5c542', fontWeight: 700 }}>{n.title}</span>
+                                    {n.type === 'SYSTEM'
+                                        ? <Badge color="#38bdf8">Système</Badge>
+                                        : <Badge color="#f5c542">Annonce</Badge>}
                                     {n.isRead && <Badge color="#94a3b8">Lue</Badge>}
                                 </div>
                                 {n.message && (
                                     <p style={{ margin: '0.4rem 0 0', color: '#cbd5e1', fontSize: '0.88rem' }}>{n.message}</p>
                                 )}
                                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: '0.4rem', fontSize: '0.78rem', color: '#94a3b8' }}>
-                                    {n.user?.username && <span>→ {n.user.username}</span>}
+                                    {n.type === 'SYSTEM'
+                                        ? <span>→ Système</span>
+                                        : <span>→ Annonce joueurs</span>}
                                     {n.actionUrl && <span>· <a href={n.actionUrl} style={{ color: '#38bdf8' }}>Lien</a></span>}
                                     {n.createdAt && <span>· {new Date(n.createdAt).toLocaleDateString('fr-FR')}</span>}
                                 </div>

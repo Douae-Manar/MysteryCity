@@ -357,9 +357,10 @@ public class PlanificateurSalles {
         parametreJeuDAO.definir(cleAlerte, aujourdhui);
         for (User u : userDAO.findAll()) {
             if (u.getRole() == User.UserRole.ADMIN) {
-                // ADMIN_MESSAGE : remonte dans l'onglet Annonces admin.
+                // SYSTEM : remontée dans l'onglet Annonces admin avec
+                // le badge « Système » (findActive inclut SYSTEM→ADMIN).
                 Notification notification = new Notification(u,
-                        Notification.NotificationType.ADMIN_MESSAGE, titre, message);
+                        Notification.NotificationType.SYSTEM, titre, message);
                 notificationService.createNotification(notification);
             }
         }
