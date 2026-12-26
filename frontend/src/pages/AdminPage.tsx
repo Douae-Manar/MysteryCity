@@ -755,8 +755,8 @@ function UsersTab() {
                     </div>
                     <p style={{ margin: '0 0 0.7rem', fontSize: '0.78rem', color: '#94a3b8' }}>
                         Le badge montre l'état <strong>réel</strong> du jeu pour ce joueur :
-                        <strong style={{ color: '#f5c542' }}> Terminé</strong> ·
-                        <strong style={{ color: '#4ade80' }}> Disponible</strong> ·
+                        <strong style={{ color: '#4ade80' }}> Terminé</strong> ·
+                        <strong style={{ color: '#f5c542' }}> Disponible</strong> ·
                         <strong style={{ color: '#f87171' }}> Bloqué</strong>.
                         <strong style={{ color: '#4ade80' }}> 🔓</strong> = forcer disponible ·
                         <strong style={{ color: '#f87171' }}> 🔒</strong> = forcer bloqué.
@@ -771,12 +771,12 @@ function UsersTab() {
                             const libelle = statut === 'COMPLETED' ? 'Terminé'
                                 : statut === 'AVAILABLE' ? 'Disponible' : 'Bloqué';
                             const styleEtat = statut === 'COMPLETED'
-                                ? { border: '1px solid rgba(245,197,66,0.5)', background: 'rgba(245,197,66,0.1)' }
+                                ? { border: '1px solid rgba(34,197,94,0.5)', background: 'rgba(34,197,94,0.1)' }
                                 : statut === 'AVAILABLE'
-                                ? { border: '1px solid rgba(34,197,94,0.45)', background: 'rgba(34,197,94,0.08)' }
+                                ? { border: '1px solid rgba(245,197,66,0.5)', background: 'rgba(245,197,66,0.1)' }
                                 : { border: '1px solid rgba(248,113,113,0.55)', background: 'rgba(248,113,113,0.12)' };
-                            const couleurTexte = statut === 'COMPLETED' ? '#f5c542'
-                                : statut === 'AVAILABLE' ? '#86efac' : '#fca5a5';
+                            const couleurTexte = statut === 'COMPLETED' ? '#4ade80'
+                                : statut === 'AVAILABLE' ? '#f5c542' : '#fca5a5';
                             return (
                                 <div
                                     key={z.key}
