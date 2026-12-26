@@ -1518,11 +1518,11 @@ function ContenuTab() {
                 </p>
                 <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', fontSize: '0.82rem', lineHeight: 1.6 }}>
                     <div style={{ flex: 1, minWidth: 240, background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.3)', borderRadius: 8, padding: '0.6rem 0.8rem' }}>
-                        <strong style={{ color: '#34d399' }}>✅ En jeu (cas normal)</strong><br />
+                        <strong style={{ color: '#34d399' }}>En jeu (cas normal)</strong><br />
                         <span style={{ color: '#cbd5e1' }}>Au lancement de chaque partie, <strong>l'IA génère le contenu à la volée</strong> : questions du Quiz, objets cachés, énigmes de l'Escape Room, thème Memory… → <strong>rien n'est stocké en BD</strong>, chaque partie est différente.</span>
                     </div>
                     <div style={{ flex: 1, minWidth: 240, background: 'rgba(245,197,66,0.08)', border: '1px solid rgba(245,197,66,0.3)', borderRadius: 8, padding: '0.6rem 0.8rem' }}>
-                        <strong style={{ color: '#f5c542' }}>🗄️ Si l'IA est KO</strong><br />
+                        <strong style={{ color: '#f5c542' }}>Si l'IA est KO</strong><br />
                         <span style={{ color: '#cbd5e1' }}>Le jeu bascule sur <strong>ce que tu gères dans cette page</strong> : les questions/objets/énigmes <strong>ACTIFS en BD</strong> sont piochés à la place. Inactifs = jamais utilisés.</span>
                     </div>
                 </div>
