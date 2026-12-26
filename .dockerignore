@@ -1,0 +1,9 @@
+.git
+target
+frontend/node_modules
+frontend/dist
+frontend/.vite
+*.war
+*.log
+src/main/resources/ia.properties
+src/main/resources/oauth.properties

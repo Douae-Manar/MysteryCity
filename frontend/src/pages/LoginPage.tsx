@@ -5,7 +5,7 @@ import { Eye, KeyRound, Lock, Mail, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../api/client';
 
-const GOOGLE_AUTH_URL = 'http://localhost:8080/mysterycity/api/auth/oauth/google';
+const GOOGLE_AUTH_URL = '/mysterycity/api/auth/oauth/google';
 
 export function LoginPage() {
     const { user, loading: authLoading, login, loginAsGuest } = useAuth();

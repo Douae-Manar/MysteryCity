@@ -5,7 +5,7 @@ import { KeyRound, Lock, Mail, Sparkles, UserPlus } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
-const GOOGLE_AUTH_URL = 'http://localhost:8080/mysterycity/api/auth/oauth/google';
+const GOOGLE_AUTH_URL = '/mysterycity/api/auth/oauth/google';
 
 export function RegisterPage() {
     const { refreshUser } = useAuth();

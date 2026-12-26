@@ -1,0 +1,12 @@
+embed-server --std-out=echo --server-config=standalone-full.xml
+
+/subsystem=datasources/jdbc-driver=mysql:add(driver-name=mysql, driver-module-name=com.mysql, driver-class-name=com.mysql.cj.jdbc.Driver, driver-xa-datasource-class-name=com.mysql.cj.jdbc.MysqlXADataSource)
+
+data-source add --name=MysqlDS --jndi-name=java:/MysqlDS --driver-name=mysql --connection-url="jdbc:mysql://${env.MYSQLHOST:localhost}:${env.MYSQLPORT:3306}/${env.MYSQLDATABASE:mysterycity}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8" --user-name="${env.MYSQLUSER:root}" --password="${env.MYSQLPASSWORD:}" --min-pool-size=2 --max-pool-size=20 --validate-on-match=true --background-validation=false --valid-connection-checker-class-name=org.jboss.jca.adapters.jdbc.extensions.mysql.MySQLValidConnectionChecker --exception-sorter-class-name=org.jboss.jca.adapters.jdbc.extensions.mysql.MySQLExceptionSorter
+
+/subsystem=undertow/server=default-server/http-listener=default:write-attribute(name=proxy-address-forwarding, value=true)
+/subsystem=undertow/server=default-server/host=default-host/location=\/:remove
+
+/subsystem=messaging-activemq/server=default/jms-topic=wsEvents:add(entries=["java:/topic/wsEvents"])
+
+stop-embedded-server
