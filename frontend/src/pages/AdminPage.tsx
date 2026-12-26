@@ -957,15 +957,16 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
     return (
         <div>
             <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
-                <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    Ici tu gères les questions du <strong>Quiz de la Bibliothèque</strong> — le seul jeu à QCM.
+                <p style={{ margin: '0 0 0.5rem', fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                    <strong>📚 Quiz de la Bibliothèque</strong> — le seul jeu à QCM.
                     En partie, l'IA génère les questions <strong>à la volée</strong> — elles ne sont jamais stockées.
-                    Les questions <strong>actives</strong> ici sont la <strong>réserve en base</strong> : elles ne tombent en jeu
-                    <strong> que si l'IA de jeu ne répond pas</strong>. Les <strong>inactives</strong> (générées par IA via « Générer »)
-                    attendent ta relecture : bonne → <strong>Activer</strong> ; mauvaise → laisse inactive ou supprime.
-                    Le badge <strong>IA</strong> identifie les questions générées par IA — la maintenance garde
-                    juste <strong>3 questions actives</strong> par défi comme secours, toutes les 6 h.
                 </p>
+                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici (réserve de secours — utilisée seulement si l'IA est KO) :</p>
+                <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.6 }}>
+                    <li><strong>Générer (5)</strong> → l'IA crée 5 questions inactives → relis → <strong>Activer</strong> les bonnes, supprime les mauvaises</li>
+                    <li><strong>Activer / Désactiver / Supprimer</strong> les questions de la réserve</li>
+                    <li>Max <strong>5 inactives</strong> en attente par défi (auto-purge à chaque génération) — la maintenance garde ~3 actives, toutes les 6 h</li>
+                </ul>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
                 <h3 style={{ margin: '0 0 0.8rem', color: '#f5c542', display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1141,12 +1142,16 @@ function EnigmesTab() {
     return (
         <div>
             <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
-                <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    Gère les <strong>énigmes de l'Escape Room</strong> — en partie, l'IA génère les énigmes
-                    <strong> à la volée</strong> (nouvelles à chaque partie). Ce catalogue n'est qu'un
-                    <strong> secours si l'IA est KO</strong> : <strong>Active</strong> = utilisable en secours ·
-                    <strong> Inactive</strong> = mise de côté · tu peux aussi <strong>supprimer</strong>.
+                <p style={{ margin: '0 0 0.5rem', fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                    <strong>🗝️ Escape Room</strong> — jeu coopératif : les joueurs résolvent des énigmes pour s'échapper.
+                    En partie, l'IA génère les énigmes <strong>à la volée</strong> — nouvelles à chaque partie.
                 </p>
+                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici (catalogue de secours — utilisé seulement si l'IA est KO) :</p>
+                <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.6 }}>
+                    <li><strong>Générer</strong> → l'IA crée des énigmes inactives → relis → <strong>Activer</strong> les bonnes</li>
+                    <li><strong>Activer / Désactiver / Supprimer</strong> les énigmes de la réserve</li>
+                    <li>La maintenance garde ~10 énigmes actives comme secours, toutes les 6 h</li>
+                </ul>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
                 <h3 style={{ margin: '0 0 0.8rem', color: '#f5c542', display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1450,11 +1455,17 @@ function ObjetsCacheTab() {
     return (
         <div>
             <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
-                <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    En partie, l'IA génère les objets à cacher <strong>à la volée</strong> avec un thème variable
-                    (nouvelles chasses à chaque partie). Ce catalogue n'est qu'un <strong>secours si l'IA est KO</strong> :
-                    le jeu pioche <strong>10 objets</strong> dedans. Ajoute tes propres objets ou retire ceux que tu n'aimes pas.
+                <p style={{ margin: '0 0 0.5rem', fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                    <strong>🧪 Objets Cachés & Puzzle</strong> — le joueur cherche des objets emoji cachés sur la scène
+                    puis reconstitue un puzzle.
+                    En partie, l'IA invente <strong>un thème + les 10 objets à cacher</strong> — nouveau à chaque partie.
                 </p>
+                <p style={{ margin: '0 0 0.35rem', fontSize: '0.82rem', color: '#f5c542' }}>Ce que tu peux faire ici (catalogue de secours — utilisé seulement si l'IA est KO) :</p>
+                <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.6 }}>
+                    <li><strong>+ Ajouter</strong> un objet (émoji + nom) à la réserve</li>
+                    <li><strong>Supprimer</strong> les objets que tu n'aimes pas</li>
+                    <li>Le jeu pioche 10 objets dedans <strong>uniquement si l'IA ne répond pas</strong></li>
+                </ul>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
                 <h3 style={{ margin: '0 0 0.8rem', color: '#f5c542', display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1527,11 +1538,14 @@ function ContenuTab() {
                 <EnigmesTab />
             </div>
             <Card style={{ borderColor: 'rgba(148,163,184,0.2)' }}>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8', lineHeight: 1.55 }}>
-                    <strong>Jeux sans contenu gérable</strong> — leurs parties sont générées automatiquement :
-                    🌲 Forêt (Memory = paires de cartes), ⚔️ Arène (réflexes chronométrés),
-                    🗡️ Traître (rôles et phases automatiques).
+                <p style={{ margin: '0 0 0.35rem', fontSize: '0.8rem', color: '#94a3b8', lineHeight: 1.55 }}>
+                    <strong>Jeux 100% automatiques</strong> — rien à gérer, le système génère tout en partie :
                 </p>
+                <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.8rem', color: '#94a3b8', lineHeight: 1.6 }}>
+                    <li>🌲 <strong>Forêt — Memory</strong> : l'IA invente un thème + les paires de cartes à chaque partie</li>
+                    <li>⚔️ <strong>Arène</strong> : réflexes chronométrés, score calculé automatiquement</li>
+                    <li>🗡️ <strong>Traître</strong> : rôles et phases distribués automatiquement aux joueurs</li>
+                </ul>
             </Card>
         </div>
     );
