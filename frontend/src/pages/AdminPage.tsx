@@ -1065,11 +1065,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                                     <td style={tdStyle}>{q.challenge?.title ?? '—'}</td>
                                     <td style={tdStyle}>
                                         <Badge color={q.active ? '#22c55e' : '#f59e0b'} title={q.active ? 'Dans la réserve de secours' : 'En attente de ta décision : Activer ou Supprimer'}>{q.active ? 'Active' : 'En attente'}</Badge>
-                                        {q.origine === 'GENEREE_IA' && (
-                                            <span title="Générée par IA via l'espace admin">
-                                                <Badge color="#a78bfa">IA</Badge>
-                                            </span>
-                                        )}
                                     </td>
                                     <td style={tdStyle}>
                                         <div style={{ display: 'flex', gap: 4 }}>
