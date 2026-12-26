@@ -98,6 +98,9 @@ interface ChallengeOption {
 }
 
 const CATEGORIES = ['CULTURE', 'SCIENCES', 'PROGRAMMATION', 'PAYS_DRAPEAUX'];
+// Cible de réserve de secours par catégorie : la génération ne produit
+// que le manque vers ce seuil (top-up), jamais de doublon.
+const CIBLE_RESERVE = 10;
 const LOCATIONS = ['BIBLIOTHEQUE', 'FORET', 'LABORATOIRE', 'ARENE'];
 // Seul le Quiz (Bibliothèque) consomme la table questions en jeu.
 const TYPES_QUIZ = ['QUIZ'];
@@ -844,13 +847,19 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
     const [genChallenge, setGenChallenge] = useState('');
     const [genCategory, setGenCategory] = useState('SCIENCES');
     const [generating, setGenerating] = useState(false);
+    // Stock de secours actuel pour le défi/catégorie choisis — affiché
+    // AVANT de générer, la génération ne produit que le manque.
+    const [reserve, setReserve] = useState<{ stock: number; cible: number } | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
         try {
             const qs = new URLSearchParams();
             if (category) qs.set('category', category);
-            if (active) qs.set('active', active);
+            // 'pending' = vraie file de modération (inactives IA jamais
+            // jouées) — distinct de active=false qui inclut l'historique.
+            if (active === 'pending') qs.set('attente', 'true');
+            else if (active) qs.set('active', active);
             const suffix = qs.toString() ? `?${qs}` : '';
             setQuestions(await apiFetch<AdminQuestion[]>(`/admin/questions${suffix}`));
         } catch (err) {
@@ -859,6 +868,19 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
             setLoading(false);
         }
     }, [category, active]);
+
+    const loadReserve = useCallback(async () => {
+        if (!genChallenge) { setReserve(null); return; }
+        try {
+            const qs = new URLSearchParams({ challengeId: genChallenge });
+            if (genCategory) qs.set('category', genCategory);
+            const data = await apiFetch<{ stock?: number }>(`/admin/questions/reserve?${qs}`);
+            setReserve({ stock: data?.stock ?? 0, cible: CIBLE_RESERVE });
+        } catch { setReserve(null); }
+    }, [genChallenge, genCategory]);
+
+    // Recharge la réserve quand le défi/catégorie de génération change.
+    useEffect(() => { void loadReserve(); }, [loadReserve]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -892,18 +914,27 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
         if (!genChallenge) { toast.error('Choisis un défi'); return; }
         setGenerating(true);
         try {
-            const res = await apiFetch<{ created?: number; purgees?: number }>('/admin/questions/generate-ia', {
+            const res = await apiFetch<{ created?: number; purgees?: number; stock?: number; cible?: number; message?: string }>('/admin/questions/generate-ia', {
                 method: 'POST',
                 body: JSON.stringify({
                     challengeId: Number(genChallenge),
                     count: 5,
+                    cible: CIBLE_RESERVE,
                     category: genCategory || undefined,
                 }),
             });
             const purgees = res?.purgees ?? 0;
-            toast.success(`${res?.created ?? 0} question(s) générée(s) — en attente de modération` +
-                (purgees > 0 ? ` · ${purgees} ancienne(s) inactives auto-supprimée(s)` : ''));
-            setActive('false');
+            if ((res?.created ?? 0) === 0) {
+                toast.info(`Réserve déjà suffisante (${res?.stock ?? '?'}/${res?.cible ?? CIBLE_RESERVE}) — rien à générer.`);
+            } else {
+                toast.success(`${res?.created} question(s) générée(s) — réserve ${res?.stock ?? '?'}/${res?.cible ?? CIBLE_RESERVE}` +
+                    (purgees > 0 ? ` · ${purgees} ancienne(s) inactives auto-supprimée(s)` : ''));
+            }
+            // Le tableau n'affiche que la nouvelle fournée en attente —
+            // le reste du stock reste en BD, hors de cette vue.
+            setActive('pending');
+            load();
+            loadReserve();
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Génération impossible');
         } finally {
@@ -982,8 +1013,12 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                         {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                     <button type="button" className="mc-btn-secondary" onClick={generate} disabled={generating}>
-                        {generating ? 'Génération...' : 'Générer (5)'}
+                        {generating ? 'Génération...' : 'Générer le manque'}
                     </button>
+                    <span title="Questions utilisables en secours (actives + en attente non jouées) pour la catégorie choisie"
+                        style={{ fontSize: '0.85rem', fontWeight: 700, color: '#38bdf8', padding: '0.3rem 0.7rem', borderRadius: 8, border: '1px solid rgba(56,189,248,0.4)', background: 'rgba(56,189,248,0.08)' }}>
+                        Réserve : {reserve ? `${reserve.stock}/${reserve.cible}` : '…'}
+                    </span>
                     <button
                         type="button"
                         className="mc-btn-secondary"
@@ -994,7 +1029,9 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     >
                         🗑️ Vider les inactives
                     </button>
-                    <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>5 questions par génération — les questions IA sont créées inactives, active-les après relecture.</span>
+                    <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+                        Génère seulement le manque vers {CIBLE_RESERVE} questions de réserve (max 5/appel) — le reste reste en BD ; les nouvelles apparaissent dans « En attente ».
+                    </span>
                 </div>
             </Card>
 
@@ -1014,7 +1051,7 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     <select value={active} onChange={(e) => setActive(e.target.value)} style={inputStyle}>
                         <option value="">Tous états</option>
                         <option value="true">Actives</option>
-                        <option value="false">En attente</option>
+                        <option value="pending">En attente</option>
                     </select>
                     <button type="button" className="mc-btn-secondary" onClick={load} disabled={loading}>
                         <RefreshCw size={15} />

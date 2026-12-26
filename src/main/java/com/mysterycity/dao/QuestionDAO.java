@@ -144,6 +144,16 @@ public class QuestionDAO extends GenericDAO<Question> {
                 .getSingleResult();
     }
 
+    /** Vraie file de modération : inactives IA jamais jouées. */
+    public long countEnAttenteModeration() {
+        return em.createQuery(
+                "SELECT COUNT(q) FROM Question q WHERE q.active = false "
+                + "AND q.origine = :o AND q.id NOT IN "
+                + "(SELECT aa.question.id FROM AttemptAnswer aa)", Long.class)
+                .setParameter("o", Question.Origine.GENEREE_IA)
+                .getSingleResult();
+    }
+
     /** Questions persistées via la génération IA admin (origine GENEREE_IA). */
     public long countGenereesIA() {
         return em.createQuery(
@@ -151,6 +161,24 @@ public class QuestionDAO extends GenericDAO<Question> {
                 Long.class)
                 .setParameter("o", Question.Origine.GENEREE_IA)
                 .getSingleResult();
+    }
+
+    /**
+     * Stock de secours d'un défi (et optionnellement d'une catégorie) :
+     * questions ACTIVES + questions inactives jamais jouées (en attente
+     * de modération). Les inactives déjà répondues sont de l'historique,
+     * pas de la réserve — sinon le stock gonflerait sans fin.
+     */
+    public long compterReserve(Long challengeId, Question.QuestionCategory cat) {
+        StringBuilder jpql = new StringBuilder(
+                "SELECT COUNT(q) FROM Question q WHERE q.challenge.id = :cid "
+                + "AND (q.active = true OR q.id NOT IN "
+                + "(SELECT aa.question.id FROM AttemptAnswer aa))");
+        if (cat != null) jpql.append(" AND q.category = :cat");
+        var query = em.createQuery(jpql.toString(), Long.class)
+                .setParameter("cid", challengeId);
+        if (cat != null) query.setParameter("cat", cat);
+        return query.getSingleResult();
     }
 
     /** Vrai si la question a déjà été répondue dans une tentative. */
@@ -200,15 +228,29 @@ public class QuestionDAO extends GenericDAO<Question> {
         return delete.executeUpdate();
     }
 
-    /** Liste filtrée pour l'admin (catégorie et/ou actif). */
-    public List<Question> findByFilters(Question.QuestionCategory category, Boolean active) {
+    /**
+     * Liste filtrée pour l'admin. {@code enAttente=true} = VRAIE file de
+     * modération : inactives, générées par IA et jamais jouées — les
+     * questions jouées (active=false par design M6) n'y apparaissent pas.
+     */
+    public List<Question> findByFilters(Question.QuestionCategory category, Boolean active,
+                                        Boolean enAttente) {
         StringBuilder jpql = new StringBuilder("SELECT q FROM Question q WHERE 1=1");
         if (category != null) jpql.append(" AND q.category = :cat");
-        if (active != null) jpql.append(" AND q.active = :act");
+        if (Boolean.TRUE.equals(enAttente)) {
+            jpql.append(" AND q.active = false AND q.origine = :orig"
+                    + " AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa)");
+        } else if (active != null) {
+            jpql.append(" AND q.active = :act");
+        }
         jpql.append(" ORDER BY q.id DESC");
         var query = em.createQuery(jpql.toString(), Question.class);
         if (category != null) query.setParameter("cat", category);
-        if (active != null) query.setParameter("act", active);
+        if (Boolean.TRUE.equals(enAttente)) {
+            query.setParameter("orig", Question.Origine.GENEREE_IA);
+        } else if (active != null) {
+            query.setParameter("act", active);
+        }
         return query.getResultList();
     }
 

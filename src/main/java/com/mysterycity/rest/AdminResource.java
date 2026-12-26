@@ -92,7 +92,7 @@ public class AdminResource {
         stats.put("totalQuestions", questionDAO.count());
         stats.put("questionsActives", questionDAO.countActives());
         stats.put("questionsInactives", questionDAO.countInactives());
-        stats.put("questionsGenereesIA", questionDAO.countGenereesIA());
+        stats.put("questionsGenereesIA", questionDAO.countEnAttenteModeration());
         stats.put("totalEnigmes", enigmeDAO.count());
         stats.put("totalObjetsCache", objetCacheItemDAO.count());
         stats.put("totalSessions", gameSessionDAO.count());
@@ -491,11 +491,12 @@ public class AdminResource {
     // Questions — catalogue et génération IA
     // ==================================================================
 
-    /** GET /api/admin/questions?category=&active= — liste filtrée. */
+    /** GET /api/admin/questions?category=&active=&attente= — liste filtrée. */
     @GET
     @Path("/questions")
     public Response getQuestions(@QueryParam("category") String category,
-                                 @QueryParam("active") String active) {
+                                 @QueryParam("active") String active,
+                                 @QueryParam("attente") String attente) {
         Question.QuestionCategory cat = null;
         if (category != null && !category.isBlank()) {
             try { cat = Question.QuestionCategory.valueOf(category); }
@@ -505,12 +506,37 @@ public class AdminResource {
         if (active != null && !active.isBlank()) {
             act = Boolean.parseBoolean(active);
         }
-        return Response.ok(questionDAO.findByFilters(cat, act)).build();
+        return Response.ok(questionDAO.findByFilters(cat, act,
+                "true".equalsIgnoreCase(attente) ? Boolean.TRUE : null)).build();
+    }
+
+    /**
+     * GET /api/admin/questions/reserve?challengeId=&category= — stock de
+     * secours actuel (actives + en attente non jouées) pour le défi et
+     * la catégorie donnés. Affiché avant génération : l'admin voit ce
+     * qu'il a déjà avant de demander du contenu.
+     */
+    @GET
+    @Path("/questions/reserve")
+    public Response getReserveQuestions(@QueryParam("challengeId") Long challengeId,
+                                        @QueryParam("category") String category) {
+        if (challengeId == null) {
+            return erreur(Response.Status.BAD_REQUEST, "challengeId requis");
+        }
+        Question.QuestionCategory cat = null;
+        if (category != null && !category.isBlank()) {
+            try { cat = Question.QuestionCategory.valueOf(category); }
+            catch (IllegalArgumentException e) { return erreur(Response.Status.BAD_REQUEST, "category_invalide"); }
+        }
+        return Response.ok(Map.of(
+                "stock", questionDAO.compterReserve(challengeId, cat))).build();
     }
 
     /**
      * POST /api/admin/questions/generate-ia — génération IA persistée.
-     * Corps : {challengeId*, count? (défaut 5, max 20), category?}
+     * Corps : {challengeId*, count? (max 5/appel), category?, cible? (défaut 10)}
+     * Top-up : ne génère que le MANQUE pour atteindre `cible` questions
+     * de réserve — le stock existant n'est jamais dupliqué.
      */
     @POST
     @Path("/questions/generate-ia")
@@ -536,12 +562,24 @@ public class AdminResource {
         // Règle métier : 5 questions max par génération (évite les
         // accumulations de questions IA en attente de modération).
         count = Math.max(1, Math.min(5, count));
+        int cible = body.get("cible") instanceof Number n ? n.intValue() : 10;
+        cible = Math.max(1, Math.min(30, cible));
 
         Question.QuestionCategory cat = null;
         if (body.get("category") instanceof String s && !s.isBlank()) {
             try { cat = Question.QuestionCategory.valueOf(s); }
             catch (IllegalArgumentException e) { return erreur(Response.Status.BAD_REQUEST, "category_invalide"); }
         }
+
+        // Top-up : on ne génère que le manque vers la cible de réserve.
+        long stock = questionDAO.compterReserve(challengeId, cat);
+        int manque = (int) Math.max(0, cible - stock);
+        if (manque == 0) {
+            return Response.ok(Map.of(
+                    "created", 0, "stock", stock, "cible", cible,
+                    "message", "reserve_suffisante")).build();
+        }
+        count = Math.min(count, manque);
 
         // L'IA retourne des questions transientes (id synthétique négatif)
         // → on les rattache au défi et on les persiste avec id null.
@@ -566,7 +604,8 @@ public class AdminResource {
         // déjà jouées sont toujours conservées.
         int purgees = questionDAO.purgerAnciennesInactives(challengeId, 5);
         return Response.status(Response.Status.CREATED)
-                .entity(Map.of("created", generees.size(), "purgees", purgees))
+                .entity(Map.of("created", generees.size(), "purgees", purgees,
+                        "stock", stock + generees.size(), "cible", cible))
                 .build();
     }
 
