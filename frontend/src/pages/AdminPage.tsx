@@ -875,7 +875,7 @@ function QuestionsTab() {
         if (!genChallenge) { toast.error('Choisis un défi'); return; }
         setGenerating(true);
         try {
-            const res = await apiFetch<{ created?: number }>('/admin/questions/generate-ia', {
+            const res = await apiFetch<{ created?: number; purgees?: number }>('/admin/questions/generate-ia', {
                 method: 'POST',
                 body: JSON.stringify({
                     challengeId: Number(genChallenge),
@@ -883,7 +883,9 @@ function QuestionsTab() {
                     category: genCategory || undefined,
                 }),
             });
-            toast.success(`${res?.created ?? 0} question(s) générée(s) — en attente de modération`);
+            const purgees = res?.purgees ?? 0;
+            toast.success(`${res?.created ?? 0} question(s) générée(s) — en attente de modération` +
+                (purgees > 0 ? ` · ${purgees} ancienne(s) inactives auto-supprimée(s)` : ''));
             setActive('false');
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Génération impossible');

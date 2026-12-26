@@ -152,6 +152,31 @@ public class QuestionDAO extends GenericDAO<Question> {
                 .executeUpdate();
     }
 
+    /**
+     * Auto-nettoyage après génération IA : conserve au plus {@code max}
+     * questions inactives non référencées par défi (les plus récentes,
+     * en attente de modération) et supprime les anciennes. Les questions
+     * déjà jouées (référencées par AttemptAnswer) sont toujours conservées.
+     * @return nombre de questions supprimées
+     */
+    public int purgerAnciennesInactives(Long challengeId, int max) {
+        List<Long> aConserver = em.createQuery(
+                "SELECT q.id FROM Question q WHERE q.challenge.id = :cid " +
+                "AND q.active = false " +
+                "AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa) " +
+                "ORDER BY q.id DESC", Long.class)
+                .setParameter("cid", challengeId)
+                .setMaxResults(max)
+                .getResultList();
+        String jpql = "DELETE FROM Question q WHERE q.challenge.id = :cid " +
+                "AND q.active = false " +
+                "AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa)" +
+                (aConserver.isEmpty() ? "" : " AND q.id NOT IN :ids");
+        var delete = em.createQuery(jpql).setParameter("cid", challengeId);
+        if (!aConserver.isEmpty()) delete.setParameter("ids", aConserver);
+        return delete.executeUpdate();
+    }
+
     /** Liste filtrée pour l'admin (catégorie et/ou actif). */
     public List<Question> findByFilters(Question.QuestionCategory category, Boolean active) {
         StringBuilder jpql = new StringBuilder("SELECT q FROM Question q WHERE 1=1");

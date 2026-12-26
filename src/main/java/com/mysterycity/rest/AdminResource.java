@@ -549,7 +549,13 @@ public class AdminResource {
             q.setActive(false);
             questionDAO.create(q);
         }
-        return Response.status(Response.Status.CREATED).entity(Map.of("created", generees.size())).build();
+        // Auto-nettoyage : ne garder que les 15 inactives non jouées les
+        // plus récentes du défi — évite l'accumulation en attente de
+        // modération. Les questions déjà jouées sont toujours conservées.
+        int purgees = questionDAO.purgerAnciennesInactives(challengeId, 15);
+        return Response.status(Response.Status.CREATED)
+                .entity(Map.of("created", generees.size(), "purgees", purgees))
+                .build();
     }
 
     /**
