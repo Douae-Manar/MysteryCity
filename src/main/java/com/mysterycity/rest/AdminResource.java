@@ -5,6 +5,7 @@ import com.mysterycity.entity.*;
 import com.mysterycity.service.FeedbackService;
 import com.mysterycity.service.GenerateurQuestionsIA;
 import com.mysterycity.service.PlanificateurSalles;
+import com.mysterycity.service.UserService;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
@@ -67,6 +68,7 @@ public class AdminResource {
     @Inject private BlocageDAO blocageDAO;
     @Inject private com.mysterycity.service.ReglesJeuService reglesJeuService;
     @Inject private CityResource cityResource;
+    @Inject private UserService userService;
 
     // ==================================================================
     // Tableau de bord
@@ -284,9 +286,10 @@ public class AdminResource {
     }
 
     /**
-     * DELETE /api/admin/users/{id} — désactivation du compte (soft delete).
-     * L'historique de jeu (8 tables liées) est préservé ; l'utilisateur
-     * ne peut plus se connecter (filtre actif dans AuthService).
+     * DELETE /api/admin/users/{id} — suppression DÉFINITIVE du compte.
+     * L'utilisateur et toutes ses données (parties, sessions multijoueur
+     * créées, notifications, etc.) sont effacés de la base — plus de
+     * soft delete. Le dernier admin reste protégé.
      */
     @DELETE
     @Path("/users/{id}")
@@ -296,8 +299,7 @@ public class AdminResource {
             if (u.getRole() == User.UserRole.ADMIN && compterAdmins() <= 1) {
                 return erreur(Response.Status.CONFLICT, "dernier_admin");
             }
-            u.setActive(false);
-            userDAO.update(u);
+            userService.supprimerDefinitivement(id);
             return Response.noContent().build();
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
@@ -308,10 +310,10 @@ public class AdminResource {
     }
 
     /**
-     * POST /api/admin/users/bulk-delete — désactive plusieurs comptes (soft delete).
-     * Corps : { ids: [1, 2, ...] }. Les admins sont toujours protégés
-     * (au moins un admin actif doit rester). L'historique de jeu est préservé ;
-     * les bots IA ne sont pas des Users et ne sont donc pas affectés.
+     * POST /api/admin/users/bulk-delete — suppression DÉFINITIVE de
+     * plusieurs comptes. Corps : { ids: [1, 2, ...] }. Les admins sont
+     * toujours protégés (au moins un admin actif doit rester) ; les bots
+     * IA ne sont pas des Users et ne sont donc pas affectés.
      */
     @POST
     @Path("/users/bulk-delete")
@@ -338,8 +340,7 @@ public class AdminResource {
                 ignores++;
                 continue;
             }
-            u.setActive(false);
-            userDAO.update(u);
+            userService.supprimerDefinitivement(id);
             supprimes++;
         }
         return Response.ok(Map.of("supprimes", supprimes, "ignores", ignores)).build();

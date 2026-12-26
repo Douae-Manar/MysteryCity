@@ -7,6 +7,8 @@ import com.mysterycity.util.PasswordUtil;
 import com.mysterycity.websocket.LeaderboardWebSocket;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +32,9 @@ public class UserService {
 
     @Inject
     private NotificationService notificationService;
+
+    @PersistenceContext
+    private EntityManager em;
 
     /**
      * Point d'entrée UNIQUE pour la connexion OAuth (Google, Facebook).
@@ -200,6 +205,101 @@ public class UserService {
         u.setPassword(passwordUtil.hash(nouveau));
         userDAO.update(u);
         return true;
+    }
+
+    /**
+     * Suppression DÉFINITIVE du compte (admin) : efface la ligne `users`
+     * et toutes ses données — parties solo, sessions multijoueur créées
+     * (avec votes, énigmes, indices et chat), participations dans les
+     * sessions des autres joueurs, notifications, blocages admin, etc.
+     *
+     * Ordre imposé par les clés étrangères :
+     *  - sessions CRÉÉES par l'utilisateur : supprimées entièrement
+     *    (creator_id est NOT NULL — impossible de les conserver) ;
+     *  - sessions où l'utilisateur était simple JOUEUR : sa participation
+     *    est retirée (votes le concernant puis sa ligne session_players),
+     *    la session survit pour les autres joueurs ;
+     *  - puis toutes les tables filles directes de `users`.
+     */
+    @Transactional
+    public void supprimerDefinitivement(Long userId) {
+        // 1) Sessions créées par l'utilisateur → suppression complète
+        @SuppressWarnings("unchecked")
+        List<Long> creees = em.createNativeQuery(
+                        "SELECT id FROM game_sessions WHERE creator_id = ?1")
+                .setParameter(1, userId).getResultList();
+        for (Long sid : creees) {
+            Object code = em.createNativeQuery(
+                            "SELECT session_code FROM game_sessions WHERE id = ?1")
+                    .setParameter(1, sid).getSingleResult();
+            supprimerSousArbreSession(sid);
+            em.createNativeQuery("DELETE FROM chat_messages WHERE session_code = ?1")
+                    .setParameter(1, code).executeUpdate();
+        }
+
+        // 2) Participations dans les sessions des autres joueurs
+        @SuppressWarnings("unchecked")
+        List<Long> spIds = em.createNativeQuery(
+                        "SELECT id FROM session_players WHERE player_id = ?1")
+                .setParameter(1, userId).getResultList();
+        if (!spIds.isEmpty()) {
+            em.createNativeQuery(
+                            "DELETE v FROM traitor_votes v " +
+                            "JOIN session_players sp ON (v.voter_player_id = sp.id OR v.target_player_id = sp.id) " +
+                            "WHERE sp.player_id = ?1")
+                    .setParameter(1, userId).executeUpdate();
+            em.createNativeQuery("DELETE FROM session_players WHERE player_id = ?1")
+                    .setParameter(1, userId).executeUpdate();
+        }
+
+        // 3) Tables filles directes de `users`
+        em.createNativeQuery(
+                        "DELETE aa FROM attempt_answers aa " +
+                        "JOIN attempts a ON aa.attempt_id = a.id WHERE a.user_id = ?1")
+                .setParameter(1, userId).executeUpdate();
+        String[] tables = {
+                "attempts", "escape_clues", "progression", "notifications",
+                "feedbacks", "blocage_admin", "deblocage_admin",
+                "password_reset_tokens", "chat_messages"
+        };
+        String[] colonnes = {
+                "user_id", "player_id", "user_id", "user_id",
+                "user_id", "user_id", "user_id",
+                "user_id", "user_id"
+        };
+        for (int i = 0; i < tables.length; i++) {
+            em.createNativeQuery("DELETE FROM " + tables[i] + " WHERE " + colonnes[i] + " = ?1")
+                    .setParameter(1, userId).executeUpdate();
+        }
+
+        // 4) L'utilisateur lui-même
+        em.createNativeQuery("DELETE FROM users WHERE id = ?1")
+                .setParameter(1, userId).executeUpdate();
+    }
+
+    /** Supprime tout le contenu d'une session multijoueur (ordre FK). */
+    private void supprimerSousArbreSession(Long sessionId) {
+        em.createNativeQuery(
+                        "DELETE v FROM traitor_votes v " +
+                        "JOIN traitor_rounds r ON v.round_id = r.id WHERE r.session_id = ?1")
+                .setParameter(1, sessionId).executeUpdate();
+        em.createNativeQuery(
+                        "DELETE v FROM traitor_votes v " +
+                        "JOIN session_players sp ON (v.voter_player_id = sp.id OR v.target_player_id = sp.id) " +
+                        "WHERE sp.session_id = ?1")
+                .setParameter(1, sessionId).executeUpdate();
+        em.createNativeQuery(
+                        "DELETE ec FROM escape_clues ec " +
+                        "JOIN escape_puzzles ep ON ec.puzzle_id = ep.id WHERE ep.session_id = ?1")
+                .setParameter(1, sessionId).executeUpdate();
+        em.createNativeQuery("DELETE FROM escape_puzzles WHERE session_id = ?1")
+                .setParameter(1, sessionId).executeUpdate();
+        em.createNativeQuery("DELETE FROM traitor_rounds WHERE session_id = ?1")
+                .setParameter(1, sessionId).executeUpdate();
+        em.createNativeQuery("DELETE FROM session_players WHERE session_id = ?1")
+                .setParameter(1, sessionId).executeUpdate();
+        em.createNativeQuery("DELETE FROM game_sessions WHERE id = ?1")
+                .setParameter(1, sessionId).executeUpdate();
     }
 
     /**
