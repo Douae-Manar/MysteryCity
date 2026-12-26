@@ -212,8 +212,26 @@ export function useVoiceChat(
             }
             setState((p) => ({ ...p, active: true, error: null }));
             sendRef.current({ type: 'voice_join' });
-        } catch {
-            setState((p) => ({ ...p, error: 'Microphone inaccessible — vérifiez l’autorisation du navigateur.' }));
+        } catch (err) {
+            // Diagnostic précis : contexte non sécurisé (HTTP hors
+            // localhost), permission refusée, ou micro absent — le message
+            // générique cachait la vraie cause.
+            const name = err instanceof DOMException ? err.name : '';
+            let message = 'Microphone inaccessible — vérifiez l’autorisation du navigateur.';
+            if (!window.isSecureContext || !navigator.mediaDevices) {
+                message = 'Chat vocal indisponible : le navigateur exige HTTPS '
+                    + '(ou localhost). Ouvrez le site en HTTPS ou en local.';
+            } else if (name === 'NotAllowedError' || name === 'PermissionDeniedError'
+                    || name === 'SecurityError') {
+                message = 'Accès au microphone refusé — cliquez sur le cadenas '
+                    + '🔒 à côté de l’URL et autorisez le microphone.';
+            } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError'
+                    || name === 'OverconstrainedError') {
+                message = 'Aucun microphone détecté sur cet appareil.';
+            } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+                message = 'Microphone occupé par une autre application — fermez-la et réessayez.';
+            }
+            setState((p) => ({ ...p, error: message }));
         }
     }, []);
 
