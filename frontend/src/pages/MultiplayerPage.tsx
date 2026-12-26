@@ -100,7 +100,19 @@ export function MultiplayerPage() {
     const isTraitor = gameType.toUpperCase() === 'TRAITOR';
     const bgImage = isEscape ? '/08_fond_escape_room.png' : '/01_ville_fantasy_vue_generale.png';
 
-    const [roomCode, setRoomCode] = useState(() => localStorage.getItem('mc_room_code') || '');
+    const [roomCode, setRoomCode] = useState(() => {
+        const code = localStorage.getItem('mc_room_code') || '';
+        const game = (localStorage.getItem('mc_room_game') || '').toUpperCase();
+        // Code sauvegardé pour un AUTRE jeu (ex. salon Traître rouvert sur
+        // la page Escape Room) : on ne s'y reconnecte pas — chaque jeu a
+        // sa propre salle et son propre chat.
+        if (code && game && game !== gameType.toUpperCase()) {
+            localStorage.removeItem('mc_room_code');
+            localStorage.removeItem('mc_room_game');
+            return '';
+        }
+        return code;
+    });
     const [roomCodeInput, setRoomCodeInput] = useState('');
     const [room, setRoom] = useState<RoomState | null>(null);
     const [myRole, setMyRole] = useState<string | null>(null);
@@ -486,6 +498,7 @@ export function MultiplayerPage() {
             const code = data?.code || data?.sessionCode || '';
             setRoomCode(code);
             localStorage.setItem('mc_room_code', code);
+            localStorage.setItem('mc_room_game', gameType.toUpperCase());
             setRoom(data);
             toast.success(`Salon créé : ${code}`);
         } catch (err) {
@@ -510,6 +523,7 @@ export function MultiplayerPage() {
             const resolved = data?.code || data?.sessionCode || code;
             setRoomCode(resolved);
             localStorage.setItem('mc_room_code', resolved);
+            localStorage.setItem('mc_room_game', gameType.toUpperCase());
             setRoom(data);
             toast.success(`Salon rejoint : ${resolved}`);
         } catch (err) {
@@ -606,12 +620,19 @@ export function MultiplayerPage() {
             }
         }
         localStorage.removeItem('mc_room_code');
+        localStorage.removeItem('mc_room_game');
         wsRef.current?.send({ type: 'leave_game' });
         setRoomCode('');
         setRoom(null);
         setMyRole(null);
         setMyMission(null);
+        setMyFragment(null);
+        setFragmentRevealed(false);
         setTraitorAllies([]);
+        setGameEnd(null);
+        setVoteResult(null);
+        setVoteProgress(null);
+        setChatText('');
     };
 
     /** Retour au lobby pour rejouer la même salle (backend /replay). */

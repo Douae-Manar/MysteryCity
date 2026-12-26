@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
@@ -31,6 +31,14 @@ function PublicOnlyRoute({ children }: { children: ReactNode }) {
     return <>{children}</>;
 }
 
+// /multi/:gameType partage le même composant entre Traître et Escape Room :
+// sans key, React réutilise l'instance et tout le state (salon, chat, WS)
+// fuiterait d'un jeu vers l'autre. La key force un remount par jeu.
+function MultiplayerRoute() {
+    const { gameType = 'ESCAPE_ROOM' } = useParams();
+    return <MultiplayerPage key={gameType.toUpperCase()} />;
+}
+
 function AppRoutes() {
     const { user } = useAuth();
 
@@ -46,7 +54,7 @@ function AppRoutes() {
                 <Route path="/solo/memory" element={<PrivateRoute><MemoryPage /></PrivateRoute>} />
                 <Route path="/solo/enigmes" element={<PrivateRoute><LogicPage /></PrivateRoute>} />
                 <Route path="/solo/arena" element={<PrivateRoute><ArenaPage /></PrivateRoute>} />
-                <Route path="/multi/:gameType" element={<PrivateRoute><MultiplayerPage /></PrivateRoute>} />
+                <Route path="/multi/:gameType" element={<PrivateRoute><MultiplayerRoute /></PrivateRoute>} />
                 <Route path="/join" element={<PrivateRoute><JoinRoomPage /></PrivateRoute>} />
                 <Route path="/join/:code" element={<PrivateRoute><JoinRoomPage /></PrivateRoute>} />
                 <Route path="/leaderboard" element={<LeaderboardPage />} />
