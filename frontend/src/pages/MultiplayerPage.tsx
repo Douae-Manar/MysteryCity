@@ -117,6 +117,12 @@ export function MultiplayerPage() {
     });
     const [roomCodeInput, setRoomCodeInput] = useState('');
     const [room, setRoom] = useState<RoomState | null>(null);
+    // Ref miroir de roomCode : les réponses async (/etat, WS) arrivées
+    // APRÈS avoir quitté le salon ne doivent plus repeupler l'état —
+    // sinon la carte « dernier résultat » réapparaît sur l'écran de
+    // création de salon.
+    const roomCodeRef = useRef('');
+    roomCodeRef.current = roomCode;
     const [myRole, setMyRole] = useState<string | null>(null);
     const [myMission, setMyMission] = useState<string | null>(null);
     const [myFragment, setMyFragment] = useState<any>(null);
@@ -242,6 +248,10 @@ export function MultiplayerPage() {
         try {
             // /etat : état complet + énigmes Escape + filet de sécurité des minuteurs (TB-04)
             const data = await apiFetch<RoomState>(`/rooms/${encodeURIComponent(code)}/etat`);
+            // Réponse périmée : l'utilisateur a quitté (ou changé de)
+            // salon pendant la requête — on ignore pour ne pas
+            // réafficher l'ancienne salle.
+            if (roomCodeRef.current !== code) return;
             // /etat ne contient PAS l'historique chat (réservé à room_state
             // WebSocket) — on préserve les messages déjà affichés sinon
             // le chat s'efface à chaque phase ou événement.
@@ -257,6 +267,9 @@ export function MultiplayerPage() {
 
     const handleWsMessage = (msg: any) => {
         if (!msg || typeof msg !== 'object') return;
+        // Message arrivé après être sorti du salon (socket pas encore
+        // fermée) : ignoré, sinon room_state repeuple l'écran de création.
+        if (!roomCodeRef.current) return;
         // Messages vocaux (voice_*) + resync room_state → consommés par le hook
         if (voice.handleMessage(msg)) return;
         switch (msg.type) {
@@ -630,7 +643,11 @@ export function MultiplayerPage() {
         }
         localStorage.removeItem('mc_room_code');
         localStorage.removeItem('mc_room_game');
+        // Fermeture immédiate : sans ça, un room_state encore en vol
+        // repeuplerait `room` après le reset (carte de résultat fantôme).
         wsRef.current?.send({ type: 'leave_game' });
+        wsRef.current?.close();
+        wsRef.current = null;
         setRoomCode('');
         setRoom(null);
         setMyRole(null);
