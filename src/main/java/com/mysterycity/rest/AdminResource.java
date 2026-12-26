@@ -553,10 +553,11 @@ public class AdminResource {
             q.setOrigine(Question.Origine.GENEREE_IA);
             questionDAO.create(q);
         }
-        // Auto-nettoyage : ne garder que les 15 inactives non jouées les
-        // plus récentes du défi — évite l'accumulation en attente de
-        // modération. Les questions déjà jouées sont toujours conservées.
-        int purgees = questionDAO.purgerAnciennesInactives(challengeId, 15);
+        // Auto-nettoyage : ne garder que les 5 inactives non jouées les
+        // plus récentes du défi (une seule fournée en attente de
+        // modération) — les anciennes sont supprimées. Les questions
+        // déjà jouées sont toujours conservées.
+        int purgees = questionDAO.purgerAnciennesInactives(challengeId, 5);
         return Response.status(Response.Status.CREATED)
                 .entity(Map.of("created", generees.size(), "purgees", purgees))
                 .build();
