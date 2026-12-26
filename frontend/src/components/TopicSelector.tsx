@@ -11,7 +11,7 @@ const DOMAINS: Record<string, string[]> = {
     Langues: ['Anglais', 'Espagnol', 'Français', 'Allemand', 'Arabe'],
     'Culture générale': ['Histoire', 'Géographie', 'Arts', 'Cinéma', 'Sport'],
     Sciences: ['Physique', 'Biologie', 'Chimie', 'Mathématiques', 'Astronomie'],
-    Géographie: ['Pays', 'Drapeaux', 'Capitales', 'Cartes et reliefs'],
+    Géographie: ['Pays', 'Drapeaux', 'Capitales'],
 };
 
 interface TopicSelectorProps {
