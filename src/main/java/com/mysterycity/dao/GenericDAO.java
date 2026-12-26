@@ -1,6 +1,7 @@
 package com.mysterycity.dao;
 
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,11 @@ public abstract class GenericDAO<T> extends AbstractDAO {
      * @param entity L'entité à créer
      * @return L'entité créée avec son ID généré
      */
+    // @Transactional (REQUIRED) : rejoint la transaction de l'appelant
+    // (endpoints @Transactional) ou en crée une nouvelle — indispensable
+    // pour les tâches planifiées NOT_SUPPORTED comme la maintenance IA,
+    // sinon em.persist/merge/remove levent TransactionRequiredException.
+    @Transactional
     public T create(T entity) {
         em.persist(entity);
         em.flush();
@@ -37,6 +43,7 @@ public abstract class GenericDAO<T> extends AbstractDAO {
      * @param entity L'entité à mettre à jour
      * @return L'entité mise à jour
      */
+    @Transactional
     public T update(T entity) {
         return em.merge(entity);
     }
@@ -45,6 +52,7 @@ public abstract class GenericDAO<T> extends AbstractDAO {
      * Supprime une entité de la base de données.
      * @param entity L'entité à supprimer
      */
+    @Transactional
     public void delete(T entity) {
         em.remove(em.contains(entity) ? entity : em.merge(entity));
     }
