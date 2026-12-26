@@ -245,6 +245,7 @@ public class PlanificateurSalles {
                     q.setId(null);
                     q.setChallenge(defi);
                     q.setActive(true);
+                    q.setOrigine(Question.Origine.GENEREE_IA);
                     q.setSortOrder(++ordre);
                     questionDAO.create(q);
                     budgetQuestions--;

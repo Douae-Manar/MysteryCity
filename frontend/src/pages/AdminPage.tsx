@@ -944,10 +944,13 @@ function QuestionsTab() {
         <div>
             <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
                 <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    Ici tu gères le <strong>contenu des jeux</strong> (questions des Quiz, Memory, Arène, Objets Cachés & Puzzle).
-                    Les questions <strong>actives</strong> sont celles qui tombent dans les parties des joueurs
-                    (le jeu en tire ~5 au hasard par partie). Les <strong>inactives</strong> (ex. générées par IA)
-                    attendent ta relecture : bonne → clique <strong>Activer</strong> ; mauvaise → laisse inactive ou supprime.
+                    Ici tu gères le <strong>contenu de secours des jeux</strong> (questions des Quiz, Memory, Arène, Objets Cachés & Puzzle).
+                    En partie, l'IA génère les questions <strong>à la volée</strong> — elles ne sont jamais stockées.
+                    Les questions <strong>actives</strong> ici sont la <strong>réserve en base</strong> : elles ne tombent en jeu
+                    <strong> que si l'IA de jeu ne répond pas</strong>. Les <strong>inactives</strong> (générées par IA via « Générer »)
+                    attendent ta relecture : bonne → <strong>Activer</strong> ; mauvaise → laisse inactive ou supprime.
+                    Le badge <strong>IA</strong> identifie les questions générées par IA — la maintenance autocomplète
+                    aussi chaque défi à 10 questions actives toutes les 6 h.
                 </p>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
@@ -1125,7 +1128,8 @@ function EnigmesTab() {
         <div>
             <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
                 <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    Gère les <strong>énigmes de l'Escape Room</strong>. <strong>Active</strong> = utilisée dans les parties ·
+                    Gère les <strong>énigmes de l'Escape Room</strong> — contrairement aux questions, celles-ci sont
+                    <strong> piochées directement en jeu</strong> : <strong>Active</strong> = utilisée dans les parties ·
                     <strong> Inactive</strong> = mise de côté · tu peux aussi <strong>supprimer</strong>.
                 </p>
             </Card>
