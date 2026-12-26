@@ -489,6 +489,9 @@ export function LogicPage() {
                                 >
                                     Valider
                                 </button>
+                                <p style={{ margin: '0.4rem 0 0', fontSize: '0.72rem', color: '#94a3b8' }}>
+                                    Vérifie tes pièces : celles mal placées retournent en réserve, les bonnes restent.
+                                </p>
                             </div>
                         )}
                         <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'flex-start', justifyContent: 'center', flexWrap: 'wrap' }}>
