@@ -1542,7 +1542,7 @@ function ContenuTab() {
             </Card>
             <div>
                 <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    📚 Bibliothèque — Quiz Culture G <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>(questions de secours)</span>
+                    📚 Bibliothèque — Quiz Bibliothèque <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>(questions de secours)</span>
                 </h3>
                 <QuestionsTab types={TYPES_QUIZ} />
             </div>
