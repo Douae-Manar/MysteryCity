@@ -370,7 +370,11 @@ export function MultiplayerPage() {
                 );
                 break;
             case 'vote_ack':
-                toast.info('Vote enregistré');
+                if (msg.changed) {
+                    toast.warning('Tu as changé ton vote — il reste compté pour 1 seul vote.');
+                } else {
+                    toast.info('Vote enregistré');
+                }
                 break;
             case 'vote_progress':
                 setVoteProgress({

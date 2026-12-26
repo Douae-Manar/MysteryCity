@@ -495,10 +495,14 @@ public class SalleWebSocket {
         try {
             Long idCible = json.containsKey("targetId") && !json.isNull("targetId")
                     ? json.getJsonNumber("targetId").longValue() : null;
+            // V-04 : un nouveau vote REMPLACE l'ancien — on détecte le
+            // changement AVANT pour le signaler au client (reste 1 vote).
+            boolean voteChange = jeuTraitreService.voteDejaExprime(salle.getId(), joueur.getId());
             jeuTraitreService.voter(salle.getId(), joueur.getId(), idCible);
 
             envoyer(session, Map.of("type", "vote_ack",
-                    "targetId", idCible != null ? String.valueOf(idCible) : "PASSER"));
+                    "targetId", idCible != null ? String.valueOf(idCible) : "PASSER",
+                    "changed", voteChange));
 
             TraitorRound round = jeuTraitreService.roundCourant(salle);
             if (round != null) {

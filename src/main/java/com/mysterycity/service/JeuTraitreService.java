@@ -541,6 +541,18 @@ public class JeuTraitreService {
     }
 
     /**
+     * true si le joueur a déjà un vote enregistré sur le round courant —
+     * utilisé pour notifier le client qu'il CHANGE son vote (V-04).
+     */
+    public boolean voteDejaExprime(Long idSession, Long idSessionJoueur) {
+        GameSession session = gameSessionDAO.findById(idSession).orElse(null);
+        if (session == null) return false;
+        TraitorRound round = roundCourant(session);
+        if (round == null) return false;
+        return traitorVoteDAO.findByRoundAndVoter(round.getId(), idSessionJoueur).isPresent();
+    }
+
+    /**
      * Retourne le round en cours de la session.
      */
     public TraitorRound roundCourant(GameSession session) {

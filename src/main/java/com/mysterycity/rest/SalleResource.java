@@ -469,8 +469,9 @@ public class SalleResource {
                 return Response.status(Response.Status.FORBIDDEN)
                         .entity(Map.of("erreur", "non_membre")).build();
             }
+            boolean voteChange = jeuTraitreService.voteDejaExprime(idSession, votant.getId());
             jeuTraitreService.voter(idSession, votant.getId(), idCible);
-            return Response.ok(Map.of("statut", "vote_ack")).build();
+            return Response.ok(Map.of("statut", "vote_ack", "changed", voteChange)).build();
         } catch (IllegalStateException e) {
             return Response.status(Response.Status.FORBIDDEN)
                     .entity(Map.of("erreur", msgErreur(e, "vote_refuse"))).build();
