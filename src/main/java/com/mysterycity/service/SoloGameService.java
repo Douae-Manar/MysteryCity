@@ -552,13 +552,13 @@ public class SoloGameService {
             boolean premier = rang == 1 && precedent != 1;
             boolean progres = precedent > 0 && rang < precedent && rang <= 10;
             if (premier) {
-                notificationService.notifyAdminMessage(user,
+                notificationService.notifySystem(user,
                         "🏆 Félicitations !",
                         "Vous êtes premier au classement avec " + user.getTotalXp()
                                 + " XP. Continue comme ça !",
                         "/leaderboard");
             } else if (progres) {
-                notificationService.notifyAdminMessage(user,
+                notificationService.notifySystem(user,
                         "📈 Classement en hausse",
                         "Vous êtes passé de la position " + precedent
                                 + " à la position " + rang + " au classement.",

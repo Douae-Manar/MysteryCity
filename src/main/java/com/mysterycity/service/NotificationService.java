@@ -118,10 +118,25 @@ public class NotificationService {
     /**
      * Message de l'administrateur (ADMIN_MESSAGE) — annonce ciblée ou
      * broadcast. Persisté + poussé en WS comme les notifications métier.
+     * À réserver aux annonces publiées depuis l'espace admin.
      */
     @Transactional
     public void notifyAdminMessage(User user, String title, String message, String actionUrl) {
         Notification n = new Notification(user, Notification.NotificationType.ADMIN_MESSAGE, title);
+        n.setMessage(message);
+        n.setActionUrl(actionUrl);
+        notificationDAO.create(n);
+        diffuser(n);
+    }
+
+    /**
+     * Notification automatique du système (SYSTEM) — nouvelles du contenu,
+     * progression au classement, alertes admin. Persistée + poussée en WS
+     * mais exclue de l'onglet Annonces admin (réservé à ADMIN_MESSAGE).
+     */
+    @Transactional
+    public void notifySystem(User user, String title, String message, String actionUrl) {
+        Notification n = new Notification(user, Notification.NotificationType.SYSTEM, title);
         n.setMessage(message);
         n.setActionUrl(actionUrl);
         notificationDAO.create(n);

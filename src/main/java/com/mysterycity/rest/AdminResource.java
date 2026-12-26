@@ -677,7 +677,7 @@ public class AdminResource {
     private void annoncerNouveauContenu(String titre, String message) {
         for (User u : userDAO.findAll()) {
             if (u.getRole() == User.UserRole.USER) {
-                notificationService.notifyAdminMessage(u, titre, message, "/home");
+                notificationService.notifySystem(u, titre, message, "/home");
             }
         }
     }
@@ -783,7 +783,7 @@ public class AdminResource {
         if (regleJeuModifiee) {
             for (User u : userDAO.findAll()) {
                 if (Boolean.TRUE.equals(u.getActive())) {
-                    notificationService.notifyAdminMessage(u,
+                    notificationService.notifySystem(u,
                             "🎮 Mise à jour des jeux",
                             "Les jeux ont été améliorés — à vous de jouer !",
                             "/home");

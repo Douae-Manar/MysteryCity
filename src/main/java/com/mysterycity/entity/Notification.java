@@ -61,7 +61,11 @@ public class Notification {
         GAME_COMPLETED,
         NEW_HIGH_SCORE,
         ADMIN_MESSAGE,
-        WELCOME
+        WELCOME,
+        // Notifications automatiques du système (nouveau contenu, rang,
+        // alertes admin) — PAS des annonces publiées par l'admin :
+        // exclues de l'onglet Annonces, visibles dans la cloche.
+        SYSTEM
     }
 
     // Constructeurs
