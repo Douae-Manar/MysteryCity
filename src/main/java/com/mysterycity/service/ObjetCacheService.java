@@ -78,9 +78,25 @@ public class ObjetCacheService {
     public Map<String, Object> demarrer(Long userId) {
         purgerSessionsExpirees();
 
-        // 1) IA d'abord : objets frais à chaque partie
-        List<String[]> catalogue = generateurIA.genererObjetsCaches(
-                NB_OBJETS + 4, List.of());
+        // 1) IA d'abord : objets cachés + carte puzzle frais à chaque partie
+        List<String[]> catalogue = new ArrayList<>();
+        List<Map<String, Object>> puzzleCases = null;
+        String puzzleTheme = null;
+        Map<String, Object> ia = generateurIA.genererPartieLabo();
+        if (ia != null) {
+            @SuppressWarnings("unchecked")
+            List<String[]> objs = (List<String[]>) ia.getOrDefault("objets", List.of());
+            catalogue.addAll(objs);
+            @SuppressWarnings("unchecked")
+            List<String[]> cases = (List<String[]>) ia.get("puzzle");
+            if (cases != null) {
+                puzzleCases = new ArrayList<>();
+                for (String[] c : cases) {
+                    puzzleCases.add(Map.of("emoji", c[0], "nom", c[1]));
+                }
+            }
+            puzzleTheme = (String) ia.get("theme");
+        }
 
         // 2) Secours : catalogue BD géré par l'admin
         if (catalogue.size() < NB_OBJETS) {
@@ -128,6 +144,13 @@ public class ObjetCacheService {
         reponse.put("sessionId", sessionId);
         reponse.put("durationSeconds", DUREE_PARTIE);
         reponse.put("objects", objetsPublics);
+        // Carte puzzle générée par IA (9 cases emoji) — absente si l'IA est KO,
+        // le frontend retombe alors sur les images statiques.
+        if (puzzleCases != null) {
+            reponse.put("puzzle", Map.of(
+                    "theme", puzzleTheme != null ? puzzleTheme : "Mystère",
+                    "cases", puzzleCases));
+        }
         return reponse;
     }
 

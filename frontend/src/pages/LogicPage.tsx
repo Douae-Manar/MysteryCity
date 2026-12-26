@@ -16,10 +16,17 @@ interface CacheObject {
     y: number; // % de la hauteur de la scène
 }
 
+interface PuzzleCell {
+    emoji: string;
+    nom: string;
+}
+
 interface StartResponse {
     sessionId: string;
     durationSeconds: number;
     objects: CacheObject[];
+    // Carte puzzle générée par IA (9 cases emoji) — absente si l'IA est KO
+    puzzle?: { theme?: string; cases: PuzzleCell[] };
 }
 
 interface AttemptResult {
@@ -75,6 +82,9 @@ export function LogicPage() {
     const [selectedPiece, setSelectedPiece] = useState<number | null>(null);
     const [puzzleImage, setPuzzleImage] = useState(PUZZLE_IMAGES[0]);
     const lastPuzzleImageRef = useRef(PUZZLE_IMAGES[0]);
+    // Carte puzzle IA : 9 cases emoji (null = repli sur les images statiques)
+    const [puzzleCells, setPuzzleCells] = useState<PuzzleCell[] | null>(null);
+    const [puzzleTheme, setPuzzleTheme] = useState<string>('');
     const puzzleSolvedRef = useRef(0);
     // Modèle du puzzle : visible 5 s au début de la phase puzzle puis masqué
     // — le joueur doit mémoriser l'image et reconstituer seul.
@@ -99,10 +109,14 @@ export function LogicPage() {
         setSelectedPiece(null);
         puzzleSolvedRef.current = 0;
         setHintsLeft(3);
+        setPuzzleCells(null);
+        setPuzzleTheme('');
         try {
             const res = await apiFetch<StartResponse>('/solo/hiddenobjects/start', { method: 'POST' });
             setSessionId(res.sessionId);
             setObjects(res.objects ?? []);
+            setPuzzleCells(res.puzzle?.cases?.length === PUZZLE_SIZE * PUZZLE_SIZE ? res.puzzle.cases : null);
+            setPuzzleTheme(res.puzzle?.theme ?? '');
             setTimeLeft(res.durationSeconds ?? 60);
             sessionStartRef.current = Date.now();
         } catch (err) {
@@ -298,6 +312,8 @@ export function LogicPage() {
 
     const foundCount = foundIds.size;
     const totalCount = objects.length;
+    // Mode « carte » : l'IA a fourni 9 cases emoji — sinon repli image statique
+    const emojiPuzzle = puzzleCells !== null && puzzleCells.length === PUZZLE_SIZE * PUZZLE_SIZE;
     const progressPct = result
         ? 100
         : totalCount > 0
@@ -430,7 +446,9 @@ export function LogicPage() {
                     </div>
                 ) : phase === 'puzzle' ? (
                     <div className="mc-card" style={{ padding: '1.5rem', background: 'rgba(9,14,30,0.92)' }}>
-                        <h2 style={{ margin: '0 0 0.4rem', color: '#f5c542', textAlign: 'center' }}>🧩 Puzzle — Reconstitue l'image</h2>
+                        <h2 style={{ margin: '0 0 0.4rem', color: '#f5c542', textAlign: 'center' }}>
+                            {emojiPuzzle ? `🧩 Puzzle — Reconstitue la carte${puzzleTheme ? ` « ${puzzleTheme} »` : ''}` : '🧩 Puzzle — Reconstitue l\u2019image'}
+                        </h2>
                         <p style={{ color: '#cbd5e1', textAlign: 'center', marginBottom: '1.1rem' }}>
                             {modelVisible
                                 ? `👀 Mémorise le modèle — il disparaît dans ${previewLeft}s !`
@@ -443,20 +461,51 @@ export function LogicPage() {
                                     {modelVisible ? `MODÈLE (${previewLeft}s)` : 'MODÈLE MASQUÉ'}
                                 </div>
                                 {modelVisible ? (
-                                    <img
-                                        src={puzzleImage}
-                                        alt="Image à reconstituer"
-                                        style={{
-                                            width: 190,
-                                            maxWidth: '60vw',
-                                            aspectRatio: '1',
-                                            objectFit: 'cover',
+                                    emojiPuzzle ? (
+                                        // Carte IA : grille 3×3 d'émojis à thème
+                                        <div style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: `repeat(${PUZZLE_SIZE}, 44px)`,
+                                            gap: 4,
+                                            padding: 8,
                                             borderRadius: 10,
                                             border: '2px solid rgba(245,197,66,0.5)',
+                                            background: 'linear-gradient(135deg, rgba(245,197,66,0.14), rgba(56,189,248,0.1))',
                                             boxShadow: '0 0 18px rgba(245,197,66,0.25)',
-                                            display: 'block',
-                                        }}
-                                    />
+                                        }}>
+                                            {puzzleCells.map((c, i) => (
+                                                <div
+                                                    key={i}
+                                                    title={c.nom}
+                                                    style={{
+                                                        width: 44, height: 44,
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                        fontSize: '1.55rem',
+                                                        background: 'rgba(15,23,42,0.65)',
+                                                        border: '1px solid rgba(148,163,184,0.25)',
+                                                        borderRadius: 6,
+                                                    }}
+                                                >
+                                                    {c.emoji}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <img
+                                            src={puzzleImage}
+                                            alt="Image à reconstituer"
+                                            style={{
+                                                width: 190,
+                                                maxWidth: '60vw',
+                                                aspectRatio: '1',
+                                                objectFit: 'cover',
+                                                borderRadius: 10,
+                                                border: '2px solid rgba(245,197,66,0.5)',
+                                                boxShadow: '0 0 18px rgba(245,197,66,0.25)',
+                                                display: 'block',
+                                            }}
+                                        />
+                                    )
                                 ) : (
                                     <div style={{
                                         width: 190,
@@ -475,7 +524,7 @@ export function LogicPage() {
                                         fontWeight: 600,
                                     }}>
                                         <Eye size={26} />
-                                        <span>Mémorise l&apos;image !</span>
+                                        <span>{emojiPuzzle ? 'Mémorise la carte !' : 'Mémorise l\u2019image !'}</span>
                                     </div>
                                 )}
                             </div>
@@ -506,16 +555,23 @@ export function LogicPage() {
                                                 : '2px solid #38bdf8',
                                             borderRadius: 6,
                                             backgroundColor: 'rgba(15,23,42,0.4)',
-                                            ...(piece !== null && {
+                                            ...(piece !== null && !emojiPuzzle && {
                                                 backgroundImage: `url('${puzzleImage}')`,
                                                 backgroundSize: '300% 300%',
                                                 ...pieceBg(piece),
                                             }),
                                             cursor: 'pointer',
                                             transition: 'transform 0.15s, border-color 0.15s',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
                                         }}
                                         title={piece === null ? `Case ${cell + 1}` : 'Cliquer pour reprendre la pièce'}
-                                    />
+                                    >
+                                        {piece !== null && emojiPuzzle && puzzleCells && (
+                                            <span style={{ fontSize: '1.7rem' }}>{puzzleCells[piece].emoji}</span>
+                                        )}
+                                    </button>
                                 ))}
                             </div>
                             {/* Réserve : pièces mélangées — estompée pendant l'aperçu */}
@@ -548,16 +604,25 @@ export function LogicPage() {
                                                     : '2px solid #475569',
                                                 borderRadius: 6,
                                                 backgroundColor: 'rgba(15,23,42,0.4)',
-                                                backgroundImage: `url('${puzzleImage}')`,
-                                                backgroundSize: '300% 300%',
-                                                ...pieceBg(piece),
+                                                ...(!emojiPuzzle && {
+                                                    backgroundImage: `url('${puzzleImage}')`,
+                                                    backgroundSize: '300% 300%',
+                                                    ...pieceBg(piece),
+                                                }),
                                                 cursor: 'pointer',
                                                 transform: selectedPiece === piece ? 'scale(1.12)' : 'none',
                                                 boxShadow: selectedPiece === piece ? '0 0 10px rgba(245,197,66,0.6)' : 'none',
                                                 transition: 'all 0.15s',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
                                             }}
-                                            title="Cliquer pour sélectionner"
-                                        />
+                                            title={emojiPuzzle && puzzleCells ? puzzleCells[piece].nom : 'Cliquer pour sélectionner'}
+                                        >
+                                            {emojiPuzzle && puzzleCells && (
+                                                <span style={{ fontSize: '1.5rem' }}>{puzzleCells[piece].emoji}</span>
+                                            )}
+                                        </button>
                                     ))}
                                 </div>
                             </div>

@@ -8,6 +8,7 @@ import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -265,54 +266,83 @@ public class GenerateurQuestionsIA {
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
-     * Génère des objets à cacher pour le jeu « Objets Cachés » : paires
-     * emoji + nom, avec un thème qui varie à chaque partie.
-     * @param nombre Nombre d'objets demandés (on en demande plus pour
-     *               absorber les doublons/invalides)
-     * @param nomsDejaVus Noms à ne pas reproposer dans CETTE partie
-     * @return Liste de paires {emoji, nom} — vide si IA indisponible
+     * Génère le contenu complet d'une partie « Objets Cachés & Puzzle » en
+     * UN seul appel IA : un thème, ~14 objets à cacher (emoji + nom) et une
+     * « carte » puzzle de 9 cases emoji (3×3) que le joueur mémorise pendant
+     * l'aperçu du modèle puis reconstitue de mémoire.
+     * @return Map {theme, objets: List<String[]>, puzzle: List<String[]>|absent}
+     *         ou null si l'IA est indisponible
      */
-    public List<String[]> genererObjetsCaches(int nombre, List<String> nomsDejaVus) {
-        if (!disponible()) return List.of();
+    public Map<String, Object> genererPartieLabo() {
+        if (!disponible()) return null;
         try {
-            String interdits = nomsDejaVus.isEmpty() ? "" :
-                    "\nNE REPROPOSE PAS ces objets : " + String.join(" | ", nomsDejaVus);
-            String prompt = """
-                    Tu es le générateur de contenu du jeu vidéo Mystery City.
-                    La ville est un lieu mysterious plein de secrets (bibliothèque,
-                    forêt, laboratoire, arène). Invente UN thème original pour une
-                    chasse aux objets cachés (exemples de style : "ustensiles de
-                    laboratoire", "reliques antiques", "outils de détective",
-                    "bestiaire fantastique", "instrument de musique ancien").
-                    Génère %d objets à cacher, en rapport avec le thème.
-                    RÈGLES STRICTES :
-                    - chaque objet = UN émoji Unicode + UN nom court en français (max 4 mots)
-                    - émojis variés et reconnaissables, jamais deux fois le même émoji
-                    - objets plausibles à cacher dans une scène, pas de concepts abstraits
-                    %s%s
-                    Réponds UNIQUEMENT avec un tableau JSON, sans texte autour :
-                    [{"emoji":"...","nom":"..."},...]
-                    """.formatted(nombre,
-                    interdits,
-                    objetsCachesServis.isEmpty() ? "" :
+            String interdits = objetsCachesServis.isEmpty() ? "" :
                     "\nObjets déjà utilisés dans des parties précédentes (varie le thème et les objets) : "
                             + String.join(" | ",
-                                    List.copyOf(objetsCachesServis).stream().limit(80).toList()));
-            JsonArray brutes = clientIA.extraireJson(clientIA.demander(prompt, 0.9));
-            List<String[]> result = new ArrayList<>();
-            for (int i = 0; i < brutes.size() && result.size() < nombre; i++) {
-                JsonObject o = brutes.getJsonObject(i);
-                String emoji = o.getString("emoji", "").trim();
-                String nom = o.getString("nom", "").trim();
-                if (emoji.isEmpty() || nom.isEmpty() || nom.length() > 60) continue;
-                result.add(new String[]{emoji, nom});
-                if (objetsCachesServis.size() >= 300) objetsCachesServis.clear();
-                objetsCachesServis.add(nom.toLowerCase());
+                                    List.copyOf(objetsCachesServis).stream().limit(80).toList());
+            String prompt = """
+                    Tu es le générateur de contenu du jeu vidéo Mystery City (jeu « Objets Cachés & Puzzle »).
+                    La ville est un lieu mysterious plein de secrets. Invente UN thème original et cohérent
+                    pour la scène (exemples de style : "fête foraine", "laboratoire de l'étrange",
+                    "carnaval vénitien", "atelier du détective", "musée des merveilles").
+                    Puis produis :
+                    1) "objets" : 14 objets à cacher sur la scène — chacun = UN émoji + UN nom court
+                       en français (max 4 mots), en rapport avec le thème
+                    2) "puzzle" : "cases" = exactement 9 cases pour une carte 3×3 — chaque case =
+                       UN émoji + UN nom, en rapport avec le thème, avec une disposition cohérente
+                       (ex: une scène, un rangement, un trésor, une carte au trésor)
+                    RÈGLES STRICTES : émojis variés et reconnaissables ; jamais deux fois le même
+                    émoji, ni dans les objets, ni dans les cases, ni entre les deux ; noms courts.
+                    %s
+                    Réponds UNIQUEMENT avec un objet JSON, sans texte autour :
+                    {"theme":"...","objets":[{"emoji":"...","nom":"..."},...],"puzzle":{"cases":[{"emoji":"...","nom":"..."},...]}}
+                    """.formatted(interdits);
+            String contenu = clientIA.demander(prompt, 0.9);
+            int debut = contenu.indexOf('{');
+            int fin = contenu.lastIndexOf('}');
+            if (debut < 0 || fin <= debut) return null;
+            try (jakarta.json.JsonReader reader = jakarta.json.Json.createReader(
+                    new java.io.StringReader(contenu.substring(debut, fin + 1)))) {
+                JsonObject obj = reader.readObject();
+                String theme = obj.getString("theme", "").trim();
+                List<String[]> objets = extrairePairesEmojiNom(obj.getJsonArray("objets"), 14);
+                if (objets.size() < 10) return null;
+                JsonArray cases = null;
+                if (obj.containsKey("puzzle") && !obj.isNull("puzzle")) {
+                    JsonObject p = obj.getJsonObject("puzzle");
+                    if (p.containsKey("cases")) cases = p.getJsonArray("cases");
+                }
+                List<String[]> puzzle = cases != null ? extrairePairesEmojiNom(cases, 9) : List.of();
+                // La carte puzzle n'est acceptée que si les 9 cases sont valides
+                List<String[]> puzzleFinal = puzzle.size() == 9 ? puzzle : null;
+                for (String[] o : objets) {
+                    if (objetsCachesServis.size() >= 300) objetsCachesServis.clear();
+                    objetsCachesServis.add(o[1].toLowerCase());
+                }
+                Map<String, Object> res = new HashMap<>();
+                res.put("objets", objets);
+                res.put("theme", theme.isEmpty() ? "Mystère" : theme);
+                if (puzzleFinal != null) res.put("puzzle", puzzleFinal);
+                return res;
             }
-            return result;
         } catch (Exception e) {
-            return List.of(); // IA indisponible → le service retombe sur la BD
+            return null; // IA indisponible → le service retombe sur la BD
         }
+    }
+
+    /** Extrait des paires {emoji, nom} valides depuis un tableau JSON. */
+    private List<String[]> extrairePairesEmojiNom(JsonArray arr, int max) {
+        List<String[]> out = new ArrayList<>();
+        if (arr == null) return out;
+        for (int i = 0; i < arr.size() && out.size() < max; i++) {
+            JsonObject o = arr.getJsonObject(i);
+            String emoji = o.getString("emoji", "").trim();
+            String nom = o.getString("nom", "").trim();
+            if (!emoji.isEmpty() && !nom.isEmpty() && nom.length() <= 60) {
+                out.add(new String[]{emoji, nom});
+            }
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------
