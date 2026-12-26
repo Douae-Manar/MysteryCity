@@ -52,6 +52,12 @@ public class Question {
     @Column(nullable = false)
     private Boolean active = true;
 
+    // Origine du contenu (MANUEL par défaut — les lignes existantes
+    // restent MANUEL ; seule la génération IA admin met GENEREE_IA).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origine", length = 20)
+    private Origine origine = Origine.MANUEL;
+
     // 4 options de réponse pour le QCM
     @Column(length = 500, nullable = false)
     private String optionA;
@@ -102,6 +108,14 @@ public class Question {
         EASY,
         MEDIUM,
         HARD
+    }
+
+    // Origine du contenu : saisie/seed admin (MANUEL) ou générée par IA
+    // puis persistée via l'espace admin (GENEREE_IA). Les questions
+    // produites par l'IA en jeu ne sont JAMAIS stockées en BD.
+    public enum Origine {
+        MANUEL,
+        GENEREE_IA
     }
 
     // Constructeurs
@@ -214,6 +228,16 @@ public class Question {
 
     public Boolean getActive() {
         return active;
+    }
+
+    public Origine getOrigine() {
+        // Les lignes créées avant l'ajout de la colonne ont origine NULL
+        // en base → on les considère MANUEL (seed/admin).
+        return origine == null ? Origine.MANUEL : origine;
+    }
+
+    public void setOrigine(Origine origine) {
+        this.origine = origine;
     }
 
     public String getOptionA() {

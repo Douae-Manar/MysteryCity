@@ -17,6 +17,9 @@ import { useAuth } from '../context/AuthContext';
 interface AdminStats {
     totalUsers?: number;
     totalQuestions?: number;
+    questionsActives?: number;
+    questionsInactives?: number;
+    questionsGenereesIA?: number;
     totalEnigmes?: number;
     totalSessions?: number;
     totalAttempts?: number;
@@ -51,6 +54,7 @@ interface AdminQuestion {
     difficulty?: string;
     points?: number;
     active?: boolean;
+    origine?: string;
     challenge?: { id?: number; title?: string };
 }
 
@@ -379,7 +383,10 @@ function DashboardTab() {
             <h3 style={{ color: '#f5c542', margin: '0 0 0.7rem' }}>Vue d'ensemble</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.9rem', marginBottom: '1.5rem' }}>
                 <Kpi label="Joueurs" value={stats?.totalUsers ?? '—'} accent="#38bdf8" />
-                <Kpi label="Questions" value={stats?.totalQuestions ?? '—'} />
+                <Kpi label="Questions en BD" value={stats?.totalQuestions ?? '—'} />
+                <Kpi label="Questions actives" value={stats?.questionsActives ?? '—'} accent="#22c55e" />
+                <Kpi label="Questions IA en attente" value={stats?.questionsGenereesIA ?? '—'} accent="#a78bfa" />
+                <Kpi label="Questions inactives" value={stats?.questionsInactives ?? '—'} />
                 <Kpi label="Énigmes" value={stats?.totalEnigmes ?? '—'} />
                 <Kpi label="Sessions" value={stats?.totalSessions ?? '—'} />
                 <Kpi label="Tentatives" value={stats?.totalAttempts ?? '—'} />
@@ -1024,6 +1031,11 @@ function QuestionsTab() {
                                     <td style={tdStyle}>{q.challenge?.title ?? '—'}</td>
                                     <td style={tdStyle}>
                                         <Badge color={q.active ? '#22c55e' : '#f87171'}>{q.active ? 'Active' : 'Inactive'}</Badge>
+                                        {q.origine === 'GENEREE_IA' && (
+                                            <span title="Générée par IA via l'espace admin">
+                                                <Badge color="#a78bfa">IA</Badge>
+                                            </span>
+                                        )}
                                     </td>
                                     <td style={tdStyle}>
                                         <div style={{ display: 'flex', gap: 4 }}>

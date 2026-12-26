@@ -89,6 +89,9 @@ public class AdminResource {
         Map<String, Object> stats = new HashMap<>();
         stats.put("totalUsers", userDAO.countActifs());
         stats.put("totalQuestions", questionDAO.count());
+        stats.put("questionsActives", questionDAO.countActives());
+        stats.put("questionsInactives", questionDAO.countInactives());
+        stats.put("questionsGenereesIA", questionDAO.countGenereesIA());
         stats.put("totalEnigmes", enigmeDAO.count());
         stats.put("totalSessions", gameSessionDAO.count());
         stats.put("totalAttempts", attemptDAO.count());
@@ -547,6 +550,7 @@ public class AdminResource {
             // Contenu IA non relu : inactif jusqu'à validation admin
             // (cohérent avec la génération à la volée — audit M6).
             q.setActive(false);
+            q.setOrigine(Question.Origine.GENEREE_IA);
             questionDAO.create(q);
         }
         // Auto-nettoyage : ne garder que les 15 inactives non jouées les

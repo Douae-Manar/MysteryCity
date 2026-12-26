@@ -130,6 +130,29 @@ public class QuestionDAO extends GenericDAO<Question> {
         findById(id).ifPresent(q -> { q.setActive(active); update(q); });
     }
 
+    /** Questions actives (celles servies en secours quand l'IA est KO). */
+    public long countActives() {
+        return em.createQuery(
+                "SELECT COUNT(q) FROM Question q WHERE q.active = true", Long.class)
+                .getSingleResult();
+    }
+
+    /** Questions inactives (en attente de modération ou mises de côté). */
+    public long countInactives() {
+        return em.createQuery(
+                "SELECT COUNT(q) FROM Question q WHERE q.active = false", Long.class)
+                .getSingleResult();
+    }
+
+    /** Questions persistées via la génération IA admin (origine GENEREE_IA). */
+    public long countGenereesIA() {
+        return em.createQuery(
+                "SELECT COUNT(q) FROM Question q WHERE q.origine = :o",
+                Long.class)
+                .setParameter("o", Question.Origine.GENEREE_IA)
+                .getSingleResult();
+    }
+
     /** Vrai si la question a déjà été répondue dans une tentative. */
     public boolean estReferencee(Long questionId) {
         Long n = em.createQuery(
