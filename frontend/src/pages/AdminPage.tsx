@@ -1151,8 +1151,9 @@ function EnigmesTab() {
     const remove = async (e: AdminEnigme) => {
         try {
             await apiFetch(`/admin/enigmes/${e.id}`, { method: 'DELETE' });
-            toast.success('Énigme désactivée');
-            load();
+            toast.success('Énigme supprimée');
+            // Retirer de la liste locale immédiatement
+            setEnigmes((prev) => prev.filter((x) => x.id !== e.id));
         } catch (err) {
             toast.error(msgErreur(err, 'Action impossible'));
         }

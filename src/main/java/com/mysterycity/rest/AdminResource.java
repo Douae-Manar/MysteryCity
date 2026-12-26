@@ -704,12 +704,16 @@ public class AdminResource {
         return Response.status(Response.Status.CREATED).entity(Map.of("created", generees.size())).build();
     }
 
-    /** DELETE /api/admin/enigmes/{id} — soft delete (active=false). */
+    /** DELETE /api/admin/enigmes/{id} — suppression réelle de l'énigme. */
     @DELETE
     @Path("/enigmes/{id}")
     @Transactional
     public Response deleteEnigme(@PathParam("id") Long id) {
-        enigmeDAO.setActive(id, false);
+        Enigme e = enigmeDAO.findById(id).orElse(null);
+        if (e == null) {
+            return erreur(Response.Status.NOT_FOUND, "enigme_inconnue");
+        }
+        enigmeDAO.delete(e);
         return Response.noContent().build();
     }
 
