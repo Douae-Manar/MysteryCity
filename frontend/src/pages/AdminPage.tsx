@@ -1822,7 +1822,7 @@ function ReglesTab() {
                         {challengeLie ? (
                             <>
                                 <p style={{ margin: '0 0 0.8rem', fontSize: '0.8rem', color: '#94a3b8' }}>
-                                    Défi « {challengeLie.title} » — ces valeurs sont utilisées directement par le jeu.
+                                    Défi « {challengeLie.title?.includes('Culture G') ? 'Quiz Bibliothèque' : challengeLie.title} » — ces valeurs sont utilisées directement par le jeu.
                                 </p>
                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.8rem', marginBottom: '1rem' }}>
                                     {champsChallenge.map((c) => (
