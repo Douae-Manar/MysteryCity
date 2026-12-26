@@ -74,6 +74,7 @@ const AVATAR_MAP: Record<string, { label: string; src: string }> = {
 };
 
 const PHASE_LABELS: Record<string, string> = {
+    PLAYING: 'Début de jeu',
     INSTRUCTIONS: 'Instructions',
     ROLE_REVEAL: 'Révélation des rôles',
     INVESTIGATION: 'Discussion & Enquêtes',
