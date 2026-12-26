@@ -990,7 +990,8 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     <select value={genChallenge} onChange={(e) => setGenChallenge(e.target.value)} style={inputStyle}>
                         {challenges.map((c) => {
                             const locationLabel = c.location === 'BIBLIOTHEQUE' ? 'Quiz Bibliothèque' : (c.location ?? '');
-                            const displayTitle = c.title === 'Quiz Culture G' ? 'Quiz Bibliothèque' : (c.title ?? `Défi #${c.id}`);
+                            // Remplacer tous les titres contenant "Culture G" par "Quiz Bibliothèque"
+                            const displayTitle = c.title?.includes('Culture G') ? 'Quiz Bibliothèque' : (c.title ?? `Défi #${c.id}`);
                             return <option key={c.id} value={c.id}>{displayTitle} ({locationLabel})</option>;
                         })}
                     </select>
@@ -1019,9 +1020,10 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     <h3 style={{ margin: 0, color: '#f5c542', flex: 1 }}>Questions ({questionsVisibles.length})</h3>
                     <select value={challengeFilter} onChange={(e) => setChallengeFilter(e.target.value)} style={inputStyle} title="Filtrer par défi">
                         <option value="">Tous les défis</option>
-                        {challenges.map((c) => (
-                            <option key={c.id} value={String(c.id)}>{c.title ?? `Défi #${c.id}`}</option>
-                        ))}
+                        {challenges.map((c) => {
+                            const displayTitle = c.title?.includes('Culture G') ? 'Quiz Bibliothèque' : (c.title ?? `Défi #${c.id}`);
+                            return <option key={c.id} value={String(c.id)}>{displayTitle}</option>;
+                        })}
                     </select>
                     <select value={category} onChange={(e) => setCategory(e.target.value)} style={inputStyle}>
                         <option value="">Toutes catégories</option>
@@ -1062,7 +1064,7 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                                     </td>
                                     <td style={tdStyle}><Badge>{q.category ?? '—'}</Badge></td>
                                     <td style={tdStyle}>{q.difficulty ?? '—'}</td>
-                                    <td style={tdStyle}>{q.challenge?.title ?? '—'}</td>
+                                    <td style={tdStyle}>{q.challenge?.title?.includes('Culture G') ? 'Quiz Bibliothèque' : (q.challenge?.title ?? '—')}</td>
                                     <td style={tdStyle}>
                                         <Badge color={q.active ? '#22c55e' : '#f59e0b'} title={q.active ? 'Dans la réserve de secours' : 'En attente de ta décision : Activer ou Supprimer'}>{q.active ? 'Active' : 'En attente'}</Badge>
                                     </td>
