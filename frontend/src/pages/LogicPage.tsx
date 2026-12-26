@@ -438,7 +438,7 @@ export function LogicPage() {
                             {/* Niveau suivant : Arène (uniquement si réussi) */}
                             {result.passed && (
                                 <Link to="/solo/arena" className="mc-btn" style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
-                                    Niveau suivant : Arène →
+                                    Niveau suivant : Arène
                                 </Link>
                             )}
                             <Link to="/city" className="mc-btn-secondary">Retour à la ville</Link>

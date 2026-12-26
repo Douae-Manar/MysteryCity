@@ -286,7 +286,7 @@ export function ArenaPage() {
                             {/* Arène réussie → niveau suivant : Place du Traître (multijoueur) */}
                             {(result.passed ?? result.success) && (
                                 <Link to="/multi/TRAITOR" className="mc-btn" style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
-                                    Niveau suivant : Place du Traître →
+                                    Niveau suivant : Place du Traître
                                 </Link>
                             )}
                             <Link to="/city" className="mc-btn-secondary">

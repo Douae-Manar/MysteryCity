@@ -372,10 +372,10 @@ export function MemoryPage() {
                             <button type="button" className="mc-btn" onClick={loadPlateau}>
                                 Rejouer
                             </button>
-                            {/* Niveau suivant : Laboratoire → Objets Cachés & Puzzle (uniquement si réussi) */}
+                            {/* Niveau suivant : Laboratoire Objets Cachés & Puzzle (uniquement si réussi) */}
                             {serverResult?.passed && (
                                 <Link to="/solo/enigmes" className="mc-btn" style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
-                                    Niveau suivant : Laboratoire →
+                                    Niveau suivant : Laboratoire
                                 </Link>
                             )}
                             <Link to="/city" className="mc-btn-secondary">

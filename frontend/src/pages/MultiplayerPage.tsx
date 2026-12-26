@@ -1841,12 +1841,12 @@ function GameEndCard({
                             onClick={onReplay}
                             style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}
                         >
-                            🔄 Rejouer une partie
+                            Rejouer une partie
                         </button>
                     )}
                     {onLeave && (
                         <button type="button" className="mc-btn-secondary" onClick={onLeave}>
-                            🚪 Quitter la salle
+                            Quitter la salle
                         </button>
                     )}
                     {estCollectif ? (
@@ -1855,7 +1855,7 @@ function GameEndCard({
                             className="mc-btn-secondary"
                             onClick={() => { onLeave?.(); navigate('/city'); }}
                         >
-                            🏘️ Retour à la ville
+                            Retour à la ville
                         </button>
                     ) : (
                         <button
@@ -1864,7 +1864,7 @@ function GameEndCard({
                             style={{ background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)' }}
                             onClick={() => { onLeave?.(); navigate('/multi/ESCAPE_ROOM'); }}
                         >
-                            ➡️ Niveau suivant : Escape Room
+                            Niveau suivant : Escape Room
                         </button>
                     )}
                 </div>

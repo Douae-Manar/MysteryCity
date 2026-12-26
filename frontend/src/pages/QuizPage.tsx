@@ -489,10 +489,10 @@ export function QuizPage() {
                             >
                                 Rejouer
                             </button>
-                            {/* Niveau suivant : Forêt → Memory des Runes (uniquement si réussi) */}
+                            {/* Niveau suivant : Forêt Memory des Runes (uniquement si réussi) */}
                             {result.passed && (
                                 <Link to="/solo/memory" className="mc-btn" style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
-                                    Niveau suivant : Forêt →
+                                    Niveau suivant : Forêt
                                 </Link>
                             )}
                             <Link to="/city" className="mc-btn-secondary">
