@@ -1526,9 +1526,6 @@ function ContenuTab() {
                         <span style={{ color: '#cbd5e1' }}>Le jeu bascule sur <strong>ce que tu gères dans cette page</strong> : les questions/objets/énigmes <strong>ACTIFS en BD</strong> sont piochés à la place. Inactifs = jamais utilisés.</span>
                     </div>
                 </div>
-                <p style={{ margin: '0.6rem 0 0', fontSize: '0.8rem', color: '#94a3b8' }}>
-                    En résumé : <strong>générer ici</strong> = remplir la réserve de secours · <strong>activer</strong> = l'ajouter à la réserve · les jeux ne la touchent que si l'IA ne répond pas.
-                </p>
             </Card>
             <div>
                 <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
