@@ -211,19 +211,31 @@ public class QuestionDAO extends GenericDAO<Question> {
      * @return nombre de questions supprimées
      */
     public int purgerAnciennesInactives(Long challengeId, int max) {
-        List<Long> aConserver = em.createQuery(
+        return purgerAnciennesInactives(challengeId, null, max);
+    }
+
+    /**
+     * Variante par catégorie : la réserve de chaque catégorie est
+     * indépendante — générer SCIENCES ne doit pas purger les CULTURE
+     * en attente de modération.
+     */
+    public int purgerAnciennesInactives(Long challengeId,
+                                        Question.QuestionCategory cat, int max) {
+        String filtreCat = cat != null ? " AND q.category = :cat" : "";
+        var select = em.createQuery(
                 "SELECT q.id FROM Question q WHERE q.challenge.id = :cid " +
-                "AND q.active = false " +
+                "AND q.active = false " + filtreCat +
                 "AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa) " +
                 "ORDER BY q.id DESC", Long.class)
-                .setParameter("cid", challengeId)
-                .setMaxResults(max)
-                .getResultList();
+                .setParameter("cid", challengeId);
+        if (cat != null) select.setParameter("cat", cat);
+        List<Long> aConserver = select.setMaxResults(max).getResultList();
         String jpql = "DELETE FROM Question q WHERE q.challenge.id = :cid " +
-                "AND q.active = false " +
+                "AND q.active = false " + filtreCat +
                 "AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa)" +
                 (aConserver.isEmpty() ? "" : " AND q.id NOT IN :ids");
         var delete = em.createQuery(jpql).setParameter("cid", challengeId);
+        if (cat != null) delete.setParameter("cat", cat);
         if (!aConserver.isEmpty()) delete.setParameter("ids", aConserver);
         return delete.executeUpdate();
     }

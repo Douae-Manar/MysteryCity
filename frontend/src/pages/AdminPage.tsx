@@ -847,9 +847,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
     const [genChallenge, setGenChallenge] = useState('');
     const [genCategory, setGenCategory] = useState('SCIENCES');
     const [generating, setGenerating] = useState(false);
-    // Stock de secours actuel pour le défi/catégorie choisis — affiché
-    // AVANT de générer, la génération ne produit que le manque.
-    const [reserve, setReserve] = useState<{ stock: number; cible: number } | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -868,19 +865,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
             setLoading(false);
         }
     }, [category, active]);
-
-    const loadReserve = useCallback(async () => {
-        if (!genChallenge) { setReserve(null); return; }
-        try {
-            const qs = new URLSearchParams({ challengeId: genChallenge });
-            if (genCategory) qs.set('category', genCategory);
-            const data = await apiFetch<{ stock?: number }>(`/admin/questions/reserve?${qs}`);
-            setReserve({ stock: data?.stock ?? 0, cible: CIBLE_RESERVE });
-        } catch { setReserve(null); }
-    }, [genChallenge, genCategory]);
-
-    // Recharge la réserve quand le défi/catégorie de génération change.
-    useEffect(() => { void loadReserve(); }, [loadReserve]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -934,7 +918,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
             // le reste du stock reste en BD, hors de cette vue.
             setActive('pending');
             load();
-            loadReserve();
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Génération impossible');
         } finally {
@@ -1013,12 +996,8 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                         {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                     <button type="button" className="mc-btn-secondary" onClick={generate} disabled={generating}>
-                        {generating ? 'Génération...' : 'Générer le manque'}
+                        {generating ? 'Génération...' : 'Générer (5)'}
                     </button>
-                    <span title="Questions utilisables en secours (actives + en attente non jouées) pour la catégorie choisie"
-                        style={{ fontSize: '0.85rem', fontWeight: 700, color: '#38bdf8', padding: '0.3rem 0.7rem', borderRadius: 8, border: '1px solid rgba(56,189,248,0.4)', background: 'rgba(56,189,248,0.08)' }}>
-                        Réserve : {reserve ? `${reserve.stock}/${reserve.cible}` : '…'}
-                    </span>
                     <button
                         type="button"
                         className="mc-btn-secondary"
@@ -1029,9 +1008,7 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     >
                         🗑️ Vider les inactives
                     </button>
-                    <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                        Génère seulement le manque vers {CIBLE_RESERVE} questions de réserve (max 5/appel) — le reste reste en BD ; les nouvelles apparaissent dans « En attente ».
-                    </span>
+                    <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>5 questions par génération — créées inactives, active-les après relecture. Après génération, le tableau n'affiche que les dernières créées (« En attente »).</span>
                 </div>
             </Card>
 

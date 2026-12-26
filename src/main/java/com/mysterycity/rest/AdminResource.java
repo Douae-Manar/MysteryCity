@@ -602,7 +602,8 @@ public class AdminResource {
         // plus récentes du défi (une seule fournée en attente de
         // modération) — les anciennes sont supprimées. Les questions
         // déjà jouées sont toujours conservées.
-        int purgees = questionDAO.purgerAnciennesInactives(challengeId, 5);
+        int purgees = questionDAO.purgerAnciennesInactives(challengeId,
+                cat != null ? cat : Question.QuestionCategory.SCIENCES, 5);
         return Response.status(Response.Status.CREATED)
                 .entity(Map.of("created", generees.size(), "purgees", purgees,
                         "stock", stock + generees.size(), "cible", cible))
