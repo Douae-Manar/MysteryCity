@@ -130,6 +130,28 @@ public class QuestionDAO extends GenericDAO<Question> {
         findById(id).ifPresent(q -> { q.setActive(active); update(q); });
     }
 
+    /** Vrai si la question a déjà été répondue dans une tentative. */
+    public boolean estReferencee(Long questionId) {
+        Long n = em.createQuery(
+                "SELECT COUNT(aa) FROM AttemptAnswer aa WHERE aa.question.id = :qid", Long.class)
+                .setParameter("qid", questionId)
+                .getSingleResult();
+        return n != null && n > 0;
+    }
+
+    /**
+     * Suppression PHYSIQUE des questions inactives jamais utilisées en
+     * partie (questions IA générées puis écartées). Les questions
+     * référencées par des AttemptAnswer sont conservées (intégrité FK).
+     * @return nombre de questions réellement supprimées
+     */
+    public int purgerInactivesNonReferencees() {
+        return em.createQuery(
+                "DELETE FROM Question q WHERE q.active = false " +
+                "AND q.id NOT IN (SELECT aa.question.id FROM AttemptAnswer aa)")
+                .executeUpdate();
+    }
+
     /** Liste filtrée pour l'admin (catégorie et/ou actif). */
     public List<Question> findByFilters(Question.QuestionCategory category, Boolean active) {
         StringBuilder jpql = new StringBuilder("SELECT q FROM Question q WHERE 1=1");

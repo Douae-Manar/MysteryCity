@@ -832,7 +832,6 @@ function QuestionsTab() {
     const [loading, setLoading] = useState(false);
     const [genChallenge, setGenChallenge] = useState('');
     const [genCategory, setGenCategory] = useState('SCIENCES');
-    const [genCount, setGenCount] = useState('5');
     const [generating, setGenerating] = useState(false);
 
     const load = useCallback(async () => {
@@ -880,7 +879,7 @@ function QuestionsTab() {
                 method: 'POST',
                 body: JSON.stringify({
                     challengeId: Number(genChallenge),
-                    count: Number(genCount) || 5,
+                    count: 5,
                     category: genCategory || undefined,
                 }),
             });
@@ -888,6 +887,23 @@ function QuestionsTab() {
             setActive('false');
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Génération impossible');
+        } finally {
+            setGenerating(false);
+        }
+    };
+
+    // Efface définitivement les questions inactives jamais jouées
+    // (questions IA générées puis écartées — sinon elles s'accumulent).
+    const purgeInactive = async () => {
+        setGenerating(true);
+        try {
+            const res = await apiFetch<{ supprimees?: number }>('/admin/questions/purge-inactive', {
+                method: 'POST', body: '{}',
+            });
+            toast.success(`${res?.supprimees ?? 0} question(s) inactive(s) supprimée(s)`);
+            load();
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Purge impossible');
         } finally {
             setGenerating(false);
         }
@@ -938,11 +954,20 @@ function QuestionsTab() {
                     <select value={genCategory} onChange={(e) => setGenCategory(e.target.value)} style={inputStyle}>
                         {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
-                    <input value={genCount} onChange={(e) => setGenCount(e.target.value)} type="number" min={1} max={20} style={{ ...inputStyle, width: 80 }} title="Nombre (max 20)" />
                     <button type="button" className="mc-btn-secondary" onClick={generate} disabled={generating}>
-                        {generating ? 'Génération...' : 'Générer'}
+                        {generating ? 'Génération...' : 'Générer (5)'}
                     </button>
-                    <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Les questions IA sont créées inactives — active-les après relecture.</span>
+                    <button
+                        type="button"
+                        className="mc-btn-secondary"
+                        onClick={purgeInactive}
+                        disabled={generating}
+                        title="Efface définitivement les questions inactives jamais jouées"
+                        style={{ color: '#f87171' }}
+                    >
+                        🗑️ Vider les inactives
+                    </button>
+                    <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>5 questions par génération — les questions IA sont créées inactives, active-les après relecture.</span>
                 </div>
             </Card>
 

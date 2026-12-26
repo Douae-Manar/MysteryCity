@@ -523,7 +523,9 @@ public class AdminResource {
             return erreur(Response.Status.BAD_REQUEST, "challenge introuvable");
         }
         int count = body.get("count") instanceof Number n ? n.intValue() : 5;
-        count = Math.max(1, Math.min(20, count));
+        // Règle métier : 5 questions max par génération (évite les
+        // accumulations de questions IA en attente de modération).
+        count = Math.max(1, Math.min(5, count));
 
         Question.QuestionCategory cat = null;
         if (body.get("category") instanceof String s && !s.isBlank()) {
@@ -550,13 +552,35 @@ public class AdminResource {
         return Response.status(Response.Status.CREATED).entity(Map.of("created", generees.size())).build();
     }
 
-    /** DELETE /api/admin/questions/{id} — soft delete (active=false). */
+    /**
+     * DELETE /api/admin/questions/{id} — suppression réelle quand la
+     * question n'a jamais été jouée (pas de réponse en base) ; sinon
+     * soft delete pour préserver l'historique des tentatives.
+     */
     @DELETE
     @Path("/questions/{id}")
     @Transactional
     public Response deleteQuestion(@PathParam("id") Long id) {
-        questionDAO.setActive(id, false);
+        Optional<Question> opt = questionDAO.findById(id);
+        if (opt.isEmpty()) return Response.status(Response.Status.NOT_FOUND).build();
+        if (!questionDAO.estReferencee(id)) {
+            questionDAO.delete(id);
+        } else {
+            questionDAO.setActive(id, false);
+        }
         return Response.noContent().build();
+    }
+
+    /**
+     * POST /api/admin/questions/purge-inactive — efface PHYSIQUEMENT les
+     * questions inactives jamais utilisées (questions IA écartées).
+     * @return {supprimees: n}
+     */
+    @POST
+    @Path("/questions/purge-inactive")
+    @Transactional
+    public Response purgeInactiveQuestions() {
+        return Response.ok(Map.of("supprimees", questionDAO.purgerInactivesNonReferencees())).build();
     }
 
     /** PUT /api/admin/questions/{id}/active — active/désactive une question. */
