@@ -23,12 +23,12 @@ public class ReglesJeuService {
     static {
         DEFAUTS.put("duree_instructions", 20L);     // Intro avant attribution des rôles
         DEFAUTS.put("duree_role_reveal", 10L);       // Révélation des rôles
-        DEFAUTS.put("duree_investigation", 90L);     // Discussion + enquêtes (1 min 30)
-        DEFAUTS.put("duree_debat", 90L);             // Débat (1 min 30)
+        DEFAUTS.put("duree_investigation", 45L);     // Discussion + enquêtes (45 s)
+        DEFAUTS.put("duree_debat", 45L);             // Débat (45 s)
         DEFAUTS.put("duree_vote", 30L);              // Phase de vote (30 s)
         DEFAUTS.put("duree_resultat", 8L);           // Affichage du résultat (8 s)
         DEFAUTS.put("delai_invites_secondes", 7L);   // Délai avant départ auto (inviter des amis)
-        DEFAUTS.put("duree_escape", 420L);           // Escape Room : 7 min
+        DEFAUTS.put("duree_escape", 300L);           // Escape Room : 5 min
         DEFAUTS.put("nb_enigmes_escape", 7L);        // Escape : énigmes par partie
         DEFAUTS.put("enigmes_requises_escape", 4L);  // Escape : min résolues pour sortir
         DEFAUTS.put("essais_par_enigme", 3L);        // Escape : essais d'équipe par énigme
