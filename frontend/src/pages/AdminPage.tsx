@@ -55,7 +55,7 @@ interface AdminQuestion {
     points?: number;
     active?: boolean;
     origine?: string;
-    challenge?: { id?: number; title?: string };
+    challenge?: { id?: number; title?: string; type?: string };
 }
 
 interface AdminEnigme {
@@ -97,6 +97,8 @@ interface ChallengeOption {
 
 const CATEGORIES = ['CULTURE', 'SCIENCES', 'PROGRAMMATION', 'PAYS_DRAPEAUX'];
 const LOCATIONS = ['BIBLIOTHEQUE', 'FORET', 'LABORATOIRE', 'ARENE'];
+// Seul le Quiz (Bibliothèque) consomme la table questions en jeu.
+const TYPES_QUIZ = ['QUIZ'];
 
 /** Zones de jeu débloquables manuellement par l'admin (clés backend). */
 const ZONES_DEBLOCAGE: { key: string; label: string }[] = [
@@ -830,7 +832,7 @@ function UsersTab() {
 // Onglet : Questions
 // ---------------------------------------------------------------------------
 
-function QuestionsTab() {
+function QuestionsTab({ types }: { types?: string[] } = {}) {
     const [questions, setQuestions] = useState<AdminQuestion[]>([]);
     const [challenges, setChallenges] = useState<ChallengeOption[]>([]);
     const [category, setCategory] = useState('');
@@ -870,7 +872,7 @@ function QuestionsTab() {
                         .catch(() => [] as ChallengeOption[])));
                 const flat = all.flat()
                     .filter((c) => c && c.id != null
-                        && (c.type === 'QUIZ' || c.type === 'ENIGME'));
+                        && (!types || types.includes(c.type ?? '')));
                 const seen = new Set<number>();
                 const uniq = flat.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
                 if (!cancelled) {
@@ -880,6 +882,8 @@ function QuestionsTab() {
             } catch { /* silencieux : le select restera vide */ }
         })();
         return () => { cancelled = true; };
+        // types : tableau module-level stable, pas besoin de dep
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const generate = async () => {
@@ -944,22 +948,27 @@ function QuestionsTab() {
         }
     };
 
+    // Questions limitées aux types de défis demandés (ex. QUIZ pour la
+    // Bibliothèque) — les questions de défis sans jeu réel sont masquées.
+    const questionsVisibles = questions.filter((q) =>
+        !types || types.includes(q.challenge?.type ?? ''));
+
     return (
         <div>
             <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
                 <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                    Ici tu gères le <strong>contenu de secours des jeux</strong> (questions des Quiz, Memory, Arène, Objets Cachés & Puzzle).
+                    Ici tu gères les questions du <strong>Quiz de la Bibliothèque</strong> — le seul jeu à QCM.
                     En partie, l'IA génère les questions <strong>à la volée</strong> — elles ne sont jamais stockées.
                     Les questions <strong>actives</strong> ici sont la <strong>réserve en base</strong> : elles ne tombent en jeu
                     <strong> que si l'IA de jeu ne répond pas</strong>. Les <strong>inactives</strong> (générées par IA via « Générer »)
                     attendent ta relecture : bonne → <strong>Activer</strong> ; mauvaise → laisse inactive ou supprime.
                     Le badge <strong>IA</strong> identifie les questions générées par IA — la maintenance autocomplète
-                    aussi chaque défi à 10 questions actives toutes les 6 h.
+                    aussi le défi à 10 questions actives toutes les 6 h.
                 </p>
             </Card>
             <Card style={{ marginBottom: '1rem' }}>
                 <h3 style={{ margin: '0 0 0.8rem', color: '#f5c542', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Sparkles size={17} /> Génération IA de Questions (Quiz, Énigmes, etc.)
+                    <Sparkles size={17} /> Génération IA de Questions (Quiz Bibliothèque)
                 </h3>
                 <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
                     <select value={genChallenge} onChange={(e) => setGenChallenge(e.target.value)} style={inputStyle}>
@@ -989,7 +998,7 @@ function QuestionsTab() {
 
             <Card>
                 <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '1rem' }}>
-                    <h3 style={{ margin: 0, color: '#f5c542', flex: 1 }}>Questions ({questions.length})</h3>
+                    <h3 style={{ margin: 0, color: '#f5c542', flex: 1 }}>Questions ({questionsVisibles.length})</h3>
                     <select value={challengeFilter} onChange={(e) => setChallengeFilter(e.target.value)} style={inputStyle} title="Filtrer par défi">
                         <option value="">Tous les défis</option>
                         {challenges.map((c) => (
@@ -1023,7 +1032,7 @@ function QuestionsTab() {
                             </tr>
                         </thead>
                         <tbody>
-                            {questions
+                            {questionsVisibles
                                 .filter((q) => !challengeFilter || String(q.challenge?.id) === challengeFilter)
                                 .map((q) => (
                                 <tr key={q.id}>
@@ -1056,7 +1065,7 @@ function QuestionsTab() {
                                     </td>
                                 </tr>
                             ))}
-                            {questions.length === 0 && (
+                            {questionsVisibles.length === 0 && (
                                 <tr><td style={tdStyle} colSpan={7}>{loading ? 'Chargement...' : 'Aucune question.'}</td></tr>
                             )}
                         </tbody>
@@ -1378,11 +1387,143 @@ function StatistiquesTab() {
 // Onglet : Contenu & IA (questions + énigmes, tous les jeux)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Section : Objets Cachés (Laboratoire) — catalogue emoji géré en BD
+// ---------------------------------------------------------------------------
+
+interface ObjetCacheItem {
+    id: number;
+    emoji?: string;
+    nom?: string;
+}
+
+function ObjetsCacheTab() {
+    const [items, setItems] = useState<ObjetCacheItem[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [emoji, setEmoji] = useState('');
+    const [nom, setNom] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        try {
+            setItems(await apiFetch<ObjetCacheItem[]>('/admin/objets-cache'));
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Chargement impossible');
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => { load(); }, [load]);
+
+    const add = async () => {
+        if (!emoji.trim() || !nom.trim()) { toast.error('Émoji et nom requis'); return; }
+        setBusy(true);
+        try {
+            await apiFetch('/admin/objets-cache', {
+                method: 'POST',
+                body: JSON.stringify({ emoji: emoji.trim(), nom: nom.trim() }),
+            });
+            setEmoji(''); setNom('');
+            toast.success('Objet ajouté au catalogue');
+            load();
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Ajout impossible');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const remove = async (item: ObjetCacheItem) => {
+        try {
+            await apiFetch(`/admin/objets-cache/${item.id}`, { method: 'DELETE' });
+            setItems((prev) => prev.filter((x) => x.id !== item.id));
+            toast.success('Objet retiré du catalogue');
+        } catch (err) {
+            toast.error(msgErreur(err, 'Suppression impossible'));
+        }
+    };
+
+    return (
+        <div>
+            <Card style={{ marginBottom: '1rem', borderColor: 'rgba(56,189,248,0.35)' }}>
+                <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                    Le jeu <strong>Objets Cachés</strong> pioche <strong>10 objets au hasard</strong> dans ce catalogue
+                    à chaque partie — l'emoji est caché sur la scène, le joueur doit le trouver.
+                    Ajoute tes propres objets ou retire ceux que tu n'aimes pas.
+                </p>
+            </Card>
+            <Card style={{ marginBottom: '1rem' }}>
+                <h3 style={{ margin: '0 0 0.8rem', color: '#f5c542', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Sparkles size={17} /> Ajouter un objet au catalogue
+                </h3>
+                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="Émoji (ex: 🧪)" style={{ ...inputStyle, width: 90 }} maxLength={8} />
+                    <input value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Nom (ex: fiole)" style={{ ...inputStyle, width: 220 }} maxLength={100} />
+                    <button type="button" className="mc-btn-secondary" onClick={add} disabled={busy}>
+                        {busy ? 'Ajout...' : '+ Ajouter'}
+                    </button>
+                    <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>{items.length} objet(s) dans le catalogue</span>
+                </div>
+            </Card>
+            <Card>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {items.map((item) => (
+                        <span key={item.id} style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                            padding: '0.3rem 0.6rem', borderRadius: 999,
+                            background: 'rgba(148,163,184,0.12)', border: '1px solid rgba(148,163,184,0.3)',
+                            fontSize: '0.85rem',
+                        }}>
+                            <span style={{ fontSize: '1.1rem' }}>{item.emoji}</span>
+                            <span>{item.nom}</span>
+                            <button type="button" onClick={() => remove(item)} title="Retirer"
+                                style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0, display: 'inline-flex' }}>
+                                <Trash2 size={13} />
+                            </button>
+                        </span>
+                    ))}
+                    {!loading && items.length === 0 && (
+                        <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>
+                            Catalogue vide — le jeu utilise le catalogue de secours intégré.
+                        </span>
+                    )}
+                    {loading && <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>Chargement...</span>}
+                </div>
+            </Card>
+        </div>
+    );
+}
+
 function ContenuTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-            <QuestionsTab />
-            <EnigmesTab />
+            <div>
+                <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    📚 Bibliothèque — Quiz Culture G
+                </h3>
+                <QuestionsTab types={TYPES_QUIZ} />
+            </div>
+            <div>
+                <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    🧪 Laboratoire — Objets Cachés & Puzzle
+                </h3>
+                <ObjetsCacheTab />
+            </div>
+            <div>
+                <h3 style={{ color: '#f5c542', margin: '0 0 0.6rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    🗝️ Escape Room
+                </h3>
+                <EnigmesTab />
+            </div>
+            <Card style={{ borderColor: 'rgba(148,163,184,0.2)' }}>
+                <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8', lineHeight: 1.55 }}>
+                    <strong>Jeux sans contenu gérable</strong> — leurs parties sont générées automatiquement :
+                    🌲 Forêt (Memory = paires de cartes), ⚔️ Arène (réflexes chronométrés),
+                    🗡️ Traître & Escape Room multijoueur (rôles et phases automatiques).
+                </p>
+            </Card>
         </div>
     );
 }

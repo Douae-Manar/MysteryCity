@@ -525,10 +525,9 @@ public class AdminResource {
         if (challenge == null) {
             return erreur(Response.Status.BAD_REQUEST, "challenge introuvable");
         }
-        // Seuls QUIZ et ENIGME consomment la table questions — Memory et
-        // Arène sont des jeux de score sans contenu textuel.
-        if (challenge.getType() != Challenge.ChallengeType.QUIZ
-                && challenge.getType() != Challenge.ChallengeType.ENIGME) {
+        // Seul le QUIZ consomme la table questions en jeu — le Laboratoire
+        // est un jeu d'objets cachés (catalogue objets_cache), pas de QCM.
+        if (challenge.getType() != Challenge.ChallengeType.QUIZ) {
             return erreur(Response.Status.BAD_REQUEST, "type_defi_non_supporte");
         }
         int count = body.get("count") instanceof Number n ? n.intValue() : 5;
@@ -675,6 +674,56 @@ public class AdminResource {
         if (active) annoncerNouveauContenu("Nouveau défi disponible",
                 "Une énigme a été ajoutée. Va la relever dans le jeu !");
         return Response.ok(Map.of("id", id, "active", active)).build();
+    }
+
+    // ==================================================================
+    // Objets Cachés (Laboratoire) — catalogue géré en BD
+    // ==================================================================
+
+    @Inject
+    private ObjetCacheItemDAO objetCacheItemDAO;
+
+    /** GET /api/admin/objets-cache — tout le catalogue objets cachés. */
+    @GET
+    @Path("/objets-cache")
+    public Response getObjetsCache() {
+        return Response.ok(objetCacheItemDAO.findAll()).build();
+    }
+
+    /** POST /api/admin/objets-cache — ajoute un objet {emoji*, nom*}. */
+    @POST
+    @Path("/objets-cache")
+    @Transactional
+    public Response createObjetCache(Map<String, Object> body) {
+        String emoji = body.get("emoji") instanceof String s ? s.trim() : "";
+        String nom = body.get("nom") instanceof String s ? s.trim() : "";
+        if (emoji.isEmpty() || nom.isEmpty()) {
+            return erreur(Response.Status.BAD_REQUEST, "emoji_et_nom_requis");
+        }
+        ObjetCacheItem item = objetCacheItemDAO.create(new ObjetCacheItem(emoji, nom));
+        return Response.status(Response.Status.CREATED).entity(item).build();
+    }
+
+    /** PUT /api/admin/objets-cache/{id} — modifie emoji et/ou nom. */
+    @PUT
+    @Path("/objets-cache/{id}")
+    @Transactional
+    public Response updateObjetCache(@PathParam("id") Long id, Map<String, Object> body) {
+        ObjetCacheItem item = objetCacheItemDAO.findById(id).orElse(null);
+        if (item == null) return Response.status(Response.Status.NOT_FOUND).build();
+        if (body.get("emoji") instanceof String s && !s.isBlank()) item.setEmoji(s.trim());
+        if (body.get("nom") instanceof String s && !s.isBlank()) item.setNom(s.trim());
+        objetCacheItemDAO.update(item);
+        return Response.ok(item).build();
+    }
+
+    /** DELETE /api/admin/objets-cache/{id} — retire l'objet du catalogue. */
+    @DELETE
+    @Path("/objets-cache/{id}")
+    @Transactional
+    public Response deleteObjetCache(@PathParam("id") Long id) {
+        objetCacheItemDAO.delete(id);
+        return Response.noContent().build();
     }
 
     /**

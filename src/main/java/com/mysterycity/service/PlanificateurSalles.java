@@ -217,8 +217,11 @@ public class PlanificateurSalles {
         Question.QuestionCategory[] categories = Question.QuestionCategory.values();
         int budgetQuestions = PLAFOND_QUESTIONS;
 
+        // Seul QUIZ consomme la table questions en jeu : le Laboratoire
+        // (ENIGME) est un jeu d'objets cachés sans QCM — générer des
+        // questions-énigmes pour lui serait du contenu mort + quota IA.
         for (Challenge.ChallengeType type : List.of(
-                Challenge.ChallengeType.QUIZ, Challenge.ChallengeType.ENIGME)) {
+                Challenge.ChallengeType.QUIZ)) {
             for (Challenge defi : challengeDAO.findByType(type)) {
                 if (budgetQuestions <= 0) return;
                 if (!Boolean.TRUE.equals(defi.getActive())) continue;

@@ -1,6 +1,9 @@
 package com.mysterycity.service;
 
+import com.mysterycity.dao.ObjetCacheItemDAO;
+import com.mysterycity.entity.ObjetCacheItem;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -32,8 +35,11 @@ public class ObjetCacheService {
     /** Nombre d'objets à cacher par partie — élevé = recherche difficile */
     public static final int NB_OBJETS = 10;
 
-    /** Thème « laboratoire » : paires emoji / nom affiché au joueur. */
-    private static final String[][] CATALOGUE = {
+    /**
+     * Thème « laboratoire » de secours : utilisé UNIQUEMENT si la table
+     * objets_cache est vide (catalogue géré par l'admin en BD).
+     */
+    private static final String[][] CATALOGUE_SECOURS = {
             {"🧪", "fiole"}, {"⚗️", "alambic"}, {"🔬", "microscope"},
             {"🧫", "boîte de Pétri"}, {"🦠", "microbe"}, {"💊", "pilule"},
             {"🩺", "stéthoscope"}, {"🔭", "télescope"}, {"🧬", "ADN"},
@@ -53,6 +59,9 @@ public class ObjetCacheService {
         public Set<String> trouves = ConcurrentHashMap.newKeySet();
     }
 
+    @Inject
+    private ObjetCacheItemDAO objetCacheItemDAO;
+
     private final Map<String, SessionObjets> sessions = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
 
@@ -65,8 +74,19 @@ public class ObjetCacheService {
     public Map<String, Object> demarrer(Long userId) {
         purgerSessionsExpirees();
 
-        // Mélange le catalogue et pioche les objets
-        List<String[]> catalogue = new ArrayList<>(List.of(CATALOGUE));
+        // Catalogue depuis la BD (géré par l'admin) ; secours codé en dur
+        // uniquement si la table est vide.
+        List<String[]> catalogue = new ArrayList<>();
+        try {
+            for (ObjetCacheItem item : objetCacheItemDAO.findAll()) {
+                catalogue.add(new String[]{item.getEmoji(), item.getNom()});
+            }
+        } catch (Exception e) {
+            catalogue.clear();
+        }
+        if (catalogue.isEmpty()) {
+            catalogue = new ArrayList<>(List.of(CATALOGUE_SECOURS));
+        }
         java.util.Collections.shuffle(catalogue, random);
 
         SessionObjets session = new SessionObjets();

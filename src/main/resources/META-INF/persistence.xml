@@ -35,6 +35,7 @@
         <class>com.mysterycity.entity.Notification</class>
         <class>com.mysterycity.entity.Feedback</class>
         <class>com.mysterycity.entity.Enigme</class>
+        <class>com.mysterycity.entity.ObjetCacheItem</class>
         <class>com.mysterycity.entity.EscapeClue</class>
         <class>com.mysterycity.entity.EscapePuzzle</class>
         <class>com.mysterycity.entity.GameSession</class>
