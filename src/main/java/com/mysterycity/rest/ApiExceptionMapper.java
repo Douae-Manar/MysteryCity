@@ -1,5 +1,6 @@
 package com.mysterycity.rest;
 
+import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -14,11 +15,15 @@ import java.util.logging.Logger;
  * IllegalArgumentException → 400, IllegalStateException → 409, le reste → 500.
  * Les WebApplicationException (BadRequest/NotFound/NotAuthorized…) sont déjà
  * gérées par JAX-RS et sont relancées telles quelles.
+ * Les erreurs 500 sont aussi signalées aux admins (seuil + dédup journalier).
  */
 @Provider
 public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
 
     private static final Logger LOG = Logger.getLogger(ApiExceptionMapper.class.getName());
+
+    @Inject
+    private com.mysterycity.service.AlerteSystemeService alerteSysteme;
 
     @Override
     public Response toResponse(RuntimeException e) {
@@ -36,6 +41,10 @@ public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
         String message = status == 500 ? "erreur_interne" : e.getMessage();
         if (status == 500) {
             LOG.log(Level.SEVERE, "Erreur REST interne", e);
+            // Alerte admin : une erreur 500 répétée = probablement un bug
+            // ou un service bloqué — les admins sont prévenus.
+            alerteSysteme.signalerErreur("api_500",
+                    "Erreur interne API : " + e.getClass().getSimpleName());
         }
         return Response.status(status)
                 .type(MediaType.APPLICATION_JSON)

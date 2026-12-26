@@ -101,6 +101,9 @@ public class PlanificateurSalles {
     @Inject
     private com.mysterycity.dao.ChatMessageDAO chatMessageDAO;
 
+    @Inject
+    private AlerteSystemeService alerteSysteme;
+
     /** Au démarrage : règles admin + annulation des parties interrompues (TB-10). */
     @PostConstruct
     void auDemarrage() {
@@ -158,6 +161,9 @@ public class PlanificateurSalles {
         } catch (Exception e) {
             // Une erreur ne doit pas interrompre les passages suivants
             LOG.log(Level.WARNING, "Erreur PlanificateurSalles", e);
+            alerteSysteme.signalerErreur("nettoyage_salles",
+                    "La tâche de nettoyage des salles a échoué : "
+                            + e.getClass().getSimpleName());
         }
     }
 
@@ -172,6 +178,9 @@ public class PlanificateurSalles {
             }
         } catch (Exception e) {
             LOG.log(Level.WARNING, "Purge chat impossible", e);
+            alerteSysteme.signalerErreur("purge_chat",
+                    "La purge quotidienne du chat a échoué : "
+                            + e.getClass().getSimpleName());
         }
     }
 
@@ -233,6 +242,9 @@ public class PlanificateurSalles {
         } catch (Exception e) {
             // Une erreur ne doit pas interrompre les passages suivants
             LOG.log(Level.WARNING, "Erreur maintenance automatique", e);
+            alerteSysteme.signalerErreur("maintenance_ia",
+                    "La maintenance automatique (génération IA) a échoué : "
+                            + e.getClass().getSimpleName());
         }
     }
 
