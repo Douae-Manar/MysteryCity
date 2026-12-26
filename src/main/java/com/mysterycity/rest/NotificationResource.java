@@ -3,6 +3,7 @@ package com.mysterycity.rest;
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.NotificationDAO;
 import com.mysterycity.dao.UserDAO;
+import com.mysterycity.dto.NotificationDTO;
 import com.mysterycity.entity.Notification;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.NotificationService;
@@ -10,7 +11,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -20,12 +21,6 @@ import jakarta.ws.rs.core.Response;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * NotificationResource — API REST pour les notifications.
- * GET /api/notifications       : notifications récentes (page admin)
- * GET /api/notifications/mine  : non lues de l'utilisateur connecté
- * PUT /api/notifications/read-all : marque toutes les miennes comme lues
- */
 @Path("/notifications")
 @Produces(MediaType.APPLICATION_JSON)
 public class NotificationResource {
@@ -42,11 +37,7 @@ public class NotificationResource {
     @Inject
     private UserDAO userDAO;
 
-    /**
-     * GET /api/notifications — toutes les notifications (page admin).
-     * Réservé au rôle ADMIN : la liste contient les notifications
-     * personnelles de TOUS les utilisateurs (emails, activité de jeu).
-     */
+    // Notifications actives
     @GET
     public Response getActiveNotifications() {
         Long userId = session.exigerUtilisateur();
@@ -58,18 +49,20 @@ public class NotificationResource {
             return Response.status(Response.Status.FORBIDDEN)
                     .entity(Map.of("error", "admin_requis")).build();
         }
-        return Response.ok(notificationService.getActiveNotifications()).build();
+        return Response.ok(notificationService.getActiveNotifications().stream()
+                .map(NotificationDTO::from).toList()).build();
     }
 
-    /** Toutes les notifications de l'utilisateur connecté (page /notifications). */
+    // Mes notifications
     @GET
     @Path("/mine")
     public Response getMyNotifications() {
         Long userId = session.exigerUtilisateur();
-        return Response.ok(notificationDAO.findAllByUser(userId)).build();
+        return Response.ok(notificationDAO.findAllByUser(userId).stream()
+                .map(NotificationDTO::from).toList()).build();
     }
 
-    /** Nombre de notifications non lues (badge cloche navbar). */
+    // Non lues
     @GET
     @Path("/mine/unread-count")
     public Response getUnreadCount() {
@@ -77,9 +70,9 @@ public class NotificationResource {
         return Response.ok(Map.of("unread", notificationDAO.countUnreadByUser(userId))).build();
     }
 
-    /** Marque toutes les notifications de l'utilisateur comme lues. */
-    @PUT
-    @Path("/read-all")
+    // Marque tout lu
+    @PATCH
+    @Path("/mine")
     @Transactional
     public Response markAllRead() {
         Long userId = session.exigerUtilisateur();
@@ -89,9 +82,9 @@ public class NotificationResource {
         return Response.ok(reponse).build();
     }
 
-    /** Marque une notification spécifique comme lue. */
-    @PUT
-    @Path("/{id}/read")
+    // Marque lu
+    @PATCH
+    @Path("/{id}")
     @Transactional
     public Response markAsRead(@PathParam("id") Long id) {
         Long userId = session.exigerUtilisateur();
@@ -109,11 +102,7 @@ public class NotificationResource {
         return Response.ok(Map.of("marked", true)).build();
     }
 
-    /**
-     * DELETE /api/notifications/mine — purge les notifications de
-     * l'utilisateur. ?lues=true ne supprime que les déjà lues,
-     * sinon tout est effacé.
-     */
+    // Supprime mes notifications
     @DELETE
     @Path("/mine")
     @Transactional
@@ -128,10 +117,7 @@ public class NotificationResource {
         return Response.ok(Map.of("supprimees", supprimees)).build();
     }
 
-    /**
-     * DELETE /api/notifications/{id} — supprime une notification
-     * appartenant à l'utilisateur connecté.
-     */
+    // Supprime notification
     @DELETE
     @Path("/{id}")
     @Transactional

@@ -105,9 +105,6 @@ export function MultiplayerPage() {
     const [roomCode, setRoomCode] = useState(() => {
         const code = localStorage.getItem('mc_room_code') || '';
         const game = (localStorage.getItem('mc_room_game') || '').toUpperCase();
-        // Code sauvegardé pour un AUTRE jeu (ex. salon Traître rouvert sur
-        // la page Escape Room) : on ne s'y reconnecte pas — chaque jeu a
-        // sa propre salle et son propre chat.
         if (code && game && game !== gameType.toUpperCase()) {
             localStorage.removeItem('mc_room_code');
             localStorage.removeItem('mc_room_game');
@@ -117,10 +114,6 @@ export function MultiplayerPage() {
     });
     const [roomCodeInput, setRoomCodeInput] = useState('');
     const [room, setRoom] = useState<RoomState | null>(null);
-    // Ref miroir de roomCode : les réponses async (/etat, WS) arrivées
-    // APRÈS avoir quitté le salon ne doivent plus repeupler l'état —
-    // sinon la carte « dernier résultat » réapparaît sur l'écran de
-    // création de salon.
     const roomCodeRef = useRef('');
     roomCodeRef.current = roomCode;
     const [myRole, setMyRole] = useState<string | null>(null);
@@ -153,14 +146,7 @@ export function MultiplayerPage() {
     const isLobby = roomStatus === 'LOBBY' || roomStatus === 'WAITING';
     const isRunning = roomStatus === 'RUNNING';
 
-    // Filet de sécurité : si la partie est terminée alors que le message
-    // game_ended a été manqué (reconnexion, refresh), on reconstruit
-    // l'écran de fin depuis l'état REST — sinon ni Rejouer/Quitter ni
-    // le formulaire d'avis ne s'affichent jamais.
     useEffect(() => {
-        // Filet de sécurité : statut FINISHED (REST) OU phase FINISHED
-        // (le moteur pose currentPhase=FINISHED en toute fin de partie)
-        // — couvre le cas où le message game_ended WS est manqué.
         const partieFinie = roomStatus === 'FINISHED' || currentPhase === 'FINISHED';
         if (partieFinie && !gameEnd && room) {
             setGameEnd({
@@ -173,13 +159,8 @@ export function MultiplayerPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [roomStatus, currentPhase, room?.sessionId, room?.code]);
 
-    // Filet de sécurité : phase RESULT sans vote_result WS reçu
-    // (refresh/reconnexion pendant le résultat) → on récupère le vote
-    // depuis /etat qui expose le dernier round clôturé.
     useEffect(() => {
         const vr = room?.voteResult;
-        // round doit correspondre au round courant — /etat expose le
-        // DERNIER round clôturé, qui peut être le précédent en phase RESULT.
         if (currentPhase === 'RESULT' && !voteResult && vr
                 && vr.round === room?.currentRound) {
             setVoteResult(vr);
@@ -187,8 +168,6 @@ export function MultiplayerPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentPhase, voteResult, room?.voteResult]);
 
-    // Compte à rebours du départ automatique : recalé sur la valeur
-    // serveur à chaque /etat puis décrémenté chaque seconde côté client.
     useEffect(() => {
         setAutoStartDans(room?.departAutoDans ?? null);
     }, [room?.departAutoDans]);
@@ -199,8 +178,6 @@ export function MultiplayerPage() {
         return () => clearTimeout(t);
     }, [autoStartDans]);
 
-    // Lobby : rafraîchit l'état toutes les 5 s (joueurs qui rejoignent,
-    // compte à rebours du départ automatique).
     useEffect(() => {
         if (!roomCode || !isLobby || isGuest) return;
         const t = setInterval(() => { void fetchRoom(roomCode); }, 5000);
@@ -209,17 +186,12 @@ export function MultiplayerPage() {
     }, [roomCode, isLobby, isGuest]);
     const players = room?.players ?? [];
     const myUserId = user?.id;
-    const isHost = players.some((p) => p.isHost === true);
     // Quota de joueurs requis pour démarrer (même règle que le backend)
     const minPlayers = isTraitor ? 6 : 3;
     const joueursActifs = players.filter((p) => p.status !== 'LEFT' && p.status !== 'REPLACED_BY_BOT').length;
     const avecIA = !!room?.fillWithBots;
-    // Avec IA : lançable à tout moment (les bots complètent au départ) ;
-    // sans IA : il faut le quota de joueurs humains.
     const peutDemarrer = avecIA || joueursActifs >= minPlayers;
 
-    // Verrouillage multi désactivé (tests) : Traître et Escape Room sont
-    // accessibles directement, sans condition de progression solo.
     const multiplayerLocked = false;
 
     const activePuzzle = useMemo(
@@ -246,15 +218,9 @@ export function MultiplayerPage() {
     const fetchRoom = async (code: string) => {
         if (!code || isGuest) return;
         try {
-            // /etat : état complet + énigmes Escape + filet de sécurité des minuteurs (TB-04)
-            const data = await apiFetch<RoomState>(`/rooms/${encodeURIComponent(code)}/etat`);
-            // Réponse périmée : l'utilisateur a quitté (ou changé de)
-            // salon pendant la requête — on ignore pour ne pas
-            // réafficher l'ancienne salle.
+            // /state : état complet + énigmes Escape + filet de sécurité des minuteurs
+            const data = await apiFetch<RoomState>(`/rooms/${encodeURIComponent(code)}/state`);
             if (roomCodeRef.current !== code) return;
-            // /etat ne contient PAS l'historique chat (réservé à room_state
-            // WebSocket) — on préserve les messages déjà affichés sinon
-            // le chat s'efface à chaque phase ou événement.
             setRoom((prev) => ({
                 ...data,
                 messages: prev?.messages ?? data.messages ?? [],
@@ -267,15 +233,11 @@ export function MultiplayerPage() {
 
     const handleWsMessage = (msg: any) => {
         if (!msg || typeof msg !== 'object') return;
-        // Message arrivé après être sorti du salon (socket pas encore
-        // fermée) : ignoré, sinon room_state repeuple l'écran de création.
         if (!roomCodeRef.current) return;
         // Messages vocaux (voice_*) + resync room_state → consommés par le hook
         if (voice.handleMessage(msg)) return;
         switch (msg.type) {
             case 'room_state':
-                // Fusion : l'historique serveur + les messages live pas
-                // encore persistés (sinon ils disparaîtraient à chaque état)
                 setRoom((prev) => {
                     if (!prev) return msg;
                     const hist: RoomMessage[] = Array.isArray(msg.messages) ? msg.messages : [];
@@ -294,8 +256,6 @@ export function MultiplayerPage() {
 
                     return next;
                 });
-                // Alliés traîtres : renvoyés en privé dans room_state
-                // (absent pour les innocents — on n'écrase pas alors)
                 if (Array.isArray(msg.traitorAllies)) {
                     setTraitorAllies(msg.traitorAllies);
                 }
@@ -329,9 +289,6 @@ export function MultiplayerPage() {
                 setRoom((prev) => {
                     if (!prev) return prev;
                     const obj = msg.objet;
-                    // Le pseudo NE DOIT PAS être « LE TRAÎTRE » : seul un
-                    // innocent peut révéler sa carte (le traître n'en a
-                    // pas) — l'étiquette fausse accusait le joueur.
                     const texte = obj
                         ? `${msg.pseudo} a révélé la carte : ${obj.emoji} ${obj.nom}`
                         : `${msg.pseudo} a révélé sa carte.`;
@@ -371,8 +328,6 @@ export function MultiplayerPage() {
                 break;
             case 'game_ended':
                 setGameEnd(msg);
-                // Fin de partie : le chat est effacé (le backend purge
-                // aussi l'historique — un replay repart avec un chat vide)
                 setRoom((prev) => (prev ? { ...prev, messages: [] } : prev));
                 const estEscape = msg.game === 'ESCAPE_ROOM' || msg.winnerSide === 'COLLECTIF';
                 const result = msg.gameResult ?? '';
@@ -385,8 +340,6 @@ export function MultiplayerPage() {
                 } else {
                     toast.success('Partie terminée');
                 }
-                // Ne PAS re-fetch l'état : le message game_ended contient
-                // déjà toutes les infos nécessaires (sessionId, winnerSide, gameResult)
                 break;
             case 'xp_awarded':
                 toast.success(`+${msg.xp ?? 0} XP gagnés !`);
@@ -484,7 +437,7 @@ export function MultiplayerPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isGuest, roomCode]);
 
-    // Polling de secours (TB-04) — le WS reste la source principale
+    // Polling de secours — le WS reste la source principale
     useEffect(() => {
         if (isGuest || !roomCode) return;
         const t = window.setInterval(() => fetchRoom(roomCode), 4000);
@@ -550,7 +503,7 @@ export function MultiplayerPage() {
         }
         setLoading(true);
         try {
-            const data = await apiFetch<RoomState>(`/rooms/${encodeURIComponent(code)}/join`, {
+            const data = await apiFetch<RoomState>(`/rooms/${encodeURIComponent(code)}/players`, {
                 method: 'POST',
             });
             const resolved = data?.code || data?.sessionCode || code;
@@ -636,15 +589,13 @@ export function MultiplayerPage() {
     const leaveRoom = async () => {
         if (roomCode && !isGuest) {
             try {
-                await apiFetch(`/rooms/${encodeURIComponent(roomCode)}/leave`, { method: 'POST' });
+                await apiFetch(`/rooms/${encodeURIComponent(roomCode)}/players/me`, { method: 'DELETE' });
             } catch {
                 // ignore
             }
         }
         localStorage.removeItem('mc_room_code');
         localStorage.removeItem('mc_room_game');
-        // Fermeture immédiate : sans ça, un room_state encore en vol
-        // repeuplerait `room` après le reset (carte de résultat fantôme).
         wsRef.current?.send({ type: 'leave_game' });
         wsRef.current?.close();
         wsRef.current = null;
@@ -661,11 +612,10 @@ export function MultiplayerPage() {
         setChatText('');
     };
 
-    /** Retour au lobby pour rejouer la même salle (backend /replay). */
     const replayRoom = async () => {
         if (!roomCode || isGuest) return;
         try {
-            await apiFetch(`/rooms/${encodeURIComponent(roomCode)}/replay`, { method: 'POST', body: '{}' });
+            await apiFetch(`/rooms/${encodeURIComponent(roomCode)}/rematches`, { method: 'POST', body: '{}' });
         } catch {
             // ignore
         }
@@ -734,7 +684,7 @@ export function MultiplayerPage() {
                                     <h1 style={{ margin: 0, fontSize: '1.45rem' }}>
                                         {isEscape ? 'Escape Room Coopératif' : 'Place du Traître'}
                                     </h1>
-                                    {/* Mon profil : pseudo + email (avatar à gauche) */}
+                                    {}
                                     {!isGuest && user && (
                                         <div style={{ color: '#cbd5e1', fontSize: '0.85rem', marginTop: 2 }}>
                                             <strong style={{ color: '#f8fafc' }}>{user.username || 'Joueur'}</strong>
@@ -835,7 +785,7 @@ export function MultiplayerPage() {
                             </div>
                         </div>
 
-                        {/* Ligne du haut : rôle + chronomètre + micro — même niveau */}
+                        {}
                         {room && (
                             <div style={{ display: 'flex', gap: '0.9rem', alignItems: 'stretch', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
                                 {myRole && isRunning && (
@@ -869,12 +819,12 @@ export function MultiplayerPage() {
                             </div>
                         )}
 
-                        {/* Rangée : carte mission (gauche) + joueurs (droite) — même niveau */}
+                        {}
                         {room && (
                             <div style={{ display: 'flex', gap: '1.15rem', alignItems: 'stretch', flexWrap: 'wrap', marginBottom: '1.15rem' }}>
                                 {isRunning && (myMission || (isTraitor && myRole === 'TRAITOR')) && (
                                     <div style={{ flex: '0 1 340px', minWidth: 280, display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-                                        {/* Traître : pas de mission */}
+                                        {}
                                         {isTraitor && myRole === 'TRAITOR' && (
                                             <div
                                                 className="mc-card"
@@ -947,15 +897,15 @@ export function MultiplayerPage() {
                                         allies={traitorAllies}
                                     />
                                 </div>
-                                {/* Règles du jeu à côté de la liste des joueurs —
-                                    même niveau, pas d'espace vide dans le lobby */}
+                                {
+}
                                 {(isTraitor || isEscape) && (
                                     <div style={{ flex: '1 1 320px', minWidth: 260, display: 'flex' }}>
                                         {isTraitor ? <TraitreHelpCard /> : <EscapeHelpCard />}
                                     </div>
                                 )}
-                                {/* Vote : à côté des joueurs, taille réduite —
-                                    cliquer un joueur vote directement */}
+                                {
+}
                                 {isRunning && currentPhase === 'VOTE' && (
                                     <div style={{ flex: '0 1 300px', minWidth: 240, maxWidth: 300 }}>
                                         <VotePanel
@@ -970,7 +920,7 @@ export function MultiplayerPage() {
                             </div>
                         )}
 
-                        {/* Résultat du vote : qui est sorti, qui reste */}
+                        {}
                         {currentPhase === 'RESULT' && voteResult && (
                             <VoteResultCard
                                 voteResult={voteResult}
@@ -979,10 +929,8 @@ export function MultiplayerPage() {
                             />
                         )}
 
-                        {/* Fin de partie : vainqueurs + rôles révélés + XP +
-                            feedback + Rejouer/Quitter — ne dépend QUE de
-                            gameEnd ou d'un état/phase FINISHED : la carte
-                            de fin doit TOUJOURS apparaître en fin de partie. */}
+                        {
+}
                         {(gameEnd || roomStatus === 'FINISHED' || currentPhase === 'FINISHED') && (
                             <GameEndCard
                                 gameEnd={gameEnd || { sessionId: room?.sessionId ?? 0, winnerSide: room?.winnerSide, gameResult: room?.gameResult, code: room?.code }}
@@ -1020,9 +968,8 @@ export function MultiplayerPage() {
                             </>
                         )}
 
-                        {/* Chat en panneau latéral rétractable — historique
-                            conservé pendant tous les rounds, effacé à la
-                            fin de partie (game_ended). */}
+                        {
+}
                         {room && (
                             <>
                                 {!chatOpen && (
@@ -1102,7 +1049,6 @@ export function MultiplayerPage() {
     );
 }
 
-/** Barre de chat vocal : activer le micro, muet, pairs connectés + flux audio distants. */
 function VoiceBar({ voice, voiceIssue }: { voice: ReturnType<typeof useVoiceChat>; voiceIssue?: string | null }) {
     const { active, muted, peers, remoteStreams, error, join, leave, toggleMute } = voice;
 
@@ -1122,7 +1068,7 @@ function VoiceBar({ voice, voiceIssue }: { voice: ReturnType<typeof useVoiceChat
                 boxSizing: 'border-box',
             }}
         >
-            {/* Flux audio distants (cachés) */}
+            {}
             <div style={{ display: 'none' }} aria-hidden>
                 {[...remoteStreams.entries()].map(([uid, stream]) => (
                     <audio
@@ -1253,7 +1199,6 @@ function PlayersCard({
     );
 }
 
-/** Carte « Comment jouer » — rappel des règles du Traître. */
 function TraitreHelpCard() {
     const regles = [
         {
@@ -1295,7 +1240,6 @@ function TraitreHelpCard() {
     );
 }
 
-/** Carte « Comment jouer » — rappel des règles coopératives de l'Escape Room. */
 function EscapeHelpCard() {
     const regles = [
         {
@@ -1552,7 +1496,6 @@ function ChatCard({
     );
 }
 
-/** Chronomètre de phase : temps restant + durée totale + heure de fin exacte. */
 function PhaseTimer({ phaseEndsAt, currentPhase, duration }: { phaseEndsAt: string; currentPhase: string; duration?: number | null }) {
     const [remaining, setRemaining] = useState(0);
 
@@ -1624,7 +1567,6 @@ function PhaseTimer({ phaseEndsAt, currentPhase, duration }: { phaseEndsAt: stri
     );
 }
 
-/** Panneau de vote : joueurs vivants cliquables + compteur de votes. */
 function VotePanel({
     players,
     myUserId,
@@ -1695,7 +1637,6 @@ function VotePanel({
     );
 }
 
-/** Résultat du vote : qui est exclu, son rôle révélé, félicitations ou échec. */
 function VoteResultCard({ voteResult, players, gameEnded }: { voteResult: any; players: RoomPlayer[]; gameEnded?: boolean }) {
     const exclu = players.find((p) => p.playerId === voteResult?.excludedPlayerId);
     const nomExclu = exclu ? (exclu.pseudo || exclu.username || 'Un joueur') : 'Un joueur';
@@ -1785,7 +1726,6 @@ function VoteResultCard({ voteResult, players, gameEnded }: { voteResult: any; p
     );
 }
 
-/** Fin de partie : camp vainqueur, rôles révélés, XP gagné + boutons rejouer/quitter. */
 function GameEndCard({
     gameEnd,
     onReplay,
@@ -1839,8 +1779,8 @@ function GameEndCard({
             <p style={{ margin: '0 0 0.75rem', color: '#94a3b8', fontSize: '0.85rem' }}>
                 La partie est finie — choisis ce que tu veux faire :
             </p>
-            {/* Classement individuel retiré pour les jeux collectifs (Traître, Escape Room). */}
-            {/* Avis de fin de partie : note 1-5 + commentaire (BK-18). */}
+            {}
+            {}
             <GameFeedback sessionId={gameEnd?.sessionId} />
             {(onReplay || onLeave) && (
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: '1.1rem', flexWrap: 'wrap' }}>
@@ -1883,8 +1823,6 @@ function GameEndCard({
     );
 }
 
-/** Avis de fin de partie : note 1-5 étoiles + commentaire optionnel.
- *  POST /api/feedback { sessionId, rating, comment } — un seul avis par joueur. */
 function GameFeedback({ sessionId }: { sessionId?: number | string | null }) {
     const [rating, setRating] = useState(0);
     const [comment, setComment] = useState('');
@@ -1982,7 +1920,7 @@ function GameFeedback({ sessionId }: { sessionId?: number | string | null }) {
                 >
                     {sending ? 'Envoi...' : 'Envoyer mon avis'}
                 </button>
-                {/* Passer : l'avis est facultatif — on peut enchaîner direct. */}
+                {}
                 <button
                     type="button"
                     className="mc-btn-secondary"
@@ -1996,7 +1934,6 @@ function GameFeedback({ sessionId }: { sessionId?: number | string | null }) {
     );
 }
 
-/** Carte commune du Sceau : objet secret + bouton révéler publiquement. */
 function CarteMission({
     objet,
     revealed,
@@ -2026,7 +1963,7 @@ function CarteMission({
                     overflow: 'hidden',
                 }}
             >
-                {/* coins dorés décoratifs */}
+                {}
                 {['top', 'right', 'bottom', 'left'].map((pos) => (
                     <span
                         key={pos}

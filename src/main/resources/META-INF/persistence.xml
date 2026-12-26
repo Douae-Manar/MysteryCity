@@ -1,17 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-    ============================================================================
-    persistence.xml — Configuration JPA (Jakarta Persistence API)
-    Voir cours Partie 5 (CDI) et Partie 6 — @PersistenceContext injecte
-    automatiquement l'EntityManager géré par le conteneur.
-    ============================================================================
-    Unité de persistance "mysterycityPU" :
-      - JTA : transactions gérées par WildFly (le conteneur commence/valide
-              les transactions pour les méthodes @Transactional).
-      - Datasource : java:/MysqlDS (déclarée dans jboss-web.xml + WildFly).
-      - Hibernate : fournisseur JPA embarqué par WildFly 41.
-    ============================================================================
--->
+
 <persistence xmlns="https://jakarta.ee/xml/ns/persistence"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence
@@ -19,13 +7,13 @@
              version="3.0">
 
     <persistence-unit name="mysterycityPU" transaction-type="JTA">
-        <!-- Fournisseur JPA fourni par WildFly -->
+
         <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
 
-        <!-- Datasource JNDI configurée dans WildFly (java:/MysqlDS) -->
+
         <jta-data-source>java:/MysqlDS</jta-data-source>
 
-        <!-- Les entités JPA gérées (package com.mysterycity.entity) -->
+
         <class>com.mysterycity.entity.User</class>
         <class>com.mysterycity.entity.Challenge</class>
         <class>com.mysterycity.entity.Question</class>
@@ -50,20 +38,16 @@
         <class>com.mysterycity.entity.ChatMessage</class>
 
         <properties>
-            <!-- Schéma : action "update" = crée les tables/colonnes manquantes
-                 au démarrage (ddl-auto), sans jamais détruire de données.
-                 Les tables sont aussi versionnées dans database/mysterycity.sql. -->
+
             <property name="jakarta.persistence.schema-generation.database.action"
                       value="update"/>
 
-            <!-- Logs SQL désactivés en production : chaque requête serait
-                 écrite en console (données personnelles dans les logs) et
-                 le formatage coûte du CPU. Réactiver uniquement en debug. -->
+
             <property name="hibernate.show_sql" value="false"/>
             <property name="hibernate.format_sql" value="false"/>
             <property name="hibernate.use_sql_comments" value="false"/>
 
-            <!-- Dialecte MySQL 8 -->
+
             <property name="hibernate.dialect"
                       value="org.hibernate.dialect.MySQLDialect"/>
         </properties>

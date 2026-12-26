@@ -6,9 +6,6 @@ import jakarta.persistence.NoResultException;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * DAO pour TraitorVote.
- */
 @ApplicationScoped
 @jakarta.transaction.Transactional
 public class TraitorVoteDAO extends GenericDAO<TraitorVote> {
@@ -16,12 +13,7 @@ public class TraitorVoteDAO extends GenericDAO<TraitorVote> {
         super(TraitorVote.class);
     }
 
-    /**
-     * Trouve le vote d'un joueur dans un round (un seul vote par joueur et par round).
-     * @param roundId ID du round
-     * @param voterId ID du SessionPlayer votant
-     * @return Optional contenant le vote
-     */
+    // Vote du joueur
     public Optional<TraitorVote> findByRoundAndVoter(Long roundId, Long voterId) {
         try {
             TraitorVote vote = em.createQuery(
@@ -36,11 +28,7 @@ public class TraitorVoteDAO extends GenericDAO<TraitorVote> {
         }
     }
 
-    /**
-     * Crée ou met à jour le vote d'un joueur dans un round (dernier vote compte).
-     * Si le joueur a déjà voté, sa cible est remplacée.
-     * @param vote Le vote à enregistrer
-     */
+    // Crée ou met à jour vote
     public void upsertVote(TraitorVote vote) {
         Optional<TraitorVote> existing = findByRoundAndVoter(
             vote.getTraitorRound().getId(),

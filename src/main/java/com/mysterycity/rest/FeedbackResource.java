@@ -2,6 +2,7 @@ package com.mysterycity.rest;
 
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.FeedbackDAO;
+import com.mysterycity.dto.FeedbackDTO;
 import com.mysterycity.dao.GameSessionDAO;
 import com.mysterycity.dao.SessionPlayerDAO;
 import com.mysterycity.dao.UserDAO;
@@ -18,12 +19,6 @@ import jakarta.ws.rs.core.Response;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Endpoint REST pour les feedbacks/évaluations — BK-18.
- * Un seul avis par joueur et par partie (sessionId).
- * Authentification par cookie de session (TP3).
- * Base path: /api/feedback (contrat du cahier des charges)
- */
 @RequestScoped
 @Path("/feedback")
 @Produces(MediaType.APPLICATION_JSON)
@@ -48,12 +43,7 @@ public class FeedbackResource {
     @Inject
     private UtilisateurSession session;
 
-    /**
-     * POST /api/feedback — Dépose un avis sur une partie.
-     * Corps : { sessionId, rating (1-5), comment (<= 500 car.) }
-     * Erreurs : 400 validation, 401 non connecté, 403 non joueur de la partie,
-     * 404 partie inconnue, 409 avis déjà donné.
-     */
+    // Crée un feedback
     @POST
     @Transactional
     public Response createFeedback(Map<String, Object> donnees) {
@@ -62,12 +52,11 @@ public class FeedbackResource {
 
         Object sessionIdObj = donnees.get("sessionId");
         Object ratingObj = donnees.get("rating");
-        if (sessionIdObj == null || ratingObj == null) {
+        if (ratingObj == null || (sessionIdObj == null && donnees.get("gameType") == null)) {
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", "sessionId et rating requis")).build();
+                    .entity(Map.of("erreur", "sessionId ou gameType, et rating requis")).build();
         }
 
-        Long sessionId = ((Number) sessionIdObj).longValue();
         int rating = ((Number) ratingObj).intValue();
         String commentaire = donnees.get("comment") != null
                 ? donnees.get("comment").toString() : null;
@@ -81,6 +70,24 @@ public class FeedbackResource {
                     .entity(Map.of("erreur", "comment trop long (max 500 caractères)")).build();
         }
 
+        User user = userDAO.findById(userId).orElseThrow();
+
+        // Avis solo: gameType sans sessionId
+        if (sessionIdObj == null) {
+            String gameType = donnees.get("gameType").toString().toUpperCase();
+            Feedback.GameMode mode = switch (gameType) {
+                case "QUIZ", "MEMORY", "ENIGME" -> Feedback.GameMode.SOLO;
+                case "TRAITOR", "ESCAPE_ROOM" -> Feedback.GameMode.COLLECTIVE;
+                default -> Feedback.GameMode.SOLO;
+            };
+            Feedback feedback = new Feedback(user, Feedback.FeedbackType.GAME_RATING,
+                    mode, rating, commentaire);
+            feedback.setSessionId(null);
+            Feedback cree = feedbackDAO.create(feedback);
+            return Response.status(Response.Status.CREATED).entity(FeedbackDTO.from(cree)).build();
+        }
+
+        Long sessionId = ((Number) sessionIdObj).longValue();
         Optional<GameSession> optSession = gameSessionDAO.findById(sessionId);
         if (optSession.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND)
@@ -92,80 +99,30 @@ public class FeedbackResource {
         Response refus = verifierParticipant(partie, userId);
         if (refus != null) return refus;
 
-        // Un seul avis par joueur et par partie — BK-18
+        // Un seul avis par joueur et par partie —
         if (feedbackDAO.existsByUserAndSession(userId, sessionId)) {
             return Response.status(Response.Status.CONFLICT)
                     .entity(Map.of("erreur", "avis_deja_donne")).build();
         }
 
-        User user = userDAO.findById(userId).orElseThrow();
         Feedback feedback = new Feedback(user, Feedback.FeedbackType.GAME_RATING,
                 modeDepuisType(partie.getGameType()), rating, commentaire);
         feedback.setSessionId(sessionId);
         Feedback cree = feedbackDAO.create(feedback);
-        return Response.status(Response.Status.CREATED).entity(cree).build();
+        return Response.status(Response.Status.CREATED).entity(FeedbackDTO.from(cree)).build();
     }
 
-    /**
-     * POST /api/feedback/game — Avis sur un jeu solo (sans sessionId).
-     * Corps : { gameType, rating (1-5), comment (<= 500 car.) }
-     * Permet de noter chaque partie solo avant de passer au jeu suivant.
-     */
-    @POST
-    @Path("/game")
-    @Transactional
-    public Response createGameFeedback(Map<String, Object> donnees) {
-        Long userId = session.getIdUtilisateur();
-        if (userId == null) return Reponses.nonAutorise();
-
-        Object gameTypeObj = donnees.get("gameType");
-        Object ratingObj = donnees.get("rating");
-        if (gameTypeObj == null || ratingObj == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", "gameType et rating requis")).build();
-        }
-
-        String gameType = gameTypeObj.toString().toUpperCase();
-        int rating = ((Number) ratingObj).intValue();
-        String commentaire = donnees.get("comment") != null
-                ? donnees.get("comment").toString() : null;
-
-        if (rating < 1 || rating > NOTE_MAX) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", "rating doit être entre 1 et 5")).build();
-        }
-        if (commentaire != null && commentaire.length() > COMMENTAIRE_MAX) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("erreur", "comment trop long (max 500 caractères)")).build();
-        }
-
-        User user = userDAO.findById(userId).orElseThrow();
-        Feedback.GameMode mode = switch (gameType) {
-            case "QUIZ", "MEMORY", "ENIGME" -> Feedback.GameMode.SOLO;
-            case "TRAITOR", "ESCAPE_ROOM" -> Feedback.GameMode.COLLECTIVE;
-            default -> Feedback.GameMode.SOLO;
-        };
-        Feedback feedback = new Feedback(user, Feedback.FeedbackType.GAME_RATING,
-                mode, rating, commentaire);
-        feedback.setSessionId(null); // solo : pas de session multijoueur
-        Feedback cree = feedbackDAO.create(feedback);
-        return Response.status(Response.Status.CREATED).entity(cree).build();
-    }
-
-    /**
-     * GET /api/feedback/mine — Les avis de l'utilisateur connecté.
-     */
+    // Mes feedbacks
     @GET
     @Path("/mine")
     public Response getMyFeedbacks() {
         Long userId = session.getIdUtilisateur();
         if (userId == null) return Reponses.nonAutorise();
-        return Response.ok(feedbackDAO.findByUser(userId)).build();
+        return Response.ok(feedbackDAO.findByUser(userId).stream()
+                .map(FeedbackDTO::from).toList()).build();
     }
 
-    /**
-     * GET /api/feedback/session/{sessionId} — Avis d'une partie (participants).
-     */
+    // Feedbacks de la partie
     @GET
     @Path("/session/{sessionId}")
     public Response getSessionFeedbacks(@PathParam("sessionId") Long sessionId) {
@@ -179,12 +136,11 @@ public class FeedbackResource {
         }
         Response refus = verifierParticipant(opt.get(), userId);
         if (refus != null) return refus;
-        return Response.ok(feedbackDAO.findBySession(sessionId)).build();
+        return Response.ok(feedbackDAO.findBySession(sessionId).stream()
+                .map(FeedbackDTO::from).toList()).build();
     }
 
-    /**
-     * DELETE /api/feedback/{id} — Supprime son propre avis.
-     */
+    // Supprime feedback
     @DELETE
     @Path("/{id}")
     @Transactional
@@ -200,10 +156,7 @@ public class FeedbackResource {
         return Response.noContent().build();
     }
 
-    // ------------------------------------------------------------------
-
-    /** Retourne 403 si l'utilisateur n'a pas participé à la partie, sinon null.
-     *  Les joueurs éliminés/spectateurs peuvent aussi noter leur partie. */
+    // Vérifie participant
     private Response verifierParticipant(GameSession partie, Long userId) {
         boolean participant = partie.getPlayers().stream()
                 .anyMatch(p -> p.getPlayer() != null && p.getPlayer().getId().equals(userId)
@@ -213,6 +166,7 @@ public class FeedbackResource {
                         .entity(Map.of("erreur", "non_joueur")).build();
     }
 
+    // Mode depuis type de jeu
     private Feedback.GameMode modeDepuisType(GameSession.GameType type) {
         return switch (type) {
             case QUIZ, MEMORY, ENIGME -> Feedback.GameMode.SOLO;
@@ -220,3 +174,4 @@ public class FeedbackResource {
         };
     }
 }
+

@@ -57,7 +57,6 @@ const PUZZLE_IMAGES = [
     '/avatar_10.png',
 ];
 
-/** Position CSS (background-position) de la tranche d'image pour une pièce. */
 function pieceBg(piece: number): { backgroundPosition: string } {
     const col = piece % PUZZLE_SIZE;
     const row = Math.floor(piece / PUZZLE_SIZE);
@@ -86,8 +85,6 @@ export function LogicPage() {
     const [puzzleCells, setPuzzleCells] = useState<PuzzleCell[] | null>(null);
     const [puzzleTheme, setPuzzleTheme] = useState<string>('');
     const puzzleSolvedRef = useRef(0);
-    // Modèle du puzzle : visible 5 s au début de la phase puzzle puis masqué
-    // — le joueur doit mémoriser l'image et reconstituer seul.
     const [modelVisible, setModelVisible] = useState(false);
     const [previewLeft, setPreviewLeft] = useState(5);
     const [hintObj, setHintObj] = useState<CacheObject | null>(null);
@@ -112,7 +109,7 @@ export function LogicPage() {
         setPuzzleCells(null);
         setPuzzleTheme('');
         try {
-            const res = await apiFetch<StartResponse>('/solo/hiddenobjects/start', { method: 'POST' });
+            const res = await apiFetch<StartResponse>('/solo/hiddenobjects-sessions', { method: 'POST' });
             setSessionId(res.sessionId);
             setObjects(res.objects ?? []);
             setPuzzleCells(res.puzzle?.cases?.length === PUZZLE_SIZE * PUZZLE_SIZE ? res.puzzle.cases : null);
@@ -144,10 +141,6 @@ export function LogicPage() {
         return () => clearTimeout(t);
     }, [phase, result, modelVisible, previewLeft]);
 
-    // Minuteur — redémarre à chaque changement de phase : quand le chrono
-    // des Objets Cachés expire (intervalle auto-nettoyé à 0), la transition
-    // vers le puzzle (phase='puzzle', timeLeft=60) recrée l'interval ici.
-    // Sans 'phase' dans les deps, le puzzle restait figé à 60s.
     useEffect(() => {
         if (!sessionId || result) return;
         const t = setInterval(() => {
@@ -162,8 +155,6 @@ export function LogicPage() {
         return () => clearInterval(t);
     }, [sessionId, result, phase]);
 
-    // Transition vers le puzzle : pièces mélangées dans la réserve,
-    // grille vide — le joueur reconstitue l'image morceau par morceau.
     const startPuzzle = () => {
         const order = Array.from({ length: PUZZLE_SIZE * PUZZLE_SIZE }, (_, i) => i);
         for (let i = order.length - 1; i > 0; i--) {
@@ -206,7 +197,7 @@ export function LogicPage() {
         setSubmitting(true);
         try {
             const elapsed = Math.max(1, Math.round((Date.now() - sessionStartRef.current) / 1000));
-            const res = await apiFetch<AttemptResult>('/solo/hiddenobjects/submit', {
+            const res = await apiFetch<AttemptResult>('/solo/hiddenobjects-results', {
                 method: 'POST',
                 body: JSON.stringify({
                     sessionId,
@@ -228,8 +219,6 @@ export function LogicPage() {
         }
     };
 
-    // Pendant les 5 s d'aperçu, le puzzle est verrouillé : le joueur doit
-    // mémoriser le modèle. Toute interaction affiche une alerte explicative.
     const previewAlertAt = useRef(0);
     const warnPreviewLocked = () => {
         const now = Date.now();
@@ -249,8 +238,6 @@ export function LogicPage() {
         setSelectedPiece((prev) => (prev === piece ? null : piece));
     };
 
-    // Clic sur une case de la grille : pose la pièce sélectionnée,
-    // échange avec une pièce posée, ou reprend une pièce posée.
     const handleCellClick = (cell: number) => {
         if (phase !== 'puzzle' || result) return;
         if (modelVisible) {
@@ -290,8 +277,6 @@ export function LogicPage() {
         }
     };
 
-    // Valider : retire les pièces mal placées (retourne à la réserve),
-    // garde les pièces bien placées — avec feedback pour le joueur.
     const validatePuzzle = () => {
         if (phase !== 'puzzle' || result || modelVisible) return;
         const grid = [...puzzleGrid];
@@ -320,7 +305,7 @@ export function LogicPage() {
     const handleObjectClick = async (obj: CacheObject) => {
         if (!sessionId || result || submitting || foundIds.has(obj.id)) return;
         try {
-            const res = await apiFetch<{ found?: boolean }>('/solo/hiddenobjects/find', {
+            const res = await apiFetch<{ found?: boolean }>('/solo/hiddenobjects-findings', {
                 method: 'POST',
                 body: JSON.stringify({ sessionId, objectId: obj.id }),
             });
@@ -469,7 +454,7 @@ export function LogicPage() {
                         <GameRating gameType="ENIGME" />
                         <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', marginTop: '1.4rem', flexWrap: 'wrap' }}>
                             <button type="button" className="mc-btn" onClick={startGame}>Rejouer</button>
-                            {/* Niveau suivant : Arène (uniquement si réussi) */}
+                            {}
                             {result.passed && (
                                 <Link to="/solo/arena" className="mc-btn" style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
                                     Niveau suivant : Arène
@@ -505,7 +490,7 @@ export function LogicPage() {
                             </div>
                         )}
                         <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'flex-start', justifyContent: 'center', flexWrap: 'wrap' }}>
-                            {/* Carte modèle : visible 5 s puis masquée — le joueur joue de mémoire */}
+                            {}
                             <div className="mc-card" style={{ padding: '0.75rem', textAlign: 'center', background: 'rgba(15,23,42,0.6)', flexShrink: 0 }}>
                                 <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600, marginBottom: 6 }}>
                                     {modelVisible ? `MODÈLE (${previewLeft}s)` : 'MODÈLE MASQUÉ'}
@@ -578,8 +563,8 @@ export function LogicPage() {
                                     </div>
                                 )}
                             </div>
-                            {/* Grille vide : le joueur reconstitue l'image —
-                                estompée pendant l'aperçu du modèle */}
+                            {
+}
                             <div
                                 style={{
                                     display: 'grid',
@@ -624,7 +609,7 @@ export function LogicPage() {
                                     </button>
                                 ))}
                             </div>
-                            {/* Réserve : pièces mélangées — estompée pendant l'aperçu */}
+                            {}
                             <div style={{
                                 display: 'flex',
                                 flexDirection: 'column',
@@ -690,7 +675,7 @@ export function LogicPage() {
                     </div>
                 ) : (
                     <>
-                        {/* Scène de jeu : objets cachés en surimpression */}
+                        {}
                         <div
                             className="mc-card"
                             style={{
@@ -758,7 +743,7 @@ export function LogicPage() {
                             )}
                         </div>
 
-                        {/* Liste des objets à trouver */}
+                        {}
                         <div className="mc-card" style={{ padding: '1.1rem 1.35rem', background: 'rgba(9,14,30,0.92)' }}>
                             <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem', color: '#f5c542' }}>Objets à trouver</h3>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>

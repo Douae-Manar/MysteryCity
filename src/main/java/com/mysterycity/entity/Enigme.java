@@ -4,11 +4,6 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDateTime;
 
-/**
- * Entité catalogue des énigmes de l'Escape Room (gérées par l'admin — BK-20).
- * À chaque partie, 3 énigmes actives sont tirées au sort et copiées
- * dans des EscapePuzzle rattachés à la session.
- */
 @Entity
 @Table(name = "enigmes")
 public class Enigme {
@@ -28,7 +23,7 @@ public class Enigme {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String solution;
 
-    // Indice distribué aux joueurs (chacun ne voit qu'une partie — BK-13)
+    // Indice partagé partiellement
     @Column(name = "clue_text", columnDefinition = "TEXT")
     private String clueText;
 
@@ -46,6 +41,7 @@ public class Enigme {
         this.updatedAt = LocalDateTime.now();
     }
 
+    // Définit actifs
     public void setActive(Boolean active) {
         this.active = active;
         this.updatedAt = LocalDateTime.now();
@@ -53,18 +49,33 @@ public class Enigme {
 
     // Getters et Setters
     public Long getId() { return id; }
+    // Définit ID
     public void setId(Long id) { this.id = id; }
+    // Retourne titre
     public String getTitle() { return title; }
+    // Définit titre
     public void setTitle(String title) { this.title = title; }
+    // Retourne description
     public String getDescription() { return description; }
+    // Définit description
     public void setDescription(String description) { this.description = description; }
+    // Retourne solution
     public String getSolution() { return solution; }
+    // Définit solution
     public void setSolution(String solution) { this.solution = solution; }
+    // Retourne indice texte
     public String getClueText() { return clueText; }
+    // Définit indice texte
     public void setClueText(String clueText) { this.clueText = clueText; }
+    // Retourne actifs
     public Boolean getActive() { return active; }
+    // Retourne créé à
     public LocalDateTime getCreatedAt() { return createdAt; }
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }
+

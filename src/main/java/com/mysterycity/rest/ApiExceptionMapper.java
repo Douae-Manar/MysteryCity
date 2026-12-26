@@ -10,13 +10,6 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * Traduit les exceptions métier non catchées en codes HTTP cohérents :
- * IllegalArgumentException → 400, IllegalStateException → 409, le reste → 500.
- * Les WebApplicationException (BadRequest/NotFound/NotAuthorized…) sont déjà
- * gérées par JAX-RS et sont relancées telles quelles.
- * Les erreurs 500 sont aussi signalées aux admins (seuil + dédup journalier).
- */
 @Provider
 public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
 
@@ -25,6 +18,7 @@ public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
     @Inject
     private com.mysterycity.service.AlerteSystemeService alerteSysteme;
 
+    // Mappe exception en réponse
     @Override
     public Response toResponse(RuntimeException e) {
         if (e instanceof WebApplicationException wae) {
@@ -41,8 +35,6 @@ public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
         String message = status == 500 ? "erreur_interne" : e.getMessage();
         if (status == 500) {
             LOG.log(Level.SEVERE, "Erreur REST interne", e);
-            // Alerte admin : une erreur 500 répétée = probablement un bug
-            // ou un service bloqué — les admins sont prévenus.
             alerteSysteme.signalerErreur("api_500",
                     "Erreur interne API : " + e.getClass().getSimpleName());
         }

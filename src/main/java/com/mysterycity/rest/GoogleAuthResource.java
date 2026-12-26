@@ -26,13 +26,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Properties;
 
-/**
- * Endpoint REST OAuth — /api/auth/oauth/{provider} (contrat du cahier des charges).
- * Implémenté : google. Flux : GET /api/auth/oauth/google → redirection Google
- * → GET /api/auth/oauth/google/callback → échange du code, création/connexion
- * de session, redirection vers le frontend.
- * Le state anti-CSRF est stocké dans la session HTTP avant la redirection.
- */
 @RequestScoped
 @Path("/auth/oauth")
 @Produces(MediaType.APPLICATION_JSON)
@@ -50,17 +43,14 @@ public class GoogleAuthResource {
     @Context
     private HttpServletRequest httpRequest;
 
-    /**
-     * GET /api/auth/oauth/{provider} — démarre le flux OAuth2 (302 vers le fournisseur).
-     * Seul "google" est implémenté ; les autres fournisseurs répondent 404.
-     */
+    // Redirige vers fournisseur
     @GET
     @Path("/{provider}")
     public Response versFournisseur(@PathParam("provider") String provider) {
         if (!"google".equalsIgnoreCase(provider)) {
             throw new NotFoundException("Fournisseur OAuth inconnu : " + provider);
         }
-        // état aléatoire anti-CSRF, vérifié au retour sur /callback
+        // État anti-CSRF
         String stateGenere = java.util.UUID.randomUUID().toString().replace("-", "");
         httpRequest.getSession().setAttribute("oauth_state", stateGenere);
 
@@ -73,10 +63,7 @@ public class GoogleAuthResource {
         return Response.status(Response.Status.FOUND).header("Location", url).build();
     }
 
-    /**
-     * GET /api/auth/oauth/{provider}/callback — retour du fournisseur : échange
-     * le code, connecte ou crée l'utilisateur, puis redirige vers le frontend.
-     */
+    // Callback OAuth
     @GET
     @Path("/{provider}/callback")
     public Response callback(@PathParam("provider") String provider,
@@ -105,8 +92,6 @@ public class GoogleAuthResource {
             if (email == null || sub == null) {
                 return rediriger(frontend + "/login?error=oauth_infos");
             }
-            // Claim email_verified du userinfo Google : sans lui, l'email
-            // n'est pas utilisé pour lier un compte existant (audit m28).
             boolean emailVerifie = infos.containsKey("email_verified")
                     && infos.get("email_verified").getValueType()
                             == jakarta.json.JsonValue.ValueType.TRUE;
@@ -114,15 +99,15 @@ public class GoogleAuthResource {
             String nom = infos.getString("name", null);
             User user = userService.authentifierOuCreerOAuth(email, sub, nom, "GOOGLE", emailVerifie);
 
-            // Même sécurisation que le login classique : session + changement d'id (TP3)
+            // Même sécurisation que login
             jakarta.servlet.http.HttpSession session = httpRequest.getSession();
             utilisateurSession.connecter(user);
-            // Attribut lu par le filtre des pages JSP (session unique partagée)
+            // Session partagée JSP
             session.setAttribute(SessionUser.SESSION_ATTRIBUTE,
                                  SessionUser.from(user));
             httpRequest.changeSessionId();
             session.setAttribute("role", user.getRole());
-            // Enregistrement userId + mapping session → auth WebSocket (/ws/*)
+            // Enregistre pour WebSocket
             WsAuth.connecter(session, user);
             return rediriger(frontend + "/");
         } catch (Exception e) {
@@ -130,7 +115,7 @@ public class GoogleAuthResource {
         }
     }
 
-    /** Échange le code d'autorisation contre un access_token Google. */
+    // Échange le code OAuth
     private String echangerCode(String code) throws Exception {
         String corps = "grant_type=authorization_code"
                 + "&code=" + encoder(code)
@@ -145,17 +130,17 @@ public class GoogleAuthResource {
         return reponse.getString("access_token");
     }
 
-    /** Récupère les infos du compte Google (email, sub) avec l'access_token. */
+    // Infos utilisateur OAuth
     private JsonObject infosUtilisateur(String accessToken) throws Exception {
         HttpRequest requete = HttpRequest.newBuilder(
-                        URI.create("https://openidconnect.googleapis.com/v1/userinfo"))
+                URI.create("https://openidconnect.googleapis.com/v1/userinfo"))
                 .timeout(Duration.ofSeconds(15))
                 .header("Authorization", "Bearer " + accessToken)
                 .GET().build();
         return Json.createReader(lire(requete)).readObject();
     }
 
-    /** Exécute la requête et renvoie le corps en InputStream. */
+    // Lit la réponse HTTP
     private InputStream lire(HttpRequest requete) throws Exception {
         HttpResponse<InputStream> reponse = HTTP.send(requete, HttpResponse.BodyHandlers.ofInputStream());
         if (reponse.statusCode() != 200) {
@@ -164,32 +149,34 @@ public class GoogleAuthResource {
         return reponse.body();
     }
 
-    /** Cache par requête : oauth.properties n'est lu qu'une fois. */
     private Properties configCache;
 
-    /** Charge oauth.properties depuis le classpath (config externalisable). */
+    // Charge la config OAuth
     private Properties chargerConfig() {
         if (configCache != null) return configCache;
         Properties props = new Properties();
         try (InputStream is = getClass().getClassLoader().getResourceAsStream("oauth.properties")) {
             if (is != null) props.load(is); // absent → les variables d'env suffisent
         } catch (Exception ignored) {
-            // fichier illisible → on continue avec les variables d'env
+            // Config illisible: variables d'env
         }
         configCache = props;
         return props;
     }
 
-    /** Valeur de config : variable d'environnement prioritaire sur le fichier. */
+    // Config ou défaut
     private String cfg(String cle, String defaut) {
         return EnvConfig.get(chargerConfig(), cle, defaut);
     }
 
+    // Redirection frontend
     private Response rediriger(String url) {
         return Response.status(Response.Status.FOUND).header("Location", url).build();
     }
 
+    // Encode en URL
     private static String encoder(String valeur) {
         return URLEncoder.encode(valeur, StandardCharsets.UTF_8);
     }
 }
+

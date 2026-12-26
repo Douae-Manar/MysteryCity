@@ -13,11 +13,6 @@ import jakarta.ws.rs.core.Response;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Sonde de santé — GET /api/health.
- * Vérifie la base de données (requête JPA) et la disponibilité de l'IA.
- * 200 si la BDD répond, 503 sinon — pour le monitoring/déploiement.
- */
 @RequestScoped
 @Path("/health")
 @Produces(MediaType.APPLICATION_JSON)
@@ -29,6 +24,7 @@ public class HealthResource {
     @Inject
     private GenerateurQuestionsIA generateurIA;
 
+    // Santé de l'API
     @GET
     public Response health() {
         Map<String, Object> corps = new LinkedHashMap<>();
@@ -43,7 +39,7 @@ public class HealthResource {
         return Response.ok(corps).build();
     }
 
-    /** Test minimal de connectivité BDD (requête JPQL via Hibernate). */
+    // Base de données OK
     private boolean baseDeDonneesOk() {
         try {
             em.createQuery("SELECT COUNT(u) FROM User u", Long.class)

@@ -33,31 +33,16 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * Tâches planifiées serveur — TB-01, TB-10, TB-11.
- * @Singleton @Startup : instancié au déploiement (contrairement au CDI lazy).
- * Toutes les minutes :
- *  - annule les rooms restées plus de 30 min en LOBBY/WAITING ;
- *  - ferme les parties terminées il y a plus de 10 min ;
- *  - au démarrage, annule les parties RUNNING interrompues par un redémarrage.
- * Les transactions sont gérées par le conteneur (CMT) et les DAO @Transactional.
- */
 @Singleton
 @Startup
-// READ : les méthodes planifiées partagent le bean sans lock en écriture.
-// Sans cela, maintenanceAutomatique (appels IA longs) bloquait le lock et
-// chaque passage d'1 min de nettoyerRooms expirait (ConcurrentAccessTimeout).
 @Lock(LockType.READ)
 public class PlanificateurSalles {
 
     private static final Logger LOG = Logger.getLogger(PlanificateurSalles.class.getName());
 
-    private static final int DUREE_LOBBY_MINUTES = 30;   // TB-01
-    private static final int DUREE_FIN_MINUTES = 10;     // TB-11
+    private static final int DUREE_LOBBY_MINUTES = 30; //
+    private static final int DUREE_FIN_MINUTES = 10; //
 
-    // Maintenance catalogue : la BD ne garde qu'un MINIMUM de secours
-    // (~3 questions par défi) — le contenu de jeu est généré par IA
-    // à la volée ; ces questions ne servent que si l'IA est KO.
     private static final int MIN_QUESTIONS_PAR_DEFI = 3;
     private static final int PLAFOND_QUESTIONS = 30;
     private static final int PLAFOND_ENIGMES = 10;
@@ -104,7 +89,6 @@ public class PlanificateurSalles {
     @Inject
     private AlerteSystemeService alerteSysteme;
 
-    /** Au démarrage : règles admin + annulation des parties interrompues (TB-10). */
     @PostConstruct
     void auDemarrage() {
         garantirDefiArene();
@@ -112,7 +96,7 @@ public class PlanificateurSalles {
         annulerPartiesInterrompues();
     }
 
-    /** Seed : le défi ARENE (localisation Arène) pour enregistrer les scores. */
+    // Garantit défi arène
     private void garantirDefiArene() {
         try {
             challengeDAO.creerDefiAreneSiAbsent(ArenaService.OFFICIAL_DURATION * 2,
@@ -122,7 +106,7 @@ public class PlanificateurSalles {
         }
     }
 
-    /** Passage planifié chaque minute — expiration des rooms (TB-01/TB-11). */
+    // Nettoie les salons
     @Schedule(hour = "*", minute = "*", second = "0", persistent = false)
     public void nettoyerRooms() {
         try {
@@ -138,12 +122,10 @@ public class PlanificateurSalles {
             for (GameSession s : terminees) {
                 s.setStatus(GameSession.SessionStatus.CANCELLED);
                 gameSessionDAO.update(s);
-                // Pas de notification : la partie était déjà FINISHED,
-                // les joueurs ont reçu game_ended + notification de fin.
                 diffuserFermeture(s, false);
             }
         } catch (Exception e) {
-            // Une erreur ne doit pas interrompre les passages suivants
+            // Continue malgré erreur
             LOG.log(Level.WARNING, "Erreur PlanificateurSalles", e);
             alerteSysteme.signalerErreur("nettoyage_salles",
                     "La tâche de nettoyage des salles a échoué : "
@@ -151,7 +133,7 @@ public class PlanificateurSalles {
         }
     }
 
-    /** Rétention chat : purge quotidienne des messages de plus de 7 jours. */
+    // Purge le chat ancien
     @Schedule(hour = "4", minute = "10", persistent = false)
     public void purgerMessagesChat() {
         try {
@@ -168,14 +150,12 @@ public class PlanificateurSalles {
         }
     }
 
-    /** Passe en CANCELLED toutes les sessions encore RUNNING au boot — TB-10. */
+    // Annule parties interrompues
     private void annulerPartiesInterrompues() {
         for (GameSession s : gameSessionDAO.findRunningSessions()) {
             s.setStatus(GameSession.SessionStatus.CANCELLED);
             s.setEndedAt(LocalDateTime.now());
             gameSessionDAO.update(s);
-            // Les joueurs déconnectés par le redémarrage sont prévenus
-            // par notification persistante (le WS ne peut pas les joindre).
             for (SessionPlayer p : s.getPlayers()) {
                 if (p.getIsBot() || p.getPlayer() == null) continue;
                 notificationService.notifySystem(p.getPlayer(),
@@ -187,12 +167,7 @@ public class PlanificateurSalles {
         }
     }
 
-    /**
-     * Informe les clients connectés que la room est fermée. Quand
-     * {@code notifier} est vrai (lobby expiré avant le départ), persiste
-     * aussi une notification par joueur humain — le WS seul serait perdu
-     * si le joueur est déconnecté au moment de la fermeture.
-     */
+    // Diffuse la fermeture
     private void diffuserFermeture(GameSession s, boolean notifier) {
         SalleWebSocket.diffuser(s.getSessionCode(), Map.of("type", "room_closed"));
         if (!notifier) return;
@@ -206,17 +181,8 @@ public class PlanificateurSalles {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Maintenance automatique — toutes les 6 h (heure :15)
-    // ------------------------------------------------------------------
+    // Maintenance automatique — toutes les 6 h (heure:15)
 
-    /**
-     * Auto-alimente le catalogue (questions/énigmes) via l'IA et prévient
-     * les admins des problèmes détectés. L'admin n'a plus à générer
-     * manuellement : le système complète seul ce qui descend sous le seuil.
-     */
-    // NOT_SUPPORTED : les appels IA (HTTP longs) ne doivent pas retenir
-    // une transaction/connexion BDD — chaque DAO gère la sienne.
     @TransactionAttribute(TransactionAttributeType.NOT_SUPPORTED)
     @Schedule(hour = "1,7,13,19", minute = "15", persistent = false)
     public void maintenanceAutomatique() {
@@ -224,7 +190,7 @@ public class PlanificateurSalles {
             alimenterCatalogueIA();
             verifierSantePlateforme();
         } catch (Exception e) {
-            // Une erreur ne doit pas interrompre les passages suivants
+            // Continue malgré erreur
             LOG.log(Level.WARNING, "Erreur maintenance automatique", e);
             alerteSysteme.signalerErreur("maintenance_ia",
                     "La maintenance automatique (génération IA) a échoué : "
@@ -232,19 +198,12 @@ public class PlanificateurSalles {
         }
     }
 
-    /**
-     * Complète les catalogues sous le seuil minimum via l'IA.
-     * Quiz → QCM, Énigmes → devinettes, Escape → énigmes coopératives.
-     * Plafonds par passage pour préserver les quotas API.
-     */
+    // Alimente catalogue IA
     private void alimenterCatalogueIA() {
         if (!generateurIA.disponible()) return;
         Question.QuestionCategory[] categories = Question.QuestionCategory.values();
         int budgetQuestions = PLAFOND_QUESTIONS;
 
-        // Seul QUIZ consomme la table questions en jeu : le Laboratoire
-        // (ENIGME) est un jeu d'objets cachés sans QCM — générer des
-        // questions-énigmes pour lui serait du contenu mort + quota IA.
         for (Challenge.ChallengeType type : List.of(
                 Challenge.ChallengeType.QUIZ)) {
             for (Challenge defi : challengeDAO.findByType(type)) {
@@ -256,8 +215,6 @@ public class PlanificateurSalles {
                 int manque = MIN_QUESTIONS_PAR_DEFI - (int) actives;
                 if (manque <= 0) continue;
                 int nombre = Math.min(manque, budgetQuestions);
-                // Anti-doublon sur TOUTES les questions du défi (même
-                // désactivées) : une question retirée ne doit pas revenir.
                 List<String> dejaVus = toutes.stream()
                         .map(Question::getQuestionText).toList();
                 // Catégorie tournante par défi pour varier le contenu
@@ -281,7 +238,7 @@ public class PlanificateurSalles {
             }
         }
 
-        // Catalogue Escape Room : garder nb_enigmes_escape + marge d'énigmes actives
+        // Alimente le catalogue
         int actives = (int) enigmeDAO.findActives().size();
         int cible = Math.max(regles.entier("nb_enigmes_escape") + 3, 7);
         int manqueEnigmes = Math.min(cible - actives, PLAFOND_ENIGMES);
@@ -296,12 +253,7 @@ public class PlanificateurSalles {
         }
     }
 
-    /**
-     * Détecte les problèmes et notifie les admins (1 alerte / jour max par
-     * type, dédoublonnée via les paramètres de jeu) :
-     *  - IA indisponible (tous providers en échec ou sans clé) ;
-     *  - note moyenne sous 3/5 avec au moins 5 avis sur un mode de jeu.
-     */
+    // Vérifie santé plateforme
     private void verifierSantePlateforme() {
         long aujourdhui = LocalDate.now().toEpochDay();
         if (!generateurIA.disponible()) {
@@ -313,7 +265,7 @@ public class PlanificateurSalles {
         verifierNotesJoueurs(aujourdhui);
     }
 
-    /** Alerte les admins si la note moyenne d'un mode passe sous le seuil. */
+    // Vérifie notes joueurs
     private void verifierNotesJoueurs(long aujourdhui) {
         for (Feedback.GameMode mode : Feedback.GameMode.values()) {
             List<Feedback> avis = feedbackDAO.findAll().stream()
@@ -331,18 +283,13 @@ public class PlanificateurSalles {
         }
     }
 
-    /**
-     * Envoie une notification à tous les admins, au plus une fois par jour
-     * pour une même alerte (date du jour stockée en paramètre de jeu).
-     */
+    // Alerte admins une fois
     private void alerterAdminsUneFois(String cleAlerte, long aujourdhui,
                                       String titre, String message) {
         if (parametreJeuDAO.getLong(cleAlerte, -1) == aujourdhui) return;
         parametreJeuDAO.definir(cleAlerte, aujourdhui);
         for (User u : userDAO.findAll()) {
             if (u.getRole() == User.UserRole.ADMIN) {
-                // SYSTEM : remontée dans l'onglet Annonces admin avec
-                // le badge « Système » (findActive inclut SYSTEM→ADMIN).
                 Notification notification = new Notification(u,
                         Notification.NotificationType.SYSTEM, titre, message);
                 notificationService.createNotification(notification);
@@ -350,3 +297,4 @@ public class PlanificateurSalles {
         }
     }
 }
+

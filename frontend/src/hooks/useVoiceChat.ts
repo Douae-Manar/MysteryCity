@@ -1,21 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/**
- * Chat vocal WebRTC mesh P2P pour une salle Mystery City.
- *
- * Protocole backend (SalleWebSocket) :
- *  - client → {type:'voice_join'} / {type:'voice_leave'}
- *  - serveur → {type:'voice_state', peers:[userId]} puis voice_peer_joined/left
- *  - client → {type:'voice_signal', targetUserId, data} → relayé au pair
- *    sous {type:'voice_signal', fromUserId, data}
- *
- * Stratégie : maillage complet (chaque pair = 1 RTCPeerConnection).
- * L'initiateur de l'offre est DÉTERMINISTE (le plus petit userId parle
- * en premier) → pas de collision SDP, pas besoin de rollback.
- * ICE non-trickle : on attend la fin du gathering avant d'envoyer la
- * description (le serveur limite les signaux à 1 / 50 ms).
- */
-
 interface SignalPayload {
     kind: 'offer' | 'answer';
     sdp: RTCSessionDescriptionInit;
@@ -27,24 +11,17 @@ const ICE_SERVERS: RTCIceServer[] = [
 const ICE_GATHER_TIMEOUT_MS = 4000;
 
 export interface VoiceChatState {
-    /** Micro local actif (connecté au canal vocal). */
     active: boolean;
-    /** Micro coupé (pair connecté mais muet). */
     muted: boolean;
-    /** Nombre de pairs WebRTC établis. */
     peers: number;
-    /** Streams distants indexés par userId (à rendre en <audio>). */
     remoteStreams: Map<number, MediaStream>;
-    /** Dernière erreur (permission micro refusée, etc.). */
     error: string | null;
 }
 
 export function useVoiceChat(
     send: (payload: Record<string, unknown>) => void,
     myUserId: number | null,
-    /** false pour invité / pas de session → vocal désactivé. */
     enabled: boolean,
-    /** Identifiant de la salle : changement → reset complet du vocal. */
     roomKey?: string | null
 ) {
     const [state, setState] = useState<VoiceChatState>({
@@ -83,7 +60,7 @@ export function useVoiceChat(
     const closePeer = useCallback((userId: number) => {
         const pc = pcsRef.current.get(userId);
         if (pc) {
-            try { pc.close(); } catch { /* ignore */ }
+            try { pc.close(); } catch {  }
             pcsRef.current.delete(userId);
         }
         candidatesRef.current.delete(userId);
@@ -103,7 +80,6 @@ export function useVoiceChat(
         });
     }, []);
 
-    /** Attend la fin du ICE gathering (non-trickle) avec timeout de sécurité. */
     const waitGathering = useCallback((pc: RTCPeerConnection): Promise<void> => {
         if (pc.iceGatheringState === 'complete') return Promise.resolve();
         return new Promise((resolve) => {
@@ -177,12 +153,9 @@ export function useVoiceChat(
             if (data.kind === 'offer') {
                 const glare = makingOfferRef.current.has(fromUserId)
                     && pc.signalingState !== 'stable';
-                // Avec l'initiateur déterministe, une offre reçue alors
-                // qu'on est censé initier = pair plus petit qui a gagné :
-                // on abandonne notre offre en cours (rollback poli).
                 if (glare) {
                     try { await pc.setLocalDescription({ type: 'rollback' } as RTCSessionDescriptionInit); }
-                    catch { /* rollback non supporté → on continue */ }
+                    catch {  }
                 }
                 await pc.setRemoteDescription(data.sdp);
                 const answer = await pc.createAnswer();
@@ -199,7 +172,6 @@ export function useVoiceChat(
         }
     }, [ensurePeer, sendSignal, waitGathering]);
 
-    /** Rejoint le canal vocal : micro + voice_join. Idempotent. */
     const join = useCallback(async () => {
         if (!enabledRef.current || myIdRef.current == null || activeRef.current) return;
         try {
@@ -213,9 +185,6 @@ export function useVoiceChat(
             setState((p) => ({ ...p, active: true, error: null }));
             sendRef.current({ type: 'voice_join' });
         } catch (err) {
-            // Diagnostic précis : contexte non sécurisé (HTTP hors
-            // localhost), permission refusée, ou micro absent — le message
-            // générique cachait la vraie cause.
             const name = err instanceof DOMException ? err.name : '';
             let message = 'Microphone inaccessible — vérifiez l’autorisation du navigateur.';
             if (!window.isSecureContext || !navigator.mediaDevices) {
@@ -254,10 +223,6 @@ export function useVoiceChat(
         });
     }, []);
 
-    /**
-     * À appeler depuis le switch des messages WS pour tout msg voice_*.
-     * Retourne true si le message a été consommé.
-     */
     const handleMessage = useCallback((msg: any): boolean => {
         if (!msg || typeof msg !== 'object') return false;
         const type = msg.type;
@@ -291,8 +256,6 @@ export function useVoiceChat(
             return true;
         }
         if (type === 'room_state' && activeRef.current) {
-            // Le serveur a retiré le canal vocal à la déconnexion WS :
-            // on se ré-inscrit (idempotent) pour retrouver les pairs.
             sendRef.current({ type: 'voice_join' });
             const voicePeers: unknown[] = Array.isArray(msg.voicePeers) ? msg.voicePeers : [];
             voicePeers.forEach((pid) => {
@@ -308,11 +271,11 @@ export function useVoiceChat(
     useEffect(() => {
         return () => {
             if (activeRef.current) {
-                try { sendRef.current({ type: 'voice_leave' }); } catch { /* ws fermé */ }
+                try { sendRef.current({ type: 'voice_leave' }); } catch {  }
             }
             localStreamRef.current?.getTracks().forEach((t) => t.stop());
             [...pcsRef.current.keys()].forEach((id) => {
-                try { pcsRef.current.get(id)?.close(); } catch { /* ignore */ }
+                try { pcsRef.current.get(id)?.close(); } catch {  }
             });
             pcsRef.current.clear();
         };

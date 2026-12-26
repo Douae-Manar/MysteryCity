@@ -6,9 +6,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * FeedbackDAO — Accès aux feedbacks visiteurs
- */
 @ApplicationScoped
 public class FeedbackDAO extends GenericDAO<Feedback> {
 
@@ -16,9 +13,7 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
         super(Feedback.class);
     }
 
-    /**
-     * Renvoie les feedbacks, triés par date décroissante (borné à 500 — m17).
-     */
+    // Tous les feedbacks
     public List<Feedback> findAll() {
         return em.createQuery(
                 "SELECT f FROM Feedback f ORDER BY f.createdAt DESC",
@@ -27,17 +22,13 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
                 .getResultList();
     }
 
-    /**
-     * Renvoie un feedback par son ID (version directe pour service REST)
-     */
+    // Feedback par ID
     public Feedback getById(Long id) {
         if (id == null) return null;
         return em.find(Feedback.class, id);
     }
 
-    /**
-     * Supprime un feedback
-     */
+    // Supprime
     public void delete(Long id) {
         Feedback feedback = getById(id);
         if (feedback != null) {
@@ -45,9 +36,7 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
         }
     }
 
-    /**
-     * Calcule la note moyenne des feedbacks
-     */
+    // Note moyenne
     public Double getAverageRating() {
         Double avg = em.createQuery(
                 "SELECT AVG(f.rating) FROM Feedback f WHERE f.rating IS NOT NULL",
@@ -56,7 +45,7 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
         return avg != null ? avg : 0.0;
     }
 
-    /** Note moyenne par mode de jeu (SOLO / COLLECTIVE) — stats admin. */
+    // Note moyenne par mode
     public Double getAverageRatingByGameMode(Feedback.GameMode mode) {
         Double avg = em.createQuery(
                 "SELECT AVG(f.rating) FROM Feedback f WHERE f.rating IS NOT NULL AND f.gameMode = :m",
@@ -66,7 +55,7 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
         return avg != null ? avg : 0.0;
     }
 
-    /** Vrai si un feedback existe déjà pour ce joueur sur cette session. */
+    // Feedback existe
     public boolean existsByUserAndSession(Long userId, Long sessionId) {
         Long count = em.createQuery(
                 "SELECT COUNT(f) FROM Feedback f WHERE f.user.id = :uid AND f.sessionId = :sid",
@@ -77,6 +66,7 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
         return count != null && count > 0;
     }
 
+    // Feedbacks du joueur
     public List<Feedback> findByUser(Long userId) {
         return em.createQuery(
                 "SELECT f FROM Feedback f WHERE f.user.id = :uid ORDER BY f.createdAt DESC",
@@ -85,6 +75,7 @@ public class FeedbackDAO extends GenericDAO<Feedback> {
                 .getResultList();
     }
 
+    // Feedbacks de la partie
     public List<Feedback> findBySession(Long sessionId) {
         return em.createQuery(
                 "SELECT f FROM Feedback f WHERE f.sessionId = :sid ORDER BY f.createdAt DESC",

@@ -11,18 +11,12 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * Filtre CORS — BK-01 : autorise le frontend React (autre origine) à appeler
- * l'API avec les cookies de session. Répond directement aux preflight OPTIONS.
- * Les origines autorisées sont whitelistées via la variable d'environnement
- * CORS_ALLOWED_ORIGINS (séparées par des virgules) — défaut : localhost.
- * Une origine non listée ne reçoit pas de header ACAO → le navigateur bloque.
- */
 @Provider
 public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilter {
 
     private static final Set<String> ORIGINES = originesAutorisees();
 
+    // Origines autorisées
     private static Set<String> originesAutorisees() {
         String brut = System.getenv("CORS_ALLOWED_ORIGINS");
         if (brut == null || brut.isBlank()) {
@@ -33,10 +27,11 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    // Filtre requête CORS
     @Override
     public void filter(ContainerRequestContext request) throws IOException {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
-            // Preflight CORS : réponse immédiate sans passer par les resources
+            // Répond au preflight
             Response.ResponseBuilder rb = Response.ok()
                     .header("Access-Control-Allow-Credentials", "true")
                     .header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
@@ -48,6 +43,7 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
         }
     }
 
+    // Filtre réponse CORS
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) {
         String origine = origine(request);
@@ -57,12 +53,11 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
         }
     }
 
-    /** Origine autorisée à refléter, ou null si absente/refusée (pas d'ACAO). */
+    // Origine de la requête
     private String origine(ContainerRequestContext request) {
         String origine = request.getHeaderString("Origin");
-        // Pas d'Origin = client non-navigateur : inutile d'émettre ACAO
-        // ("*" combiné à Allow-Credentials serait de toute façon invalide).
         if (origine == null || origine.isBlank()) return null;
         return ORIGINES.contains(origine) ? origine : null;
     }
 }
+

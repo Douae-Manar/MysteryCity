@@ -13,11 +13,6 @@ import java.security.SecureRandom;
 import java.time.ZoneId;
 import java.util.*;
 
-/**
- * Service CDI pour la gestion des salles de jeu (Le Traître et Escape Room).
- * Bean unique pour toute l'application (@ApplicationScoped, TP3).
- * Gère : création, code d'invitation, rejoindre, quitter, expulser, réglages, invitation.
- */
 @ApplicationScoped
 public class SalleService {
 
@@ -36,8 +31,6 @@ public class SalleService {
     @Inject
     private NotificationService notificationService;
 
-    // Injection circulaire CDI tolérée (proxies) : expose le compte à
-    // rebours du départ automatique dans /etat pour le lobby.
     @Inject
     private LanceurAutoSalles lanceurAutoSalles;
 
@@ -46,15 +39,12 @@ public class SalleService {
 
     private static final String CODE_CARACTERES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom aleatoire = new SecureRandom();
-    // Noms des joueurs IA — partagés avec JeuTraitreService (même package)
+    // Noms IA partagés
     static final String[] NOMS_IA = {"Nova", "Pixel", "Orion", "Luna", "Atlas", "Zéphyr", "Iris", "Colt", "Maya"};
 
-    /**
-     * Génère un code unique de 6 caractères (sans O, 0, I, 1) — TB-01 / M1-05.
-     * @return Code de la salle
-     */
+    // Génère code de salle
     public String genererCode() {
-        // Collision possible (rare) : on retente jusqu'à trouver un code libre
+        // Code unique
         for (int tentative = 0; tentative < 10; tentative++) {
             StringBuilder code = new StringBuilder(6);
             for (int i = 0; i < 6; i++) {
@@ -67,15 +57,7 @@ public class SalleService {
         throw new IllegalStateException("Impossible de générer un code de salle unique");
     }
 
-    /**
-     * Crée une salle (mode room + lien ou complétion IA) — TB-01 / M1-05, M3-04.
-     * @param idCreateur ID du créateur (hôte)
-     * @param typeJeu Type de jeu (TRAITOR ou ESCAPE_ROOM)
-     * @param maxJoueurs Nombre maximum de joueurs
-     * @param dureeDebat Durée du débat en secondes (60, 90 ou 120)
-     * @param avecRobots Compléter avec des joueurs IA
-     * @return La session créée
-     */
+    // Crée une salle
     @Transactional
     public GameSession creerSalle(Long idCreateur, GameSession.GameType typeJeu, int maxJoueurs,
                                   Integer dureeDebat, boolean avecRobots) {
@@ -106,22 +88,10 @@ public class SalleService {
         hote.setIsReady(true);
         session.getPlayers().add(hote);
 
-        // Les IA ne sont PAS ajoutées ici : fillWithBots indique seulement
-        // que les places restantes seront complétées par des IA au lancement
-        // (completerAvecIA dans demarrerPartie). Ainsi les amis ont une
-        // fenêtre pour rejoindre avant que les bots ne remplissent la salle.
-
         return gameSessionDAO.create(session);
     }
 
-    /**
-     * Crée une salle privée complétée par des joueurs IA — TB-01 / M3-04.
-     * @param idCreateur ID du créateur
-     * @param typeJeu Type de jeu
-     * @param totalJoueurs Nombre total de joueurs (humains + IA)
-     * @param dureeDebat Durée du débat
-     * @return La session créée
-     */
+    // Crée salle avec IA
     @Transactional
     public GameSession creerSalleAvecIA(Long idCreateur, GameSession.GameType typeJeu, int totalJoueurs, Integer dureeDebat) {
         GameSession session = creerSalle(idCreateur, typeJeu, totalJoueurs, dureeDebat, true);
@@ -129,14 +99,7 @@ public class SalleService {
         return gameSessionDAO.update(session);
     }
 
-    /**
-     * Rejoint une salle par son code avec les vérifications de M2-03, dans l'ordre.
-     * @param code Code de la salle
-     * @param idJoueur ID du joueur
-     * @return La session rejointe
-     * @throws IllegalArgumentException si la salle est introuvable (not_found)
-     * @throws IllegalStateException avec le motif : started, full, expired, kicked, already_playing
-     */
+    // Rejoint une salle
     @Transactional
     public GameSession rejoindreSalle(String code, Long idJoueur) {
         Optional<GameSession> session = gameSessionDAO.findBySessionCode(code.toUpperCase().trim());
@@ -146,7 +109,7 @@ public class SalleService {
 
         GameSession gs = session.get();
 
-        // Vérifications dans l'ordre de M2-03
+        // Vérifications dans l'ordre de
         if (gs.getStatus() == GameSession.SessionStatus.RUNNING
                 || gs.getStatus() == GameSession.SessionStatus.IN_PROGRESS
                 || gs.getStatus() == GameSession.SessionStatus.COMPLETED
@@ -177,9 +140,7 @@ public class SalleService {
         return gameSessionDAO.update(gs);
     }
 
-    /**
-     * Vérifie si le joueur a été retiré de cette salle (statut LEFT).
-     */
+    // Vérifie exclusion
     private boolean estExclu(GameSession gs, Long idJoueur) {
         return sessionPlayerDAO.findBySessionAndPlayer(gs.getId(), idJoueur)
                 .map(p -> p.getStatus() == SessionPlayer.PlayerStatus.LEFT
@@ -187,18 +148,12 @@ public class SalleService {
                 .orElse(false);
     }
 
-    /**
-     * Vérifie si le joueur est déjà dans une autre partie en cours — M2-03.
-     */
+    // Déjà en autre partie
     private boolean joueurDansAutrePartie(Long idJoueur) {
         return gameSessionDAO.findActiveSessionByPlayer(idJoueur).isPresent();
     }
 
-    /**
-     * Ajoute des joueurs IA jusqu'au nombre cible — M3-04.
-     * @param session Session de jeu
-     * @param nombreCible Nombre cible de joueurs
-     */
+    // Ajoute joueurs IA
     private void ajouterJoueursIA(GameSession session, int nombreCible) {
         int robotsAAjouter = Math.max(0, nombreCible - session.getPlayers().size());
         Set<String> nomsUtilises = new HashSet<>();
@@ -217,10 +172,7 @@ public class SalleService {
         }
     }
 
-    /**
-     * Transfère le rôle d'hôte au joueur humain arrivé le plus tôt — D.9.
-     * @param session Session de jeu
-     */
+    // Transfère l'hôte
     private void transfererHote(GameSession session) {
         session.getPlayers().stream()
                 .filter(p -> !p.getIsBot() && p.getPlayer() != null
@@ -229,11 +181,7 @@ public class SalleService {
                 .ifPresent(p -> session.setCreator(p.getPlayer()));
     }
 
-    /**
-     * Un joueur quitte la salle — M2-09, D.9 (transfert d'hôte).
-     * @param idSession ID de la session
-     * @param idJoueur ID de l'utilisateur
-     */
+    // Quitte la salle
     @Transactional
     public void quitterSalle(Long idSession, Long idJoueur) {
         Optional<GameSession> session = gameSessionDAO.findById(idSession);
@@ -243,14 +191,8 @@ public class SalleService {
         GameSession gs = session.get();
         boolean etaitHote = gs.getCreator() != null && gs.getCreator().getId().equals(idJoueur);
 
-        // Le SessionPlayer reste en base avec statut LEFT : l'historique et
-        // les votes le référencent (FK) et estExclu() doit le retrouver pour
-        // empêcher un joueur expulsé de revenir. On ne le retire JAMAIS de
-        // la collection (orphanRemoval supprimerait la ligne).
         boolean trouve = false;
         for (SessionPlayer p : gs.getPlayers()) {
-            // ALIVE ou EXCLUDED (éliminé mais spectateur) peuvent partir ;
-            // LEFT/REPLACED_BY_BOT sont déjà hors jeu.
             if (p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur)
                     && p.getStatus() != SessionPlayer.PlayerStatus.LEFT
                     && p.getStatus() != SessionPlayer.PlayerStatus.REPLACED_BY_BOT) {
@@ -265,7 +207,7 @@ public class SalleService {
             throw new IllegalStateException("not_in_room");
         }
 
-        // Si plus aucun humain : annulation — D.9 / TR32
+        // Si plus aucun humain: annulation — /
         boolean resteHumain = gs.getPlayers().stream()
                 .anyMatch(p -> !p.getIsBot() && p.getPlayer() != null
                         && p.getStatus() == SessionPlayer.PlayerStatus.ALIVE);
@@ -277,11 +219,7 @@ public class SalleService {
         gameSessionDAO.update(gs);
     }
 
-    /**
-     * L'hôte retire un joueur — D.6 (bouton croix). Le joueur ne peut plus rejoindre.
-     * @param idSession ID de la session
-     * @param idJoueur ID de l'utilisateur à retirer
-     */
+    // Retire un joueur
     @Transactional
     public void retirerJoueur(Long idSession, Long idJoueur) {
         Optional<GameSession> session = gameSessionDAO.findById(idSession);
@@ -289,8 +227,6 @@ public class SalleService {
             throw new IllegalArgumentException("Session introuvable");
         }
         GameSession gs = session.get();
-        // Même règle que quitterSalle : statut LEFT conservé en base
-        // (FK votes/historique + blocage réadmission via estExclu).
         gs.getPlayers().stream()
                 .filter(p -> p.getPlayer() != null && p.getPlayer().getId().equals(idJoueur)
                         && p.getStatus() != SessionPlayer.PlayerStatus.LEFT
@@ -304,13 +240,7 @@ public class SalleService {
         gameSessionDAO.update(gs);
     }
 
-    /**
-     * Modifie les réglages de la salle (hôte, en LOBBY) — D.10 PUT settings.
-     * @param idSession ID de la session
-     * @param maxJoueurs Nouveau maximum (nullable)
-     * @param dureeDebat Nouvelle durée de débat (nullable)
-     * @param avecRobots Nouveau mode complétion IA (nullable)
-     */
+    // Modifie les réglages
     @Transactional
     public void modifierReglages(Long idSession, Integer maxJoueurs, Integer dureeDebat, Boolean avecRobots) {
         Optional<GameSession> session = gameSessionDAO.findById(idSession);
@@ -318,7 +248,7 @@ public class SalleService {
             throw new IllegalArgumentException("Session introuvable");
         }
         GameSession gs = session.get();
-        // Bornes par type de jeu (mêmes règles que creerSalle)
+        // Bornes par type de jeu
         if (maxJoueurs != null) {
             int mini = gs.getGameType() == GameSession.GameType.TRAITOR ? 6 : 3;
             int maxi = gs.getGameType() == GameSession.GameType.TRAITOR ? 10 : 5;
@@ -336,16 +266,7 @@ public class SalleService {
         gameSessionDAO.update(gs);
     }
 
-    /**
-     * Envoie une invitation à rejoindre la room — D.10, TB-01.
-     * Règles : 1 invitation par joueur et par room, 20 invitations max par room,
-     * uniquement en LOBBY, par l'hôte, vers un utilisateur existant hors de la room.
-     * @param idSession ID de la session
-     * @param idHote ID de l'utilisateur hôte
-     * @param idInvite ID de l'utilisateur invité
-     * @throws IllegalStateException avec le motif : not_host, locked, already_in_room,
-     *         already_invited, invite_limit, self_invite
-     */
+    // Invite un joueur
     @Transactional
     public void inviterJoueur(Long idSession, Long idHote, Long idInvite) {
         GameSession gs = gameSessionDAO.findById(idSession)
@@ -376,17 +297,12 @@ public class SalleService {
             throw new IllegalStateException("invite_limit");
         }
 
-        // Notification + diffusion WebSocket via le service dédié
+        // Notification + diffusion
         notificationService.notifyGameInvitation(idInvite,
                 gs.getCreator().getUsername(), gs.getSessionCode());
     }
 
-    /**
-     * Marque un joueur comme prêt — M1-12 / WS "ready".
-     * @param idSession ID de la session
-     * @param idJoueur ID de l'utilisateur
-     * @param pret État prêt
-     */
+    // Marque prêt/pas prêt
     @Transactional
     public void setPret(Long idSession, Long idJoueur, boolean pret) {
         Optional<GameSession> session = gameSessionDAO.findById(idSession);
@@ -401,11 +317,7 @@ public class SalleService {
                 });
     }
 
-    /**
-     * Vérifie si la salle peut démarrer selon D.6, et retourne le motif de refus.
-     * @param session Session de jeu
-     * @return null si possible, sinon le motif ("players", "not_ready", "status")
-     */
+    // Motif refus de départ
     public String motifRefusDemarrage(GameSession session) {
         if (session.getStatus() != GameSession.SessionStatus.LOBBY
                 && session.getStatus() != GameSession.SessionStatus.WAITING) {
@@ -417,15 +329,10 @@ public class SalleService {
         if (!peutAtteindreMinimum) {
             return "players";
         }
-        // Le bouton « Prêt » a été retiré du lobby : le lancement ne dépend
-        // plus de isReady — la salle démarre dès que le quota est atteint.
         return null;
     }
 
-    /**
-     * Marque la salle comme expirée (après 30 min en LOBBY) — TB-01.
-     * @param idSession ID de la session
-     */
+    // Expire la salle
     @Transactional
     public void expirerSalle(Long idSession) {
         Optional<GameSession> session = gameSessionDAO.findById(idSession);
@@ -436,22 +343,12 @@ public class SalleService {
         }
     }
 
-    /**
-     * Retourne le DAO des sessions (utilisé par les resources et WebSocket).
-     * @return Le DAO
-     */
+    // Retourne jeu session DAO
     public GameSessionDAO getGameSessionDAO() {
         return gameSessionDAO;
     }
 
-    /**
-     * Construit l'état JSON commun d'une room (champs + joueurs).
-     * Source unique partagée par l'API REST (/etat) et le WebSocket (room_state) :
-     * chaque appelant ajoute ensuite ses propres champs ("lien", "type", indices…).
-     * Le rôle des joueurs n'est jamais exposé ici — RG10 / TR12.
-     * @param s La session de jeu
-     * @return La map d'état
-     */
+    // État de la salle en JSON
     public Map<String, Object> etatJson(GameSession s) {
         Map<String, Object> etat = new HashMap<>();
         etat.put("code", s.getSessionCode());
@@ -463,16 +360,11 @@ public class SalleService {
         etat.put("fillWithBots", s.getFillWithBots());
         etat.put("currentRound", s.getCurrentRound());
         etat.put("winnerSide", s.getWinnerSide());
-        // Résultat + id de session exposés une fois la partie terminée :
-        // permet au client de réafficher l'écran de fin (Rejouer/Quitter/
-        // feedback) même s'il a manqué le message game_ended.
         etat.put("gameResult", s.getGameResult());
         etat.put("sessionId", s.getId());
         etat.put("currentPhase", s.getCurrentPhase());
         etat.put("phaseEndsAt", s.getPhaseEndsAt() != null
                 ? s.getPhaseEndsAt().atZone(ZoneId.systemDefault()).toOffsetDateTime().toString() : null);
-        // Traître : nombre de traîtres encore en vie (visible par tous —
-        // le compte est public, les identités restent secrètes — RG10).
         if (s.getGameType() == GameSession.GameType.TRAITOR
                 && s.getStatus() == GameSession.SessionStatus.RUNNING) {
             etat.put("traitresRestants", s.getPlayers().stream()
@@ -480,12 +372,8 @@ public class SalleService {
                             && p.getRole() == SessionPlayer.PlayerRole.TRAITOR)
                     .count());
         }
-        // Compte à rebours du départ automatique (null si non planifié)
+        // Compte à rebours départ
         etat.put("departAutoDans", lanceurAutoSalles.secondesRestantesAvantDepart(s.getId()));
-        // Traître : dernier résultat de vote — permet au client de
-        // réafficher la phase RESULT même s'il a manqué le WS vote_result
-        // (refresh, reconnexion). Le rôle de l'exclu n'est exposé qu'une
-        // fois le vote clôturé (round COMPLETED — même règle que le WS).
         if (s.getGameType() == GameSession.GameType.TRAITOR) {
             Map<String, Object> voteResult = dernierVoteResultJson(s);
             if (voteResult != null) etat.put("voteResult", voteResult);
@@ -494,11 +382,7 @@ public class SalleService {
         return etat;
     }
 
-    /**
-     * Reconstruit le vote_result du dernier round clôturé (status COMPLETED)
-     * pour /etat : round, exclu (+ rôle), égalité, voix par joueur.
-     * Retourne null si aucun vote n'est terminé.
-     */
+    // Dernier vote en JSON
     private Map<String, Object> dernierVoteResultJson(GameSession s) {
         TraitorRound dernier = traitorRoundDAO.findBySession(s.getId()).stream()
                 .filter(r -> r.getStatus() == TraitorRound.RoundStatus.COMPLETED)
@@ -510,7 +394,7 @@ public class SalleService {
         msg.put("round", dernier.getRoundNumber());
         msg.put("excludedPlayerId", dernier.getExcludedPlayerId());
         msg.put("isTie", Boolean.TRUE.equals(dernier.getIsTie()));
-        // Rôle de l'exclu : public une fois le vote clôturé (comme le WS)
+        // Rôle après clôture
         if (dernier.getExcludedPlayerId() != null) {
             s.getPlayers().stream()
                     .filter(p -> p.getId().equals(dernier.getExcludedPlayerId()))
@@ -518,7 +402,7 @@ public class SalleService {
                     .ifPresent(p -> msg.put("excludedRole",
                             p.getRole() != null ? p.getRole().name() : null));
         }
-        // Détail des voix : [{voter, target}] + décompte par cible
+        // Détail des voix
         List<Map<String, Object>> votes = new ArrayList<>();
         Map<Long, Integer> voix = new HashMap<>();
         for (TraitorVote v : dernier.getVotes()) {
@@ -535,7 +419,7 @@ public class SalleService {
         return msg;
     }
 
-    /** Représentation JSON d'un joueur de room (sans son rôle — RG10). */
+    // Joueur en JSON
     private Map<String, Object> joueurJson(SessionPlayer p) {
         Map<String, Object> j = new HashMap<>();
         j.put("playerId", p.getId());
@@ -549,3 +433,4 @@ public class SalleService {
         return j;
     }
 }
+

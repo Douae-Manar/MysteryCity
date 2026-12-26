@@ -5,10 +5,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.LocalDateTime;
 
-/**
- * Entité représentant un feedback/évaluation d'un utilisateur sur le jeu.
- * Permet aux joueurs d'évaluer les mini-jeux et donner leur avis.
- */
 @Entity
 @Table(name = "feedbacks")
 @NamedQueries({
@@ -43,7 +39,7 @@ public class Feedback {
     private String comment;
 
     @Column(name = "session_id")
-    private Long sessionId; // Partie concernée (un avis par joueur et par partie — BK-18)
+    private Long sessionId; // Partie concernée (un avis par joueur et par partie)
 
     @Column(nullable = false)
     private Boolean isPublic = true;
@@ -83,9 +79,7 @@ public class Feedback {
         this.comment = comment;
     }
 
-    /**
-     * Définit le feedback comme public ou privé.
-     */
+    // Définit public
     public void setPublic(Boolean isPublic) {
         this.isPublic = isPublic;
     }
@@ -95,78 +89,97 @@ public class Feedback {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne utilisateur
     public User getUser() {
         return user;
     }
 
+    // Définit utilisateur
     public void setUser(User user) {
         this.user = user;
     }
 
+    // Retourne feedback type
     public FeedbackType getFeedbackType() {
         return feedbackType;
     }
 
+    // Définit feedback type
     public void setFeedbackType(FeedbackType feedbackType) {
         this.feedbackType = feedbackType;
     }
 
+    // Retourne jeu mode
     public GameMode getGameMode() {
         return gameMode;
     }
 
+    // Définit jeu mode
     public void setGameMode(GameMode gameMode) {
         this.gameMode = gameMode;
     }
 
+    // Retourne note
     public Integer getRating() {
         return rating;
     }
 
+    // Définit note
     public void setRating(Integer rating) {
         this.rating = rating;
     }
 
+    // Retourne commentaire
     public String getComment() {
         return comment;
     }
 
+    // Définit commentaire
     public void setComment(String comment) {
         this.comment = comment;
     }
 
+    // Retourne session ID
     public Long getSessionId() {
         return sessionId;
     }
 
+    // Définit session ID
     public void setSessionId(Long sessionId) {
         this.sessionId = sessionId;
     }
 
+    // Retourne public
     public Boolean getIsPublic() {
         return isPublic;
     }
 
+    // Définit public
     public void setIsPublic(Boolean isPublic) {
         this.isPublic = isPublic;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Définit message
     public void setMessage(String message) {
         this.comment = message;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "Feedback{" +
@@ -179,3 +192,4 @@ public class Feedback {
                 '}';
     }
 }
+

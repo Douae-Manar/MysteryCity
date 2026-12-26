@@ -7,10 +7,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Entité représentant une énigme de l'Escape Room.
- * Chaque énigme a des indices et une solution.
- */
 @Entity
 @Table(name = "escape_puzzles")
 @NamedQueries({
@@ -56,7 +52,7 @@ public class EscapePuzzle {
     @Column(name = "solved_at")
     private LocalDateTime solvedAt;
 
-    // Essais ratés par l'équipe sur cette énigme (partagés — pas par joueur)
+    // Essais ratés partagés
     @Column(name = "wrong_attempts")
     private Integer wrongAttempts = 0;
 
@@ -66,7 +62,7 @@ public class EscapePuzzle {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // Relations (non sérialisées : évite les fuites et le lazy-loading hors tx)
+    // Relations non sérialisées
     @jakarta.json.bind.annotation.JsonbTransient
     @OneToMany(mappedBy = "escapePuzzle", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<EscapeClue> clues = new ArrayList<>();
@@ -92,38 +88,27 @@ public class EscapePuzzle {
         this.puzzleOrder = puzzleOrder;
     }
 
-    /**
-     * Débloque et démarre l'énigme.
-     */
+    // Démarre le puzzle
     public void start() {
         this.status = PuzzleStatus.IN_PROGRESS;
         this.startedAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Marque l'énigme comme résolue.
-     */
+    // Résout le puzzle
     public void solve() {
         this.status = PuzzleStatus.SOLVED;
         this.solvedAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Saute cette énigme.
-     */
+    // Passe le puzzle
     public void skip() {
         this.status = PuzzleStatus.SKIPPED;
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Vérifie si la solution fournie est correcte.
-     * Plusieurs réponses acceptées : séparées par | ; ou saut de ligne
-     * dans le champ solution. Comparaison tolérante : casse, accents
-     * et espaces multiples ignorés.
-     */
+    // Vérifie solution
     public boolean checkSolution(String userSolution) {
         if (solution == null || userSolution == null) return false;
         String saisie = normaliser(userSolution);
@@ -134,31 +119,28 @@ public class EscapePuzzle {
         return false;
     }
 
-    /** Minuscule, sans accents ni espaces superflus — comparaison tolérante. */
+    // Normalise le texte
     private static String normaliser(String s) {
         return Normalizer.normalize(s.trim().toLowerCase(), Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
                 .replaceAll("\\s+", " ");
     }
 
-    /**
-     * Calcule le temps passé sur cette énigme.
-     */
+    // Retourne temps dépensé
     public Long getTimeSpent() {
         if (startedAt == null) return 0L;
         LocalDateTime end = solvedAt != null ? solvedAt : LocalDateTime.now();
         return java.time.Duration.between(startedAt, end).getSeconds();
     }
 
-    /**
-     * Vérifie si le temps limite est dépassé.
-     */
+    // Est-ce fini ?
     public boolean isTimeOver() {
         if (timeLimit == null || startedAt == null) return false;
         LocalDateTime now = LocalDateTime.now();
         return now.isAfter(startedAt.plusSeconds(timeLimit));
     }
 
+    // Avant mise à jour
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
@@ -169,115 +151,142 @@ public class EscapePuzzle {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne jeu session
     public GameSession getGameSession() {
         return gameSession;
     }
 
+    // Définit jeu session
     public void setGameSession(GameSession gameSession) {
         this.gameSession = gameSession;
     }
 
+    // Retourne titre
     public String getTitle() {
         return title;
     }
 
+    // Définit titre
     public void setTitle(String title) {
         this.title = title;
     }
 
+    // Retourne description
     public String getDescription() {
         return description;
     }
 
+    // Définit description
     public void setDescription(String description) {
         this.description = description;
     }
 
+    // Retourne solution
     public String getSolution() {
         return solution;
     }
 
+    // Définit solution
     public void setSolution(String solution) {
         this.solution = solution;
     }
 
+    // Retourne statut
     public PuzzleStatus getStatus() {
         return status;
     }
 
+    // Définit statut
     public void setStatus(PuzzleStatus status) {
         this.status = status;
     }
 
+    // Retourne puzzle ordre
     public Integer getPuzzleOrder() {
         return puzzleOrder;
     }
 
+    // Définit puzzle ordre
     public void setPuzzleOrder(Integer puzzleOrder) {
         this.puzzleOrder = puzzleOrder;
     }
 
+    // Retourne temps limite
     public Integer getTimeLimit() {
         return timeLimit;
     }
 
+    // Définit temps limite
     public void setTimeLimit(Integer timeLimit) {
         this.timeLimit = timeLimit;
     }
 
+    // Retourne démarré à
     public LocalDateTime getStartedAt() {
         return startedAt;
     }
 
+    // Définit démarré à
     public void setStartedAt(LocalDateTime startedAt) {
         this.startedAt = startedAt;
     }
 
+    // Retourne résolu à
     public LocalDateTime getSolvedAt() {
         return solvedAt;
     }
 
+    // Définit résolu à
     public void setSolvedAt(LocalDateTime solvedAt) {
         this.solvedAt = solvedAt;
     }
 
-    /** Essais ratés par l'équipe (0 si jamais initialisé). */
+    // Retourne mauvais tentatives
     public int getWrongAttempts() {
         return wrongAttempts == null ? 0 : wrongAttempts;
     }
 
+    // Définit mauvais tentatives
     public void setWrongAttempts(Integer wrongAttempts) {
         this.wrongAttempts = wrongAttempts;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    // Retourne indices
     public List<EscapeClue> getClues() {
         return clues;
     }
 
+    // Définit indices
     public void setClues(List<EscapeClue> clues) {
         this.clues = clues;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "EscapePuzzle{" +
@@ -288,3 +297,4 @@ public class EscapePuzzle {
                 '}';
     }
 }
+

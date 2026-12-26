@@ -5,9 +5,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.*;
 
-/**
- * NotificationDAO — Accès aux notifications système
- */
 @ApplicationScoped
 public class NotificationDAO extends GenericDAO<Notification> {
 
@@ -15,13 +12,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
         super(Notification.class);
     }
 
-    /**
-     * Renvoie les ANNONCES pour l'onglet Annonces de l'espace admin :
-     *  - ADMIN_MESSAGE : annonces publiées par l'admin (regroupées) ;
-     *  - SYSTEM adressées à un ADMIN : alertes automatiques du système
-     *    (IA KO, erreurs, notes en baisse…).
-     * Les notifications métier des joueurs (XP, bienvenue…) sont exclues.
-     */
+    // Notifications actives
     public List<Notification> findActive() {
         List<Notification> all = em.createQuery(
                 "SELECT n FROM Notification n WHERE "
@@ -35,7 +26,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 .setMaxResults(500)
                 .getResultList();
 
-        // Toutes les lignes sont ADMIN_MESSAGE : regrouper par titre+message
+        // Regroupe par titre+message
         Map<String, Notification> groupes = new LinkedHashMap<>();
         Map<String, Integer> compteurs = new HashMap<>();
 
@@ -63,24 +54,22 @@ public class NotificationDAO extends GenericDAO<Notification> {
         return result.stream().limit(100).toList();
     }
 
-    /**
-     * Supprime une notification
-     */
+    // Supprime
     public void delete(Long id) {
         findById(id).ifPresent(em::remove);
     }
 
-    /** Notifications non lues d'un utilisateur (cloche du frontend). */
+    // Non lues utilisateur
     public List<Notification> findUnreadByUser(Long userId) {
         return em.createQuery(
                 "SELECT n FROM Notification n WHERE n.user.id = :uid AND n.isRead = false " +
                 "ORDER BY n.createdAt DESC", Notification.class)
                 .setParameter("uid", userId)
-                .setMaxResults(100) // m16 : borne mémoire
+.setMaxResults(100) // Borne mémoire
                 .getResultList();
     }
 
-    /** Toutes les notifications d'un utilisateur, lues et non lues (page /notifications). */
+    // Toutes utilisateur
     public List<Notification> findAllByUser(Long userId) {
         return em.createQuery(
                 "SELECT n FROM Notification n WHERE n.user.id = :uid " +
@@ -90,7 +79,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 .getResultList();
     }
 
-    /** Nombre de notifications non lues d'un utilisateur (badge cloche). */
+    // Compte non lues
     public long countUnreadByUser(Long userId) {
         return em.createQuery(
                 "SELECT COUNT(n) FROM Notification n WHERE n.user.id = :uid AND n.isRead = false",
@@ -99,11 +88,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 .getSingleResult();
     }
 
-    /**
-     * Marque TOUTES les notifications d'un utilisateur comme lues.
-     * UPDATE en masse : findUnreadByUser est borné à 100 — charger les
-     * entités ne marquerait que les 100 plus récentes.
-     */
+    // Marque tout lu
     public int markAllRead(Long userId) {
         return em.createQuery(
                 "UPDATE Notification n SET n.isRead = true, n.readAt = :now " +
@@ -113,7 +98,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 .executeUpdate();
     }
 
-    /** Supprime toutes les notifications d'un utilisateur. */
+    // Supprime toutes
     public int deleteAllByUser(Long userId) {
         return em.createQuery(
                 "DELETE FROM Notification n WHERE n.user.id = :uid")
@@ -121,7 +106,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 .executeUpdate();
     }
 
-    /** Supprime uniquement les notifications déjà lues d'un utilisateur. */
+    // Supprime lues
     public int deleteReadByUser(Long userId) {
         return em.createQuery(
                 "DELETE FROM Notification n WHERE n.user.id = :uid AND n.isRead = true")
@@ -129,7 +114,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
                 .executeUpdate();
     }
 
-    /** Vrai si une invitation GAME_INVITATION existe déjà pour cette salle. */
+    // Déjà invité en salle
     public boolean dejaInvitePourRoom(Long userId, String roomName) {
         Long count = em.createQuery(
                 "SELECT COUNT(n) FROM Notification n " +
@@ -142,7 +127,7 @@ public class NotificationDAO extends GenericDAO<Notification> {
         return count != null && count > 0;
     }
 
-    /** Nombre d'invitations envoyées pour une salle (limite anti-spam). */
+    // Invitations de la salle
     public int compterInvitationsRoom(String roomName) {
         Long count = em.createQuery(
                 "SELECT COUNT(n) FROM Notification n " +
@@ -154,3 +139,4 @@ public class NotificationDAO extends GenericDAO<Notification> {
         return count != null ? count.intValue() : 0;
     }
 }
+

@@ -4,12 +4,6 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDateTime;
 
-/**
- * Objet du catalogue « chasse aux objets cachés » (Laboratoire).
- * Chaque partie pioche NB_OBJETS objets au hasard parmi les actifs :
- * l'emoji est affiché sur la scène, le nom sert de label de trouvaille.
- * Géré par l'admin via /api/admin/objets-cache.
- */
 @Entity
 @Table(name = "objets_cache")
 public class ObjetCacheItem {
@@ -18,12 +12,10 @@ public class ObjetCacheItem {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Émoji affiché sur la scène (ex. 🧪). */
     @NotBlank
     @Column(nullable = false, length = 32)
     private String emoji;
 
-    /** Nom de l'objet montré au joueur quand il est trouvé. */
     @NotBlank
     @Column(nullable = false, length = 100)
     private String nom;
@@ -38,11 +30,18 @@ public class ObjetCacheItem {
         this.nom = nom;
     }
 
+    // Retourne ID
     public Long getId() { return id; }
+    // Définit ID
     public void setId(Long id) { this.id = id; }
+    // Retourne emoji
     public String getEmoji() { return emoji; }
+    // Définit emoji
     public void setEmoji(String emoji) { this.emoji = emoji; }
+    // Retourne nom
     public String getNom() { return nom; }
+    // Définit nom
     public void setNom(String nom) { this.nom = nom; }
+    // Retourne créé à
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

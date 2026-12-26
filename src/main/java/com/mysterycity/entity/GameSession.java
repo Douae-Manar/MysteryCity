@@ -5,10 +5,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Entité représentant une session de jeu (Solo, Collectif ou IA).
- * Modes: SOLO (Quiz, Memory, Enigmes), COLLECTIF (Le Traître, Escape Room), IA (jouer contre bot).
- */
 @Entity
 @Table(name = "game_sessions")
 @NamedQueries({
@@ -68,9 +64,9 @@ public class GameSession {
     private LocalDateTime endedAt;
 
     @Column(name = "game_result", length = 50)
-    private String gameResult; // Résultat de la partie (TRAITORS_WIN, INNOCENTS_WIN, ESCAPED, TIME_OUT)
+    private String gameResult; // Résultat de la partie
 
-    // Champs pour Le Traître selon le cahier des charges Partie D
+    // Champs pour Le Traître selon le
     @Column(name = "debate_seconds")
     private Integer debateSeconds; // Durée du débat en secondes (60, 90, 120)
 
@@ -81,11 +77,11 @@ public class GameSession {
     private String winnerSide; // Côté vainqueur (INNOCENTS ou TRAITORS)
 
     @Column(name = "consecutive_ties")
-    private Integer consecutiveTies = 0; // Égalités de votes consécutives (D.9)
+    private Integer consecutiveTies = 0; // Égalités de votes consécutives
 
-    // Moteur de phases serveur (TB-04/BK-25) : phase courante et heure de fin
+    // Phase courante et fin
     @Column(name = "current_phase", length = 30)
-    private String currentPhase; // INSTRUCTIONS, ROLE_REVEAL, INVESTIGATION, DEBATE, VOTE, RESULT
+    private String currentPhase; // Phases de la partie
 
     @Column(name = "phase_ends_at")
     private LocalDateTime phaseEndsAt;
@@ -96,8 +92,6 @@ public class GameSession {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // Relations (EAGER : petites collections, évite LazyInitializationException
-    // lors de la sérialisation JSON hors transaction — resources et WebSocket)
     @OneToMany(mappedBy = "gameSession", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<SessionPlayer> players = new ArrayList<>();
 
@@ -120,12 +114,12 @@ public class GameSession {
     }
 
     public enum SessionStatus {
-        LOBBY,     // En attente de joueurs
-        WAITING,   // Alternative à LOBBY
-        RUNNING,   // Alternative à IN_PROGRESS
+        LOBBY, // En attente de joueurs
+                WAITING, // Alternative à LOBBY
+                RUNNING, // Alternative à IN_PROGRESS
         IN_PROGRESS,
         COMPLETED,
-        FINISHED,  // Alternative à COMPLETED
+                FINISHED, // Alternative à COMPLETED
         CANCELLED
     }
 
@@ -149,9 +143,7 @@ public class GameSession {
         this.gameMode = gameMode;
     }
 
-    /**
-     * Génère un code unique de 6 caractères pour rejoindre la session.
-     */
+    // Génère code de session
     private String generateSessionCode() {
         String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         StringBuilder code = new StringBuilder();
@@ -161,9 +153,7 @@ public class GameSession {
         return code.toString();
     }
 
-    /**
-     * Démarre la session de jeu.
-     */
+    // Démarre la partie
     public void start() {
         this.status = SessionStatus.IN_PROGRESS;
         this.startedAt = LocalDateTime.now();
@@ -171,34 +161,26 @@ public class GameSession {
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Termine la session de jeu.
-     */
+    // Termine la partie
     public void complete() {
         this.status = SessionStatus.COMPLETED;
         this.endedAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Annule la session de jeu.
-     */
+    // Annule la partie
     public void cancel() {
         this.status = SessionStatus.CANCELLED;
         this.endedAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Vérifie si la session est annulée.
-     */
+    // Indique si annulée
     public boolean isCancelled() {
         return status == SessionStatus.CANCELLED;
     }
 
-    /**
-     * Passe au round suivant.
-     */
+    // Round suivant
     public void nextRound() {
         if (this.currentRound < this.totalRounds) {
             this.currentRound++;
@@ -206,38 +188,29 @@ public class GameSession {
         }
     }
 
-    /**
-     * Vérifie si la session peut démarrer (nombre minimum de joueurs atteint).
-     */
+    // Peut démarrer
     public boolean canStart() {
         return nbJoueursActifs() >= minPlayers && status == SessionStatus.WAITING;
     }
 
-    /**
-     * Joueurs encore présents dans la room (ni partis, ni remplacés, ni exclus).
-     * Les SessionPlayer LEFT/REPLACED_BY_BOT restent en base pour l'historique
-     * et les votes — ils ne comptent plus dans les places occupées.
-     */
+    // Joueurs actifs
     public long nbJoueursActifs() {
         return players.stream()
                 .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE)
                 .count();
     }
 
-    /**
-     * Vérifie si la session est pleine.
-     */
+    // Indique si pleine
     public boolean isFull() {
         return nbJoueursActifs() >= maxPlayers;
     }
 
-    /**
-     * Retourne le nombre de joueurs connectés.
-     */
+    // Retourne joueur nombre
     public int getPlayerCount() {
         return (int) nbJoueursActifs();
     }
 
+    // Avant mise à jour
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
@@ -248,202 +221,252 @@ public class GameSession {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne créateur
     public User getCreator() {
         return creator;
     }
 
+    // Définit créateur
     public void setCreator(User creator) {
         this.creator = creator;
     }
 
+    // Retourne session code
     public String getSessionCode() {
         return sessionCode;
     }
 
+    // Définit session code
     public void setSessionCode(String sessionCode) {
         this.sessionCode = sessionCode;
     }
 
+    // Retourne jeu type
     public GameType getGameType() {
         return gameType;
     }
 
+    // Définit jeu type
     public void setGameType(GameType gameType) {
         this.gameType = gameType;
     }
 
+    // Retourne jeu mode
     public GameMode getGameMode() {
         return gameMode;
     }
 
+    // Définit jeu mode
     public void setGameMode(GameMode gameMode) {
         this.gameMode = gameMode;
     }
 
+    // Retourne statut
     public SessionStatus getStatus() {
         return status;
     }
 
+    // Définit statut
     public void setStatus(SessionStatus status) {
         this.status = status;
     }
 
+    // Retourne max joueurs
     public Integer getMaxPlayers() {
         return maxPlayers;
     }
 
+    // Définit max joueurs
     public void setMaxPlayers(Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
     }
 
+    // Retourne min joueurs
     public Integer getMinPlayers() {
         return minPlayers;
     }
 
+    // Définit min joueurs
     public void setMinPlayers(Integer minPlayers) {
         this.minPlayers = minPlayers;
     }
 
+    // Retourne public
     public Boolean getIsPublic() {
         return isPublic;
     }
 
+    // Définit public
     public void setIsPublic(Boolean isPublic) {
         this.isPublic = isPublic;
     }
 
+    // Retourne courant round
     public Integer getCurrentRound() {
         return currentRound;
     }
 
+    // Définit courant round
     public void setCurrentRound(Integer currentRound) {
         this.currentRound = currentRound;
     }
 
+    // Retourne total rounds
     public Integer getTotalRounds() {
         return totalRounds;
     }
 
+    // Définit total rounds
     public void setTotalRounds(Integer totalRounds) {
         this.totalRounds = totalRounds;
     }
 
+    // Retourne temps limite
     public Integer getTimeLimit() {
         return timeLimit;
     }
 
+    // Définit temps limite
     public void setTimeLimit(Integer timeLimit) {
         this.timeLimit = timeLimit;
     }
 
+    // Retourne démarré à
     public LocalDateTime getStartedAt() {
         return startedAt;
     }
 
+    // Définit démarré à
     public void setStartedAt(LocalDateTime startedAt) {
         this.startedAt = startedAt;
     }
 
+    // Retourne terminé à
     public LocalDateTime getEndedAt() {
         return endedAt;
     }
 
+    // Définit terminé à
     public void setEndedAt(LocalDateTime endedAt) {
         this.endedAt = endedAt;
     }
 
+    // Retourne jeu résultat
     public String getGameResult() {
         return gameResult;
     }
 
+    // Définit jeu résultat
     public void setGameResult(String gameResult) {
         this.gameResult = gameResult;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    // Retourne joueurs
     public List<SessionPlayer> getPlayers() {
         return players;
     }
 
+    // Définit joueurs
     public void setPlayers(List<SessionPlayer> players) {
         this.players = players;
     }
 
+    // Retourne traître rounds
     public List<TraitorRound> getTraitorRounds() {
         return traitorRounds;
     }
 
+    // Définit traître rounds
     public void setTraitorRounds(List<TraitorRound> traitorRounds) {
         this.traitorRounds = traitorRounds;
     }
 
+    // Retourne débat secondes
     public Integer getDebateSeconds() {
         return debateSeconds;
     }
 
+    // Définit débat secondes
     public void setDebateSeconds(Integer debateSeconds) {
         this.debateSeconds = debateSeconds;
     }
 
+    // Retourne rempli avec bots
     public Boolean getFillWithBots() {
         return fillWithBots;
     }
 
+    // Définit rempli avec bots
     public void setFillWithBots(Boolean fillWithBots) {
         this.fillWithBots = fillWithBots;
     }
 
+    // Retourne gagnant côté
     public String getWinnerSide() {
         return winnerSide;
     }
 
+    // Définit gagnant côté
     public void setWinnerSide(String winnerSide) {
         this.winnerSide = winnerSide;
     }
 
+    // Retourne consécutifs égalités
     public Integer getConsecutiveTies() {
         return consecutiveTies;
     }
 
+    // Définit consécutifs égalités
     public void setConsecutiveTies(Integer consecutiveTies) {
         this.consecutiveTies = consecutiveTies;
     }
 
+    // Retourne courant phase
     public String getCurrentPhase() {
         return currentPhase;
     }
 
+    // Définit courant phase
     public void setCurrentPhase(String currentPhase) {
         this.currentPhase = currentPhase;
     }
 
+    // Retourne phase terminée à
     public LocalDateTime getPhaseEndsAt() {
         return phaseEndsAt;
     }
 
+    // Définit phase terminée à
     public void setPhaseEndsAt(LocalDateTime phaseEndsAt) {
         this.phaseEndsAt = phaseEndsAt;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "GameSession{" +
@@ -456,3 +479,4 @@ public class GameSession {
                 '}';
     }
 }
+

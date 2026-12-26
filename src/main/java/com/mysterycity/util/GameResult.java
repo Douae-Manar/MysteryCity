@@ -3,21 +3,6 @@ package com.mysterycity.util;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * ============================================================================
- * GameResult — DTO simple transportant le résultat d'une partie.
- * ============================================================================
- * Renvoyé par les services de jeu (QuizService, LogicService, MemoryService)
- * vers les Servlets. Regroupe :
- *   - le score sur 100
- *   - la réussite (true/false selon le seuil du défi)
- *   - les XP gagnés (0 si déjà réussi avant, RG06)
- *   - le détail des réponses (pour attempt_answers)
- *
- * On utilise un DTO plutôt que de faire persister directement dans le service
- * pour découpler la logique de calcul de la persistance (bonne pratique MVC).
- * ============================================================================
- */
 public class GameResult {
 
     private int score;
@@ -33,23 +18,32 @@ public class GameResult {
         this.xpEarned = xpEarned;
     }
 
+    // Retourne score
     public int getScore() { return score; }
+    // Définit score
     public void setScore(int score) { this.score = score; }
 
+    // Indique si succès
     public boolean isSuccess() { return success; }
+    // Définit succès
     public void setSuccess(boolean success) { this.success = success; }
 
+    // Retourne XP gagné
     public int getXpEarned() { return xpEarned; }
+    // Définit XP gagné
     public void setXpEarned(int xpEarned) { this.xpEarned = xpEarned; }
 
+    // Retourne message
     public String getMessage() { return message; }
+    // Définit message
     public void setMessage(String message) { this.message = message; }
 
-    // Logger simple — utilisé par les services pour tracer les erreurs
+    // Logger simple
     protected static final Logger LOG = Logger.getLogger("com.mysterycity.service");
 
-    /** Logge une erreur avec un contexte (sans exposer la stack trace au client). */
+    // Journalise l'erreur
     protected static void logError(String context, Exception e) {
         LOG.log(Level.SEVERE, "Erreur dans " + context + " : " + e.getMessage(), e);
     }
 }
+

@@ -14,19 +14,12 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.*;
 
-/**
- * Endpoint REST pour la progression dans la ville.
- * Retourne l'état des jeux (verrouillé, disponible, terminé) pour chaque utilisateur.
- * Base path: /api/city — GET /api/city
- * Conforme au TP REST : @RequestScoped, session utilisateur, exceptions HTTP.
- */
 @RequestScoped
 @Path("/city")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class CityResource {
 
-    /** Ordre de parcours des lieux : Bibliothèque → Forêt → Laboratoire → Arène. */
     private static final List<Progression.Location> ORDRE_LIEUX = List.of(
             Progression.Location.BIBLIOTHEQUE,
             Progression.Location.FORET,
@@ -51,10 +44,7 @@ public class CityResource {
     @Inject
     private com.mysterycity.dao.BlocageDAO blocageDAO;
 
-    /**
-     * État de la ville pour l'utilisateur connecté.
-     * GET /api/city → 200 ou 401
-     */
+    // État de la ville
     @GET
     public Response getCityState() {
         Long userId = utilisateurConnecte();
@@ -71,11 +61,7 @@ public class CityResource {
         return Response.ok(cityState).build();
     }
 
-    /**
-     * État réel de chaque jeu pour un utilisateur donné — utilisé par
-     * l'espace admin pour afficher la vraie situation d'un joueur
-     * (LOCKED / AVAILABLE / COMPLETED), indépendamment de sa session.
-     */
+    // État par jeu
     public Map<String, String> etatParJeu(Long userId) {
         Map<String, String> etats = new HashMap<>();
         Object locations = getLevel1State(userId, false).get("locations");
@@ -91,13 +77,12 @@ public class CityResource {
         return etats;
     }
 
+    // Utilisateur connecté
     private Long utilisateurConnecte() {
         return utilisateurSession.exigerUtilisateur();
     }
 
-    /**
-     * Niveau 1 (Explorer) — les 4 lieux solo dans l'ordre de parcours.
-     */
+    // État niveau 1
     private Map<String, Object> getLevel1State(Long userId, boolean admin) {
         Map<String, Object> level1 = new HashMap<>();
         level1.put("name", "Explorer");
@@ -115,16 +100,11 @@ public class CityResource {
         for (String[] lieu : lieux) {
             Progression.Location location = Progression.Location.valueOf(lieu[0]);
             boolean termine = lieuTermine(userId, location);
-            // Règle : tout est bloqué sauf le premier lieu ; chaque zone
-            // se débloque en terminant la précédente. L'admin peut forcer
-            // le déblocage (deblocage_admin) ou le blocage (blocage_admin,
-            // qui prime sur tout).
-            // Le compte admin n'est pas soumis à la règle de séquence.
             boolean debloque = admin
                     || location == Progression.Location.BIBLIOTHEQUE
                     || precedentTermine
                     || deblocageDAO.estDebloque(userId, location.name());
-            // Le blocage admin prime sur TOUT, y compris une zone déjà terminée.
+            // Blocage admin prioritaire
             boolean bloque = blocageDAO.estBloque(userId, location.name());
             if (bloque) {
                 debloque = false;
@@ -150,10 +130,7 @@ public class CityResource {
         return level1;
     }
 
-    /**
-     * Niveau 2 (Démasquer) — Le Traître, débloqué quand les 4 lieux du niveau 1
-     * sont terminés (règle métier : une zone se débloque en réussissant le niveau précédent).
-     */
+    // État niveau 2
     private Map<String, Object> getLevel2State(Long userId, boolean admin) {
         Map<String, Object> level2 = new HashMap<>();
         level2.put("name", "Démasquer");
@@ -176,9 +153,7 @@ public class CityResource {
         return level2;
     }
 
-    /**
-     * Niveau 3 (Collaborer) — Escape Room, débloquée quand Le Traître est terminé.
-     */
+    // État niveau 3
     private Map<String, Object> getLevel3State(Long userId, boolean admin) {
         Map<String, Object> level3 = new HashMap<>();
         level3.put("name", "Collaborer");
@@ -198,11 +173,9 @@ public class CityResource {
         return level3;
     }
 
-    /**
-     * Un lieu est terminé s'il existe au moins une tentative réussie
-     * sur un défi actif de ce lieu.
-     */
+    // Lieu terminé
     private boolean lieuTermine(Long userId, Progression.Location location) {
         return attemptDAO.existsPassedAttemptForLocation(userId, location);
     }
 }
+

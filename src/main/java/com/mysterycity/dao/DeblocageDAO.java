@@ -6,9 +6,6 @@ import jakarta.transaction.Transactional;
 
 import java.util.List;
 
-/**
- * DAO pour les déblocages manuels accordés par l'admin.
- */
 @ApplicationScoped
 @Transactional
 public class DeblocageDAO extends GenericDAO<DeblocageAdmin> {
@@ -17,7 +14,7 @@ public class DeblocageDAO extends GenericDAO<DeblocageAdmin> {
         super(DeblocageAdmin.class);
     }
 
-    /** Vrai si le joueur a un déblocage admin pour cette zone/jeu. */
+    // Jeu débloqué
     public boolean estDebloque(Long userId, String game) {
         if (userId == null || game == null) return false;
         return !em.createQuery(
@@ -30,7 +27,7 @@ public class DeblocageDAO extends GenericDAO<DeblocageAdmin> {
                 .isEmpty();
     }
 
-    /** Liste des clés de jeu débloquées par l'admin pour ce joueur. */
+    // Jeux débloqués
     public List<String> jeuxDebloques(Long userId) {
         return em.createQuery(
                 "SELECT d.game FROM DeblocageAdmin d WHERE d.user.id = :userId",
@@ -39,13 +36,13 @@ public class DeblocageDAO extends GenericDAO<DeblocageAdmin> {
                 .getResultList();
     }
 
-    /** Ajoute un déblocage (idempotent : ignoré si déjà présent). */
+    // Débloque jeu
     public void debloquer(Long userId, com.mysterycity.entity.User user, String game) {
         if (estDebloque(userId, game)) return;
         create(new DeblocageAdmin(user, game));
     }
 
-    /** Retire un déblocage admin. */
+    // Reverrouille jeu
     public void reverrouiller(Long userId, String game) {
         List<DeblocageAdmin> rows = em.createQuery(
                 "SELECT d FROM DeblocageAdmin d WHERE d.user.id = :userId AND d.game = :game",

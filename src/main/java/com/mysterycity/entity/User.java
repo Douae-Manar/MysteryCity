@@ -9,11 +9,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Entité représentant un utilisateur du jeu Mystery City.
- * Table centrale du système - contient les informations d'authentification,
- * le rôle (USER ou ADMIN), et les statistiques de progression (XP, niveau).
- */
 @Entity
 @Table(name = "users")
 @NamedQueries({
@@ -54,7 +49,7 @@ public class User {
     private String googleId; // Identifiant Google (OAuth), NULL si compte classique
 
     @Column(length = 64)
-    private String facebookId; // Identifiant Facebook (OAuth), NULL si compte classique
+    private String facebookId; // Identifiant Facebook OAuth
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -94,9 +89,9 @@ public class User {
     private LocalDateTime lastLogin;
 
     @Column(name = "light_mode")
-    private Boolean lightMode = false; // Thème clair (BK-19/BK-27)
+    private Boolean lightMode = false; // Thème clair
 
-    // Relations (jamais sérialisées : évite les fuites et le lazy-loading hors tx)
+    // Relations non sérialisées
     @JsonbTransient
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Progression> progressions = new ArrayList<>();
@@ -142,24 +137,16 @@ public class User {
     }
 
     // Méthodes de gestion XP et niveau
-    /**
-     * Ajoute de l'XP à l'utilisateur et met à jour le niveau si nécessaire.
-     * @param xpToAdd L'XP à ajouter
-     * @return true si le niveau a augmenté
-     */
+    // Ajoute XP et niveau
     public boolean addXp(int xpToAdd) {
         this.totalXp += xpToAdd;
         this.updatedAt = LocalDateTime.now();
         return checkLevelUp();
     }
 
-    /** Base XP du calcul de niveau — configurable par l'admin (ParametreJeu). */
     public static int XP_PAR_NIVEAU = 100;
 
-    /**
-     * Vérifie si l'utilisateur doit monter de niveau selon son XP total.
-     * Formule: niveau = sqrt(totalXp / XP_PAR_NIVEAU) + 1
-     */
+    // Monte niveau si seuil
     private boolean checkLevelUp() {
         int newLevel = (int) Math.sqrt(this.totalXp / (double) XP_PAR_NIVEAU) + 1;
         if (newLevel > this.level) {
@@ -169,9 +156,7 @@ public class User {
         return false;
     }
 
-    /**
-     * Incrémente la série de réponses correctes.
-     */
+    // Incrémente série
     public void incrementStreak() {
         this.currentStreak++;
         if (this.currentStreak > this.maxStreak) {
@@ -180,17 +165,13 @@ public class User {
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Réinitialise la série de réponses correctes.
-     */
+    // Réinitialise série
     public void resetStreak() {
         this.currentStreak = 0;
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Enregistre une tentative de réponse.
-     */
+    // Enregistre tentative
     public void recordAttempt(boolean correct) {
         this.totalAttempts++;
         if (correct) {
@@ -202,6 +183,7 @@ public class User {
         this.updatedAt = LocalDateTime.now();
     }
 
+    // Avant mise à jour
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
@@ -212,98 +194,117 @@ public class User {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne pseudo
     public String getUsername() {
         return username;
     }
 
+    // Définit pseudo
     public void setUsername(String username) {
         this.username = username;
     }
 
+    // Retourne email
     public String getEmail() {
         return email;
     }
 
+    // Définit email
     public void setEmail(String email) {
         this.email = email;
     }
 
+    // Retourne mot de passe
     public String getPassword() {
         return password;
     }
 
+    // Définit mot de passe
     public void setPassword(String password) {
         this.password = password;
     }
 
+    // Retourne fournisseur
     public String getProvider() {
         return provider;
     }
 
+    // Définit fournisseur
     public void setProvider(String provider) {
         this.provider = provider;
     }
 
+    // Retourne fournisseur ID
     public String getProviderId() {
         return providerId;
     }
 
+    // Définit fournisseur ID
     public void setProviderId(String providerId) {
         this.providerId = providerId;
     }
 
+    // Retourne Google ID
     public String getGoogleId() {
         return googleId;
     }
 
+    // Définit Google ID
     public void setGoogleId(String googleId) {
         this.googleId = googleId;
     }
 
+    // Retourne Facebook ID
     public String getFacebookId() {
         return facebookId;
     }
 
+    // Définit Facebook ID
     public void setFacebookId(String facebookId) {
         this.facebookId = facebookId;
     }
 
+    // Indique si admin
     public boolean isAdmin() {
         return role == UserRole.ADMIN;
     }
 
+    // Retourne rôle
     public UserRole getRole() {
         return role;
     }
 
+    // Définit rôle
     public void setRole(UserRole role) {
         this.role = role;
     }
 
+    // Retourne total XP
     public Integer getTotalXp() {
         return totalXp;
     }
 
+    // Définit total XP
     public void setTotalXp(Integer totalXp) {
         this.totalXp = totalXp;
     }
 
+    // Retourne niveau
     public Integer getLevel() {
         return level;
     }
 
+    // Définit niveau
     public void setLevel(Integer level) {
         this.level = level;
     }
 
-    /**
-     * Titre honorifique RPG dérivé du niveau — affiché dans les JSP
-     * (${user.rankTitle}). Non persisté : calculé à la volée.
-     */
+    // Retourne rang titre
     public String getRankTitle() {
         if (isAdmin()) return "Grand Archiviste";
         return switch (level != null ? level : 1) {
@@ -315,126 +316,157 @@ public class User {
         };
     }
 
+    // Retourne terminé défis
     public Integer getCompletedChallenges() {
         return completedChallenges;
     }
 
+    // Définit terminé défis
     public void setCompletedChallenges(Integer completedChallenges) {
         this.completedChallenges = completedChallenges;
     }
 
+    // Retourne total tentatives
     public Integer getTotalAttempts() {
         return totalAttempts;
     }
 
+    // Définit total tentatives
     public void setTotalAttempts(Integer totalAttempts) {
         this.totalAttempts = totalAttempts;
     }
 
+    // Retourne bonnes réponses
     public Integer getCorrectAnswers() {
         return correctAnswers;
     }
 
+    // Définit bonnes réponses
     public void setCorrectAnswers(Integer correctAnswers) {
         this.correctAnswers = correctAnswers;
     }
 
+    // Retourne courant série
     public Integer getCurrentStreak() {
         return currentStreak;
     }
 
+    // Définit courant série
     public void setCurrentStreak(Integer currentStreak) {
         this.currentStreak = currentStreak;
     }
 
+    // Retourne max série
     public Integer getMaxStreak() {
         return maxStreak;
     }
 
+    // Définit max série
     public void setMaxStreak(Integer maxStreak) {
         this.maxStreak = maxStreak;
     }
 
+    // Retourne actifs
     public Boolean getActive() {
         return active;
     }
 
+    // Définit actifs
     public void setActive(Boolean active) {
         this.active = active;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    // Retourne dernier connexion
     public LocalDateTime getLastLogin() {
         return lastLogin;
     }
 
+    // Définit dernier connexion
     public void setLastLogin(LocalDateTime lastLogin) {
         this.lastLogin = lastLogin;
     }
 
+    // Retourne clair mode
     public Boolean getLightMode() {
         return lightMode;
     }
 
+    // Définit clair mode
     public void setLightMode(Boolean lightMode) {
         this.lightMode = lightMode;
     }
 
+    // Retourne progressions
     public List<Progression> getProgressions() {
         return progressions;
     }
 
+    // Définit progressions
     public void setProgressions(List<Progression> progressions) {
         this.progressions = progressions;
     }
 
+    // Retourne tentatives
     public List<Attempt> getAttempts() {
         return attempts;
     }
 
+    // Définit tentatives
     public void setAttempts(List<Attempt> attempts) {
         this.attempts = attempts;
     }
 
+    // Retourne session joueurs
     public List<SessionPlayer> getSessionPlayers() {
         return sessionPlayers;
     }
 
+    // Définit session joueurs
     public void setSessionPlayers(List<SessionPlayer> sessionPlayers) {
         this.sessionPlayers = sessionPlayers;
     }
 
+    // Retourne feedbacks
     public List<Feedback> getFeedbacks() {
         return feedbacks;
     }
 
+    // Définit feedbacks
     public void setFeedbacks(List<Feedback> feedbacks) {
         this.feedbacks = feedbacks;
     }
 
+    // Retourne notifications
     public List<Notification> getNotifications() {
         return notifications;
     }
 
+    // Définit notifications
     public void setNotifications(List<Notification> notifications) {
         this.notifications = notifications;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "User{" +
@@ -447,3 +479,4 @@ public class User {
                 '}';
     }
 }
+

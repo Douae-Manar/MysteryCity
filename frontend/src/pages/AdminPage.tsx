@@ -10,9 +10,7 @@ import {
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
-// ---------------------------------------------------------------------------
 // Types alignés sur les entités/DTO du backend (AdminResource)
-// ---------------------------------------------------------------------------
 
 interface AdminStats {
     totalUsers?: number;
@@ -98,14 +96,11 @@ interface ChallengeOption {
 }
 
 const CATEGORIES = ['CULTURE', 'SCIENCES', 'PROGRAMMATION', 'PAYS_DRAPEAUX'];
-// Cible de réserve de secours par catégorie : la génération ne produit
-// que le manque vers ce seuil (top-up), jamais de doublon.
 const CIBLE_RESERVE = 10;
 const LOCATIONS = ['BIBLIOTHEQUE', 'FORET', 'LABORATOIRE', 'ARENE'];
 // Seul le Quiz (Bibliothèque) consomme la table questions en jeu.
 const TYPES_QUIZ = ['QUIZ'];
 
-/** Zones de jeu débloquables manuellement par l'admin (clés backend). */
 const ZONES_DEBLOCAGE: { key: string; label: string }[] = [
     { key: 'BIBLIOTHEQUE', label: '📚 Bibliothèque — Quiz' },
     { key: 'FORET', label: '🌲 Forêt — Memory' },
@@ -199,7 +194,6 @@ const FEEDBACK_TYPE_LABELS: Record<string, string> = {
     SUGGESTION: 'Suggestion',
 };
 
-/** Traduit les codes d'erreur backend en message clair. */
 function msgErreur(err: unknown, fallback: string): string {
     const m = err instanceof ApiError ? err.message : '';
     if (m.includes('dernier_admin')) return 'Impossible : au moins un admin doit rester actif.';
@@ -207,9 +201,7 @@ function msgErreur(err: unknown, fallback: string): string {
     return err instanceof ApiError ? err.message : fallback;
 }
 
-// ---------------------------------------------------------------------------
 // Petits composants partagés (style identique aux autres pages)
-// ---------------------------------------------------------------------------
 
 function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
     return (
@@ -255,9 +247,7 @@ const tdStyle: CSSProperties = {
     borderBottom: '1px solid rgba(148, 163, 184, 0.1)', verticalAlign: 'middle',
 };
 
-// ---------------------------------------------------------------------------
 // Page principale
-// ---------------------------------------------------------------------------
 
 export function AdminPage() {
     const { isAdmin, loading: authLoading } = useAuth();
@@ -287,7 +277,7 @@ export function AdminPage() {
                     </div>
                 </div>
 
-                {/* Onglets */}
+                {}
                 <div style={{
                     display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1.4rem',
                     borderBottom: '1px solid rgba(148, 163, 184, 0.2)', paddingBottom: '0.6rem',
@@ -323,9 +313,7 @@ export function AdminPage() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Tableau de bord
-// ---------------------------------------------------------------------------
 
 function DashboardTab() {
     const [stats, setStats] = useState<AdminStats | null>(null);
@@ -419,9 +407,7 @@ function DashboardTab() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Utilisateurs
-// ---------------------------------------------------------------------------
 
 function UsersTab() {
     const [users, setUsers] = useState<AdminUser[]>([]);
@@ -474,7 +460,6 @@ function UsersTab() {
         }
     };
 
-    /** Recharge l'état réel de chaque jeu du joueur (LOCKED/AVAILABLE/COMPLETED). */
     const refreshGameStates = async (userId: number) => {
         try {
             const res = await apiFetch<{ games?: Record<string, string> }>(`/admin/users/${userId}/games`);
@@ -503,7 +488,6 @@ function UsersTab() {
         refreshGameStates(u.id);
     };
 
-    /** Applique un état à une zone : 'unlock' | 'block' | 'normal'. */
     const setZoneState = async (game: string, etat: 'unlock' | 'block' | 'normal') => {
         if (!unlockUser || unlockBusy) return;
         setUnlockBusy(true);
@@ -769,8 +753,6 @@ function UsersTab() {
                         {ZONES_DEBLOCAGE.map((z) => {
                             const estDebloque = unlockGames.includes(z.key);
                             const estBloque = blockGames.includes(z.key);
-                            // État réel du jeu pour ce joueur :
-                            // COMPLETED = terminé · AVAILABLE = jouable · LOCKED = bloqué
                             const statut = gameStates[z.key];
                             const libelle = statut === 'COMPLETED' ? 'Terminé'
                                 : statut === 'AVAILABLE' ? 'Disponible' : 'Bloqué';
@@ -833,9 +815,7 @@ function UsersTab() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Questions
-// ---------------------------------------------------------------------------
 
 function QuestionsTab({ types }: { types?: string[] } = {}) {
     const [questions, setQuestions] = useState<AdminQuestion[]>([]);
@@ -853,8 +833,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
         try {
             const qs = new URLSearchParams();
             if (category) qs.set('category', category);
-            // 'pending' = vraie file de modération (inactives IA jamais
-            // jouées) — distinct de active=false qui inclut l'historique.
             if (active === 'pending') qs.set('attente', 'true');
             else if (active) qs.set('active', active);
             const suffix = qs.toString() ? `?${qs}` : '';
@@ -868,9 +846,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
 
     useEffect(() => { load(); }, [load]);
 
-    // Défis utilisables pour la génération IA : seuls QUIZ et ENIGME
-    // lisent la table questions — Memory et Arène sont des jeux de
-    // score sans contenu textuel, générer pour eux serait inutile.
     useEffect(() => {
         let cancelled = false;
         (async () => {
@@ -887,11 +862,9 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                     setChallenges(uniq);
                     if (uniq.length > 0) setGenChallenge(String(uniq[0].id));
                 }
-            } catch { /* silencieux : le select restera vide */ }
+            } catch {  }
         })();
         return () => { cancelled = true; };
-        // types : tableau module-level stable, pas besoin de dep
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const generate = async () => {
@@ -914,8 +887,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                 toast.success(`${res?.created} question(s) générée(s) — réserve ${res?.stock ?? '?'}/${res?.cible ?? CIBLE_RESERVE}` +
                     (purgees > 0 ? ` · ${purgees} ancienne(s) inactives auto-supprimée(s)` : ''));
             }
-            // Le tableau n'affiche que la nouvelle fournée en attente —
-            // le reste du stock reste en BD, hors de cette vue.
             setActive('pending');
             load();
         } catch (err) {
@@ -925,8 +896,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
         }
     };
 
-    // Efface définitivement les questions inactives jamais jouées
-    // (questions IA générées puis écartées — sinon elles s'accumulent).
     const purgeInactive = async () => {
         setGenerating(true);
         try {
@@ -964,10 +933,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
         }
     };
 
-    // Questions limitées aux types de défis demandés (ex. QUIZ pour la
-    // Bibliothèque) — les questions de défis sans jeu réel sont masquées.
-    // Limite à 5 questions par catégorie (min 5, max 5) pour éviter
-    // l'affichage de longues listes.
     const questionsParCategorie = questions
         .filter((q) => !types || types.includes(q.challenge?.type ?? ''))
         .reduce((acc, q) => {
@@ -1097,9 +1062,7 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Énigmes Escape Room
-// ---------------------------------------------------------------------------
 
 function EnigmesTab() {
     const [enigmes, setEnigmes] = useState<AdminEnigme[]>([]);
@@ -1249,9 +1212,7 @@ function EnigmesTab() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Statistiques par jeu
-// ---------------------------------------------------------------------------
 
 interface GameStat {
     type: string;
@@ -1410,13 +1371,9 @@ function StatistiquesTab() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Contenu & IA (questions + énigmes, tous les jeux)
-// ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
 // Section : Objets Cachés (Laboratoire) — catalogue emoji géré en BD
-// ---------------------------------------------------------------------------
 
 interface ObjetCacheItem {
     id: number;
@@ -1578,9 +1535,7 @@ function ContenuTab() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Règles de jeu
-// ---------------------------------------------------------------------------
 
 interface AdminChallengeRegle {
     id: number;
@@ -1594,7 +1549,6 @@ interface AdminChallengeRegle {
     sortOrder: number;
 }
 
-/** Jeux proposés dans le sélecteur des règles. */
 const JEUX_REGLES: { key: string; label: string; type?: string; location?: string }[] = [
     { key: 'quiz', label: '📚 Quiz — Bibliothèque', type: 'QUIZ', location: 'BIBLIOTHEQUE' },
     { key: 'memory', label: '🌲 Memory — Forêt', type: 'MEMORY', location: 'FORET' },
@@ -1767,7 +1721,7 @@ function ReglesTab() {
                     </div>
                 </div>
 
-                {/* Liste déroulante des jeux */}
+                {}
                 <div style={{ marginBottom: '1rem' }}>
                     <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: 4 }}>
                         Choisir le jeu
@@ -1817,7 +1771,6 @@ function ReglesTab() {
                             )}
                         </div>
                 ) : (
-                    /* Règles propres au défi solo (défi = challenges en BDD) */
                     <div>
                         {challengeLie ? (
                             <>
@@ -1851,7 +1804,7 @@ function ReglesTab() {
                     </div>
                 )}
 
-                {/* Ajouter une règle pour ce jeu */}
+                {}
                 <div style={{ marginTop: '1.2rem', paddingTop: '1rem', borderTop: '1px solid rgba(148,163,184,0.2)' }}>
                     <h4 style={{ margin: '0 0 0.6rem', color: '#f5c542', fontSize: '0.9rem' }}>
                         Règles de « {jeuCourant?.label ?? ''} »
@@ -1910,9 +1863,7 @@ function ReglesTab() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Feedbacks
-// ---------------------------------------------------------------------------
 
 function FeedbacksTab() {
     const [feedbacks, setFeedbacks] = useState<AdminFeedback[]>([]);
@@ -1989,9 +1940,7 @@ function FeedbacksTab() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Onglet : Annonces admin (créer, lister, supprimer)
-// ---------------------------------------------------------------------------
 
 function AnnoncesTab() {
     const [notifications, setNotifications] = useState<AdminNotification[]>([]);

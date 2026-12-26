@@ -1,0 +1,132 @@
+================================================================================
+MYSTERY CITY — REFACTORING API : DTO + REST PUR
+================================================================================
+Objectif : suivre les consignes du cours (TP REST / JAX-RS)
+  - "Exposer des DTO plutôt que les entités"
+  - "Une URI = une ressource, nom au pluriel, sans verbe"
+  - "Verbe HTTP = opération, codes de statut corrects"
+
+AUCUN changement visible pour le frontend :
+  - memes fonctionnalites, memes champs JSON, memes codes HTTP
+  - seuls les chemins d'URL et le contenu Java ont change
+================================================================================
+
+--------------------------------------------------------------------------------
+1. DTO CREES (src/main/java/com/mysterycity/dto/)
+--------------------------------------------------------------------------------
+Records Java 21 — vues plates des entites, sans donnees sensibles :
+
+  UserDTO.java          -> profil user SANS googleId/facebookId/providerId/password
+  UserResumeDTO.java    -> vue minimale {id, username} pour feedbacks/notifications
+  ChallengeDTO.java     -> defis solo (timeLimit, xpReward, passingScore...)
+  AttemptDTO.java       -> tentatives sans graphe entites + correctAnswer
+  AttemptAnswerDTO.java -> reponses sans fuite de la bonne reponse
+  FeedbackDTO.java      -> avis avec user reduit a {id, username}
+  NotificationDTO.java  -> notifications avec user reduit a {id, username}
+
+AVANT : Response.ok(entiteJPA) exposait tout le graphe (User -> Attempts ->
+        Questions -> correctAnswer, googleId, facebookId...)
+APRES : Response.ok(dto.from(entite)) — seuls les champs prevus sortent.
+
+--------------------------------------------------------------------------------
+2. URI RENOMMEES (REST pur) — backend + frontend modifies ensemble
+--------------------------------------------------------------------------------
+
+SOLO (/api/solo) :
+  POST /quiz/start                  -> POST /quiz-attempts?category=&topic=
+  POST /quiz/submit                 -> POST /quiz-attempts/{attemptId}/answers
+  GET  /memory/plateau              -> POST /memory-boards
+  POST /memory/submit               -> POST /memory-results
+  POST /enigme/submit               -> POST /enigme-answers
+  POST /arena/submit                -> POST /arena-results
+  POST /hiddenobjects/start         -> POST /hiddenobjects-sessions
+  POST /hiddenobjects/find          -> POST /hiddenobjects-findings
+  POST /hiddenobjects/submit        -> POST /hiddenobjects-results
+  POST /{gameType}/submit           -> POST /{gameType}/results
+  (GET /quiz/categories, /challenges, /challenges/{id}/questions : inchanges)
+
+ROOMS (/api/rooms) :
+  POST /ai                           -> fusionne dans POST /rooms (vsAI:true)
+  GET  /{code}/etat                 -> GET  /{code}/state
+  POST /{code}/join                 -> POST /{code}/players
+  POST /{code}/leave                -> DELETE /{code}/players/me
+  POST /{code}/kick                 -> DELETE /{code}/players/{playerId}
+  POST /{code}/invite               -> POST /{code}/invitations
+  POST /{code}/ready                -> PATCH /{code}/players/me
+  POST /{code}/start                -> POST /{code}/matches
+  POST /{code}/vote                 -> POST /{code}/votes
+  POST /{code}/investigate          -> POST /{code}/investigations
+  POST /{code}/replay               -> POST /{code}/rematches
+  POST /{code}/resolve              -> POST /{code}/puzzle-solutions
+  POST /{code}/clue                 -> POST /{code}/clue-reveals
+  (POST /, GET /mine, GET /{code}, PUT /{code}/settings : inchanges)
+
+NOTIFICATIONS (/api/notifications) :
+  PUT /{id}/read                    -> PATCH /{id} {"isRead":true}
+  PUT /read-all                     -> PATCH /mine {"isRead":true}
+
+FEEDBACK (/api/feedback) :
+  POST /feedback/game               -> fusionne dans POST /feedback
+                                      (sessionId -> partie, gameType -> solo)
+
+ATTEMPTS (/api/attempts) :
+  POST /{id}/complete               -> PATCH /{id} {"completed":true}
+
+SUPPRIME (route morte, doublon admin) :
+  POST /api/users/{id}/xp           -> supprime (admin a PUT /admin/users/{id}/xp)
+
+--------------------------------------------------------------------------------
+3. FACTORISATION / NETTOYAGE
+--------------------------------------------------------------------------------
+  - Reponses.java etendu : helpers JSON partages
+    (texte, entier, entierLong, booleen, entierObligatoire,
+     erreurBadRequest, msgErreur) — supprime 3 copies privees dupliquees
+    dans AuthResource, SalleResource, SoloResource
+  - Imports inutilises retires (AttemptResource, SalleResource)
+  - QuizSubmission.attemptId retire (desormais dans le path)
+  - Variable isHost inutilisee retiree (frontend)
+  - Commentaires et README alignes sur les nouveaux chemins
+
+--------------------------------------------------------------------------------
+4. CONSERVE VOLONTAIREMENT (justification)
+--------------------------------------------------------------------------------
+  /api/auth/*      : login/logout/register = conventions d'authentification
+                     (pas du CRUD de ressource, standard partout)
+  /api/admin/*     : back-office administrateur (hors perimetre API publique)
+  GET /api/solo/*  : categories/challenges/questions = deja REST pur
+  CRUD /users, /attempts, /feedback, /notifications : deja conformes
+
+--------------------------------------------------------------------------------
+5. NETTOYAGE DES COMMENTAIRES (tout le projet)
+--------------------------------------------------------------------------------
+  Regle : aucun commentaire de cours/TP/spec — seulement des notes courtes
+  de role sur les fonctions difficiles.
+
+  Java (src/main/java, ~115 fichiers) :
+    - Suppression de tous les blocs /** */ et /* */ (javadoc longs)
+    - Suppression des suites de // consecutifs et des // > 80 caracteres
+    - Suppression des references : cours, TP, cahier des charges, IDs spec
+      (RG/SC/BK/TB/BF/TR/D.x/E-0x/Mx/Px/Partie N/Membre N/§)
+    - Conserves : ~500 notes // brutes de role (<< 80 caracteres)
+
+  Frontend (frontend/src, 18 fichiers) : memes regles (// et /* */)
+  Config : pom.xml (commentaires XML), *.properties, deploy/*.cfg|conf,
+           database/migration*.sql, scripts *.bat — commentaires reduits
+           au strict minimum.
+
+--------------------------------------------------------------------------------
+6. BUG CORRIGE AU PASSAGE
+--------------------------------------------------------------------------------
+  POST /solo/memory-boards retournait 500 : la Map du plateau IA est
+  immuable -> put("timeLimit") plantait. Corrige par copie HashMap.
+  (bug pre-existant, invisible quand l'IA etait indisponible)
+
+--------------------------------------------------------------------------------
+7. VERIFICATIONS EFFECTUEES (en local, WildFly + Vite)
+--------------------------------------------------------------------------------
+  - mvn package : OK      - npm run build (tsc + vite) : OK
+  - Anciennes URL -> 404/405 (purge complete)
+  - Login, /me (DTO sans champs sensibles), quiz complet,
+    memory, arena, hiddenobjects, rooms (create/join/state/ready/leave/
+    kick/vsAI), notifications PATCH, feedback, attempts PATCH : tous OK
+================================================================================

@@ -11,12 +11,6 @@ import jakarta.ws.rs.core.Response;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Suppression de compte — BK-19.
- * DELETE /api/account : anonymise les données personnelles et ferme la session.
- * Comptes locaux : mot de passe exigé dans le corps {password}.
- * Comptes Google (OAuth) : pas de mot de passe — la session Google suffit.
- */
 @RequestScoped
 @Path("/account")
 @Produces(MediaType.APPLICATION_JSON)
@@ -29,6 +23,7 @@ public class AccountResource {
     @Inject
     private UtilisateurSession session;
 
+    // Supprime le compte
     @DELETE
     public Response deleteAccount(Map<String, Object> body) {
         Long userId = session.getIdUtilisateur();
@@ -40,7 +35,7 @@ public class AccountResource {
             return erreur(Response.Status.UNAUTHORIZED, "non_authentifie");
         }
         User user = opt.get();
-        // Les comptes Google n'ont pas de mot de passe : OAuth = déjà vérifié
+        // OAuth: pas de mot de passe
         boolean compteGoogle = "GOOGLE".equals(user.getProvider());
         if (!compteGoogle) {
             Object mdp = body != null ? body.get("password") : null;
@@ -56,7 +51,9 @@ public class AccountResource {
         return Response.noContent().build();
     }
 
+    // Réponse d'erreur
     private Response erreur(Response.Status statut, String message) {
         return Response.status(statut).entity(Map.of("erreur", message)).build();
     }
 }
+

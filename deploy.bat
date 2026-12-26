@@ -1,16 +1,6 @@
 @echo off
-REM ============================================================================
-REM deploy.bat — Script de déploiement automatique pour Mystery City
-REM ============================================================================
-REM Prérequis :
-REM   - WildFly installé dans C:\wildfly (modifiez la variable WILDFLY_HOME si besoin)
-REM   - MySQL 8 avec la base mysterycity créée
-REM   - JDK 21
-REM ============================================================================
-
 setlocal enabledelayedexpansion
 
-REM Configuration
 set WILDFLY_HOME=C:\Users\HP\Downloads\wildfly-41.0.1.Final\wildfly-41.0.1.Final
 set PROJECT_DIR=%~dp0
 set WAR_FILE=%PROJECT_DIR%target\mysterycity.war

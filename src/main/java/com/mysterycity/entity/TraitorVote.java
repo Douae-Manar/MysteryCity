@@ -3,11 +3,6 @@ package com.mysterycity.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-/**
- * Entité représentant un vote lors d'un round de "Le Traître".
- * Conforme au schéma D.10 : voter_player_id et target_player_id référencent session_players.
- * target peut être null pour un vote "Passer".
- */
 @Entity
 @Table(name = "traitor_votes")
 @NamedQueries({
@@ -21,7 +16,7 @@ public class TraitorVote {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Non sérialisé : évite le cycle JSON TraitorRound → votes → traitorRound
+    // Non sérialisé (cycle JSON)
     @jakarta.json.bind.annotation.JsonbTransient
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "round_id", nullable = false)
@@ -55,42 +50,52 @@ public class TraitorVote {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne traître round
     public TraitorRound getTraitorRound() {
         return traitorRound;
     }
 
+    // Définit traître round
     public void setTraitorRound(TraitorRound traitorRound) {
         this.traitorRound = traitorRound;
     }
 
+    // Retourne voter
     public SessionPlayer getVoter() {
         return voter;
     }
 
+    // Définit voter
     public void setVoter(SessionPlayer voter) {
         this.voter = voter;
     }
 
+    // Retourne cible
     public SessionPlayer getTarget() {
         return target;
     }
 
+    // Définit cible
     public void setTarget(SessionPlayer target) {
         this.target = target;
     }
 
+    // Retourne lancé à
     public LocalDateTime getCastAt() {
         return castAt;
     }
 
+    // Définit lancé à
     public void setCastAt(LocalDateTime castAt) {
         this.castAt = castAt;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "TraitorVote{" +
@@ -100,3 +105,4 @@ public class TraitorVote {
                 '}';
     }
 }
+

@@ -6,9 +6,7 @@ import jakarta.transaction.Transactional;
 
 import java.util.List;
 
-/**
- * DAO pour les blocages manuels posés par l'admin sur les jeux d'un joueur.
- */
+
 @ApplicationScoped
 @Transactional
 public class BlocageDAO extends GenericDAO<BlocageAdmin> {
@@ -17,7 +15,8 @@ public class BlocageDAO extends GenericDAO<BlocageAdmin> {
         super(BlocageAdmin.class);
     }
 
-    /** Vrai si le joueur a un blocage admin sur cette zone/jeu. */
+ /** Vrai si le joueur a un blocage admin sur cette zone/jeu. */
+    // Jeu bloqué
     public boolean estBloque(Long userId, String game) {
         if (userId == null || game == null) return false;
         return !em.createQuery(
@@ -30,7 +29,8 @@ public class BlocageDAO extends GenericDAO<BlocageAdmin> {
                 .isEmpty();
     }
 
-    /** Liste des clés de jeu bloquées par l'admin pour ce joueur. */
+ /** Liste des clés de jeu bloquées par l'admin pour ce joueur. */
+    // Jeux bloqués
     public List<String> jeuxBloques(Long userId) {
         return em.createQuery(
                 "SELECT b.game FROM BlocageAdmin b WHERE b.user.id = :userId",
@@ -39,13 +39,15 @@ public class BlocageDAO extends GenericDAO<BlocageAdmin> {
                 .getResultList();
     }
 
-    /** Ajoute un blocage (idempotent : ignoré si déjà présent). */
+ /** Ajoute un blocage  ignoré si déjà présent. */
+    // Bloque jeu
     public void bloquer(Long userId, com.mysterycity.entity.User user, String game) {
         if (estBloque(userId, game)) return;
         create(new BlocageAdmin(user, game));
     }
 
-    /** Retire un blocage admin. */
+ /** Retire un blocage admin. */
+    // Débloque jeu
     public void debloquer(Long userId, String game) {
         List<BlocageAdmin> rows = em.createQuery(
                 "SELECT b FROM BlocageAdmin b WHERE b.user.id = :userId AND b.game = :game",

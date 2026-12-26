@@ -21,14 +21,6 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import jakarta.enterprise.concurrent.ManagedScheduledExecutorService;
 
-/**
- * Moteur de phases serveur pour "Le Traître" — TB-04 / BK-25.
- * Fait avancer la partie sur minuteur : INSTRUCTIONS (20 s) → ROLE_REVEAL (10 s)
- * → pour chaque round : INVESTIGATION (15 s) → DEBATE (debateSeconds)
- * → VOTE (30 s) → RESULT (10 s) → round suivant ou fin de partie.
- * Le temps est vérifié côté serveur à chaque transition ; le polling
- * GET /api/rooms/{code}/etat sert de filet de sécurité (verifierEtAvancer).
- */
 @ApplicationScoped
 public class MoteurPhaseService {
 
@@ -41,7 +33,7 @@ public class MoteurPhaseService {
     public static final String RESULT = "RESULT";
     public static final String FINISHED = "FINISHED";
 
-    // Les durées sont configurables par l'admin (ParametreJeu — BK-20)
+    // Durées configurables
 
     @Inject
     private GameSessionDAO gameSessionDAO;
@@ -61,28 +53,20 @@ public class MoteurPhaseService {
     @Inject
     private ReglesJeuService regles;
 
-    // Auto-injection via le proxy client : garantit que les transitions
-    // planifiées s'exécutent chacune dans leur propre transaction JTA.
     @Inject
     private MoteurPhaseService self;
 
     @Resource
     private ManagedScheduledExecutorService executeur;
 
-    // ------------------------------------------------------------------
-    // Point d'entrée : appelé après JeuTraitreService.demarrerPartie
-    // ------------------------------------------------------------------
+    // Démarre la diffusion
 
-    /**
-     * Démarre le moteur : game_started, role_assigned privés, phase INSTRUCTIONS.
-     * @param idSession ID de la session
-     */
     public void demarrerPartieTraitre(Long idSession) {
         Optional<GameSession> opt = gameSessionDAO.findById(idSession);
         if (opt.isEmpty()) return;
         String code = opt.get().getSessionCode();
 
-        // Countdown 3-2-1 avant game_started (D.7)
+        // Countdown 3-2-1 avant game_started
         for (int n = 3; n >= 1; n--) {
             int valeur = n;
             executeur.schedule(() -> SalleWebSocket.diffuser(code,
@@ -91,7 +75,7 @@ public class MoteurPhaseService {
         executeur.schedule(() -> self.demarrerDiffuse(idSession), 3, TimeUnit.SECONDS);
     }
 
-    /** Diffuse game_started + rôles privés puis entre en phase INSTRUCTIONS. */
+    // Démarre la diffusion
     @Transactional
     public void demarrerDiffuse(Long idSession) {
         Optional<GameSession> opt = gameSessionDAO.findById(idSession);
@@ -106,15 +90,13 @@ public class MoteurPhaseService {
         demarrage.put("maxPlayers", session.getMaxPlayers());
         SalleWebSocket.diffuser(code, demarrage);
 
-        // Rôle envoyé en privé à chaque joueur humain — jamais aux autres (RG10)
+        // Rôle en privé
         for (SessionPlayer p : session.getPlayers()) {
             if (p.getIsBot() || p.getPlayer() == null) continue;
             Map<String, Object> roleMsg = new HashMap<>();
             roleMsg.put("type", "role_assigned");
             roleMsg.put("role", p.getRole() != null ? p.getRole().name() : null);
             if (p.getRole() == SessionPlayer.PlayerRole.TRAITOR) {
-                // Le traître connaît TOUS ses complices (id + nom) pour ne
-                // pas voter contre eux — le serveur refuse déjà ces votes.
                 List<Map<String, Object>> allies = session.getPlayers().stream()
                         .filter(a -> a != p && a.getRole() == SessionPlayer.PlayerRole.TRAITOR)
                         .map(a -> {
@@ -131,23 +113,13 @@ public class MoteurPhaseService {
             SalleWebSocket.envoyerPrive(p.getPlayer().getId(), roleMsg);
         }
 
-        // Ordre logique : APRÈS les rôles, on envoie la carte du Sceau
-        // à chaque joueur (secret_mission) — le traître reçoit hasMission:false.
         jeuTraitreService.envoyerMissionsInitiales(session);
 
-        // Phase INSTRUCTIONS supprimée : les rôles et cartes sont déjà
-        // envoyés en privé — on entre directement dans la phase de jeu.
         self.entreePhase(idSession, INVESTIGATION, regles.entier("duree_investigation"), 1);
     }
 
-    // ------------------------------------------------------------------
-    // Filet de sécurité : appelé par GET /api/rooms/{code}/etat
-    // ------------------------------------------------------------------
+    // Filet de sécurité
 
-    /**
-     * Si la phase courante est expirée, déclenche la transition immédiatement
-     * (le minuteur planifié reste la voie normale — TB-04).
-     */
     public void verifierEtAvancer(Long idSession) {
         Optional<GameSession> opt = gameSessionDAO.findById(idSession);
         if (opt.isEmpty()) return;
@@ -164,14 +136,8 @@ public class MoteurPhaseService {
         self.avancerPhase(idSession);
     }
 
-    // ------------------------------------------------------------------
     // Machine à phases
-    // ------------------------------------------------------------------
 
-    /**
-     * Entre dans une phase : met à jour la session, diffuse phase_started
-     * et planifie la transition suivante.
-     */
     @Transactional
     public void entreePhase(Long idSession, String phase, int dureeSecondes, int round) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
@@ -190,31 +156,28 @@ public class MoteurPhaseService {
         msg.put("durationSeconds", dureeSecondes);
         SalleWebSocket.diffuser(session.getSessionCode(), msg);
 
-        // IA : chaque détective bot enquête une cible pendant la phase (TB-08)
+        // Détectives IA enquêtent
         if (INVESTIGATION.equals(phase)) {
             jeuTraitreService.faireEnqueterLesIA(session);
-            // Nouvelle carte commune à chaque round (Traître) — carte privée
+            // Nouvelle carte par round
             jeuTraitreService.nouvelleRondeCartes(session);
-            // Discussion : les IA envoient 1 à 3 messages chacun (D.5)
+            // Discussion: les IA envoient 1 à 3 messages chacun
             self.programmerChatIA(idSession);
         }
 
         executeur.schedule(() -> self.avancerPhase(idSession), dureeSecondes, TimeUnit.SECONDS);
     }
 
-    /**
-     * Transition de phase : appelée par le minuteur ou par verifierEtAvancer.
-     * Chaque exécution est transactionnelle via le proxy self.
-     */
+    // Avance à la phase suivante
     @Transactional
     public void avancerPhase(Long idSession) {
-        // Verrou pessimiste : évite les transitions concurrentes (minuteur + polling)
+        // Verrou anti-concurrence
         GameSession session = gameSessionDAO.findByIdForUpdate(idSession).orElse(null);
         if (session == null || session.getStatus() != GameSession.SessionStatus.RUNNING) return;
         String phase = session.getCurrentPhase();
         if (phase == null || FINISHED.equals(phase)) return;
 
-        // Garde-fou : ne pas avancer si la phase n'est pas encore expirée
+        // N'avance pas trop tôt
         if (session.getPhaseEndsAt() != null
                 && LocalDateTime.now().isBefore(session.getPhaseEndsAt())) {
             return;
@@ -224,19 +187,15 @@ public class MoteurPhaseService {
         TraitorRound roundCourant = jeuTraitreService.roundCourant(session);
 
         switch (phase) {
-            // INSTRUCTIONS inclut la révélation des rôles (déjà envoyés
-            // en privé au démarrage) — on passe directement à l'enquête.
             case INSTRUCTIONS ->
                 self.entreePhase(idSession, INVESTIGATION, regles.entier("duree_investigation"), round);
 
             case INVESTIGATION -> {
-                // Enquête ET débat fusionnés : une seule phase de
-                // discussion (chat ouvert + enquêtes détective) puis vote.
                 if (roundCourant != null) {
                     jeuTraitreService.commencerVote(roundCourant.getId());
                 }
                 self.entreePhase(idSession, VOTE, regles.entier("duree_vote"), round);
-                // IA : chaque bot vote entre 5 et 25 s après l'ouverture (D.5)
+                // Bots votent après délai
                 self.programmerVotesIA(idSession);
             }
 
@@ -244,8 +203,6 @@ public class MoteurPhaseService {
                 if (roundCourant != null) {
                     jeuTraitreService.faireVoterLesIA(session);
                     Map<String, Object> resultat = jeuTraitreService.cloturerVote(roundCourant.getId());
-                    // Égalité au 1er vote → re-vote : on reste en phase VOTE
-                    // avec les mêmes joueurs (les votes ont été effacés).
                     if (Boolean.TRUE.equals(resultat.get("revote"))) {
                         Map<String, Object> msgRevote = new HashMap<>();
                         msgRevote.put("type", "vote_result");
@@ -258,7 +215,7 @@ public class MoteurPhaseService {
                     }
                     diffuserResultatVote(session, roundCourant, resultat);
                 }
-                // cloturerVote peut terminer la partie (conditions de victoire D.1)
+                // Vote peut finir la partie
                 self.entreePhase(idSession, RESULT, regles.entier("duree_resultat"), round);
             }
 
@@ -268,11 +225,7 @@ public class MoteurPhaseService {
                     terminerPartie(fin);
                     return;
                 }
-                // Limite de rounds : si on atteint totalRounds (5), départage
-                // et terminaison pour éviter les parties infinies (M2).
                 if (fin.getCurrentRound() >= fin.getTotalRounds()) {
-                    // Si des traîtres sont encore vivants, ils ont gagné
-                    // (non démasqués) ; sinon les innocents gagnent.
                     long traitresVivants = fin.getPlayers().stream()
                             .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE
                                     && p.getRole() == SessionPlayer.PlayerRole.TRAITOR)
@@ -282,7 +235,7 @@ public class MoteurPhaseService {
                     terminerPartie(fin);
                     return;
                 }
-                // Round suivant : currentRound + nouveau TraitorRound en DISCUSSION
+                // Ouvre le round suivant
                 int prochainRound = fin.getCurrentRound() + 1;
                 fin.setCurrentRound(prochainRound);
                 TraitorRound nouveau = new TraitorRound(fin, prochainRound);
@@ -293,16 +246,11 @@ public class MoteurPhaseService {
                         regles.entier("duree_investigation"), prochainRound);
             }
 
-            default -> { /* phase inconnue : ignorée */ }
+            default -> {  }
         }
     }
 
-    /**
-     * Clôture anticipée du vote : appelée à chaque vote reçu. Si TOUS les
-     * joueurs vivants ont voté (y compris "Passer"), on avance immédiatement
-     * vers RESULT au lieu d'attendre la fin du minuteur (duree_vote).
-     * Le détail des voix par joueur est diffusé par la transition normale.
-     */
+    // Clôture vote anticipé
     @Transactional
     public void cloturerVoteAnticipe(Long idSession) {
         GameSession session = gameSessionDAO.findByIdForUpdate(idSession).orElse(null);
@@ -322,17 +270,12 @@ public class MoteurPhaseService {
                 .count();
         if (nbVotes < nbAttendus) return;
 
-        // Marque la phase comme expirée puis déclenche la transition
-        // normale (cloturerVote → vote_result → phase RESULT).
         session.setPhaseEndsAt(LocalDateTime.now().minusSeconds(1));
         gameSessionDAO.update(session);
         self.avancerPhase(idSession);
     }
 
-    /**
-     * Planifie les votes des IA : chaque bot vote aléatoirement entre
-     * 5 et 25 s après l'ouverture de la phase VOTE (D.5, TB-08).
-     */
+    // Programme votes IA
     public void programmerVotesIA(Long idSession) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
         if (session == null) return;
@@ -346,10 +289,7 @@ public class MoteurPhaseService {
         }
     }
 
-    /**
-     * Planifie les messages de chat des IA pendant le débat : 1 à 3 messages
-     * par bot, diffusés aléatoirement entre 5 et 60 s (D.5, TB-08).
-     */
+    // Programme chat IA
     public void programmerChatIA(Long idSession) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
         if (session == null) return;
@@ -367,7 +307,7 @@ public class MoteurPhaseService {
         }
     }
 
-    /** Demande un message IA et le diffuse si la phase débat est toujours active. */
+    // Diffuse message IA
     private void diffuserMessageIA(Long idSession) {
         Map<String, Object> msg = jeuTraitreService.messageIA(idSession);
         if (msg == null) return;
@@ -375,16 +315,13 @@ public class MoteurPhaseService {
                 .ifPresent(s -> SalleWebSocket.diffuser(s.getSessionCode(), msg));
     }
 
-    /**
-     * Diffuse vote_result après clôture du vote (D.7 phase 6).
-     * Inclut le rôle de l'exclu (révélé uniquement à ce moment — RG10).
-     */
+    // Diffuse résultat du vote
     private void diffuserResultatVote(GameSession session, TraitorRound round, Map<String, Object> resultat) {
         Map<String, Object> msg = new HashMap<>();
         msg.put("type", "vote_result");
         msg.put("round", round.getRoundNumber());
         msg.put("excludedPlayerId", resultat.get("excludedPlayerId"));
-        // Rôle de l'exclu : résolu côté serveur, jamais avant la fin du vote
+        // Rôle révélé après vote
         String roleExclu = round.getExcludedPlayerId() != null
                 ? session.getPlayers().stream()
                         .filter(p -> p.getId().equals(round.getExcludedPlayerId()))
@@ -401,8 +338,6 @@ public class MoteurPhaseService {
             vote.put("target", v.getTarget() != null ? v.getTarget().getId() : null);
             return vote;
         }).toList());
-        // Voix par joueur : {playerId: nbVoix} — affiché au résultat
-        // sans révéler la carte de l'exclu dans ce message.
         Map<Long, Integer> voix = new HashMap<>();
         round.getVotes().forEach(v -> {
             if (v.getTarget() != null) voix.merge(v.getTarget().getId(), 1, Integer::sum);
@@ -410,8 +345,6 @@ public class MoteurPhaseService {
         msg.put("voteCounts", voix);
         SalleWebSocket.diffuser(session.getSessionCode(), msg);
 
-        // Le joueur exclu sort du jeu : le serveur révèle SA carte à tous
-        // (innocence prouvée ou bluff du traître). Pas de carte → rien.
         if (round.getExcludedPlayerId() != null) {
             session.getPlayers().stream()
                     .filter(p -> p.getId().equals(round.getExcludedPlayerId()))
@@ -420,14 +353,12 @@ public class MoteurPhaseService {
                     .ifPresent(carte -> SalleWebSocket.diffuser(session.getSessionCode(), carte));
         }
 
-        // Un bot réagit au résultat dans le chat — participation humaine
+        // Bot réagit au résultat
         jeuTraitreService.reactionVote(session, roleExclu,
                 Boolean.TRUE.equals(resultat.get("isTie")));
     }
 
-    /**
-     * Fin de partie : game_ended public + xp_awarded privés + notifications.
-     */
+    // Termine la partie
     private void terminerPartie(GameSession session) {
         String code = session.getSessionCode();
 
@@ -451,7 +382,7 @@ public class MoteurPhaseService {
         fin.put("standings", classement);
         SalleWebSocket.diffuser(code, fin);
 
-        // Fin de partie : révéler la carte commune du Sceau à tous
+        // Révèle la carte commune
         Map<String, Object> carte = jeuTraitreService.carteCommune(session);
         if (carte != null) {
             Map<String, Object> reveal = new HashMap<>();
@@ -469,8 +400,6 @@ public class MoteurPhaseService {
 
             if (xp > 0) {
                 SalleWebSocket.envoyerXpAwarded(userId, xp);
-                // Notification XP/fin de partie désactivée (plus de spam) —
-                // seules les invitations et messages admin restent actifs.
             }
         }
 
@@ -479,8 +408,7 @@ public class MoteurPhaseService {
         gameSessionDAO.update(session);
         SalleWebSocket.diffuser(code, Map.of("type", "phase_ended", "phase", FINISHED));
 
-        // Fin de partie : le chat de la partie est effacé (mémoire + BDD)
-        // — un éventuel replay repart avec un historique vide.
         SalleWebSocket.effacerHistoriqueChat(code);
     }
 }
+

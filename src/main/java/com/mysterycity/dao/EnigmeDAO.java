@@ -8,9 +8,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * DAO pour le catalogue des énigmes de l'Escape Room.
- */
 @ApplicationScoped
 @jakarta.transaction.Transactional
 public class EnigmeDAO extends GenericDAO<Enigme> {
@@ -19,18 +16,19 @@ public class EnigmeDAO extends GenericDAO<Enigme> {
         super(Enigme.class);
     }
 
+    // Recherche par ID
     public Optional<Enigme> findById(Long id) {
         return Optional.ofNullable(em.find(Enigme.class, id));
     }
 
-    /** Énigmes actives du catalogue (tirage au sort côté service). */
+    // Énigmes actives
     public List<Enigme> findActives() {
         return em.createQuery(
                 "SELECT e FROM Enigme e WHERE e.active = true ORDER BY e.id", Enigme.class)
                 .getResultList();
     }
 
-    /** Catalogue filtré par statut actif/inactif (page admin). */
+    // Énigmes par statut
     public List<Enigme> findByActive(Boolean active) {
         return em.createQuery(
                 "SELECT e FROM Enigme e WHERE e.active = :a ORDER BY e.id DESC", Enigme.class)
@@ -38,18 +36,14 @@ public class EnigmeDAO extends GenericDAO<Enigme> {
                 .getResultList();
     }
 
-    /** Compte les énigmes actives — garde-fou admin (minimum 5 au catalogue). */
+    // Compte actives
     public long countActives() {
         return em.createQuery(
                 "SELECT COUNT(e) FROM Enigme e WHERE e.active = true", Long.class)
                 .getSingleResult();
     }
 
-    /**
-     * Titres des énigmes déjà servies dans les {@code nbSessions}
-     * parties Escape Room les plus récentes — utilisé pour varier le
-     * tirage et éviter les répétitions d'une partie à l'autre.
-     */
+    // Titres récents
     public Set<String> findTitresSessionsRecents(int nbSessions) {
         List<Long> ids = em.createQuery(
                 "SELECT s.id FROM GameSession s WHERE s.gameType = :gt " +
@@ -65,6 +59,7 @@ public class EnigmeDAO extends GenericDAO<Enigme> {
                 .getResultList());
     }
 
+    // Active/désactive
     public void setActive(Long id, Boolean active) {
         findById(id).ifPresent(e -> {
             e.setActive(active);

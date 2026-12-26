@@ -10,40 +10,31 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 
-/**
- * WebSocket de classement global — BK-16.
- * Endpoint : /ws/leaderboard
- * Diffuse le top 10 (pseudo, XP, niveau — RG07) à chaque gain d'XP.
- */
 @ApplicationScoped
 @ServerEndpoint("/ws/leaderboard")
 public class LeaderboardWebSocket {
 
     private static final Set<Session> SESSIONS = new CopyOnWriteArraySet<>();
 
+    // Enregistre connexion
     @OnOpen
     public void onOpen(Session session) {
         SESSIONS.add(session);
     }
 
+    // Retire connexion
     @OnClose
     public void onClose(Session session) {
         SESSIONS.remove(session);
     }
 
+    // Retire connexion
     @OnError
     public void onError(Session session, Throwable error) {
         SESSIONS.remove(session);
     }
 
-    /**
-     * Diffuse le classement courant à tous les clients connectés.
-     * Appelé par UserService.addXp à chaque gain d'XP.
-     * CLUSTER : publié sur le topic JMS wsEvents — chaque nœud le diffuse
-     * à SES sessions locales (le gain d'XP peut survenir sur un nœud
-     * différent de celui qui héberge les connexions WS du spectateur).
-     * @param top Liste des meilleurs utilisateurs (UserDAO.findTopByTotalXp)
-     */
+    // Diffuse le classement
     public static void diffuserClassement(List<User> top) {
         if (top == null || top.isEmpty()) return;
 
@@ -67,6 +58,7 @@ public class LeaderboardWebSocket {
         diffuserJson(json);
     }
 
+    // Diffuse JSON
     private static void diffuserJson(String json) {
         WsEventBus bus = WsEventBus.get();
         if (bus != null) {
@@ -76,7 +68,7 @@ public class LeaderboardWebSocket {
         }
     }
 
-    /** Livraison LOCALE : sessions de ce nœud. */
+    // Diffuse localement
     public static void diffuserLocal(String json) {
         if (SESSIONS.isEmpty()) return;
         for (Session s : SESSIONS) {

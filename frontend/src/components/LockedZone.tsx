@@ -5,9 +5,7 @@ interface LockedZoneProps {
     title: string;
     subtitle: string;
     accentColor: string;
-    /** Lieu précédent à terminer pour débloquer (ex. « Quiz de la Bibliothèque »). */
     prerequisite?: string;
-    /** true = rendu nu (carte seule), pour intégration dans une page existante. */
     embedded?: boolean;
 }
 

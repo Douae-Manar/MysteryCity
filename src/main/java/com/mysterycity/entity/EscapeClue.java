@@ -4,10 +4,6 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDateTime;
 
-/**
- * Entité représentant un indice pour une énigme de l'Escape Room.
- * Chaque joueur ne voit qu'une partie des indices pour forcer la coopération.
- */
 @Entity
 @Table(name = "escape_clues")
 @NamedQueries({
@@ -64,17 +60,13 @@ public class EscapeClue {
         this.clueOrder = clueOrder;
     }
 
-    /**
-     * Révèle l'indice au joueur.
-     */
+    // Révèle l'indice
     public void reveal() {
         this.isRevealed = true;
         this.revealedAt = LocalDateTime.now();
     }
 
-    /**
-     * Masque l'indice (réinitialisation).
-     */
+    // Masque l'indice
     public void hide() {
         this.isRevealed = false;
         this.revealedAt = null;
@@ -85,66 +77,82 @@ public class EscapeClue {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne évasion puzzle
     public EscapePuzzle getEscapePuzzle() {
         return escapePuzzle;
     }
 
+    // Définit évasion puzzle
     public void setEscapePuzzle(EscapePuzzle escapePuzzle) {
         this.escapePuzzle = escapePuzzle;
     }
 
+    // Retourne joueur
     public User getPlayer() {
         return player;
     }
 
+    // Définit joueur
     public void setPlayer(User player) {
         this.player = player;
     }
 
+    // Retourne indice texte
     public String getClueText() {
         return clueText;
     }
 
+    // Définit indice texte
     public void setClueText(String clueText) {
         this.clueText = clueText;
     }
 
+    // Retourne indice ordre
     public Integer getClueOrder() {
         return clueOrder;
     }
 
+    // Définit indice ordre
     public void setClueOrder(Integer clueOrder) {
         this.clueOrder = clueOrder;
     }
 
+    // Retourne révélé
     public Boolean getIsRevealed() {
         return isRevealed;
     }
 
+    // Définit révélé
     public void setIsRevealed(Boolean isRevealed) {
         this.isRevealed = isRevealed;
     }
 
+    // Retourne révélé à
     public LocalDateTime getRevealedAt() {
         return revealedAt;
     }
 
+    // Définit révélé à
     public void setRevealedAt(LocalDateTime revealedAt) {
         this.revealedAt = revealedAt;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "EscapeClue{" +
@@ -155,3 +163,4 @@ public class EscapeClue {
                 '}';
     }
 }
+

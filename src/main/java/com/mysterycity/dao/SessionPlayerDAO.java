@@ -8,9 +8,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * DAO pour SessionPlayer.
- */
 @ApplicationScoped
 @jakarta.transaction.Transactional
 public class SessionPlayerDAO extends GenericDAO<SessionPlayer> {
@@ -19,12 +16,7 @@ public class SessionPlayerDAO extends GenericDAO<SessionPlayer> {
         super(SessionPlayer.class);
     }
 
-    /**
-     * Trouve le SessionPlayer d'un utilisateur dans une session donnée.
-     * @param sessionId ID de la session
-     * @param playerId ID de l'utilisateur
-     * @return Optional contenant le SessionPlayer
-     */
+    // Joueur dans session
     public Optional<SessionPlayer> findBySessionAndPlayer(Long sessionId, Long playerId) {
         try {
             SessionPlayer sp = em.createQuery(
@@ -39,11 +31,7 @@ public class SessionPlayerDAO extends GenericDAO<SessionPlayer> {
         }
     }
 
-    /**
-     * Retourne les joueurs d'une session.
-     * @param sessionId ID de la session
-     * @return Liste des SessionPlayer
-     */
+    // Joueurs de la session
     public List<SessionPlayer> findBySession(Long sessionId) {
         return em.createQuery(
                 "SELECT sp FROM SessionPlayer sp WHERE sp.gameSession.id = :sessionId", SessionPlayer.class)
@@ -51,11 +39,7 @@ public class SessionPlayerDAO extends GenericDAO<SessionPlayer> {
                 .getResultList();
     }
 
-    /**
-     * Date de la dernière attribution d'un rôle à un joueur dans une partie
-     * du Traître (hors session en cours). Sert à la rotation équitable :
-     * un joueur ne retombe pas toujours sur le même rôle.
-     */
+    // Dernier rôle attribué
     public Optional<LocalDateTime> findDerniereAttributionRole(Long userId,
             SessionPlayer.PlayerRole role, Long sessionIdExclue) {
         try {

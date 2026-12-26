@@ -10,12 +10,6 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-/**
- * Service CDI pour le jeu "Le Traître" (niveau 2).
- * Implémente TB-03 à TB-12 du cahier des charges : attribution des rôles (D.1),
- * votes avec égalités (D.9), enquêtes détective, conditions de victoire, XP (D.8),
- * comportement des joueurs IA (D.5) et remplacement en cas de déconnexion (TB-10).
- */
 @ApplicationScoped
 public class JeuTraitreService {
 
@@ -46,22 +40,19 @@ public class JeuTraitreService {
     @Inject
     private ChatMessageDAO chatMessageDAO;
 
-    // Injection circulaire CDI tolérée (proxies) : permet aux votes IA
-    // de déclencher la clôture anticipée quand tout le monde a voté.
     @Inject
     private MoteurPhaseService moteurPhaseService;
 
     @Inject
     private GenerateurQuestionsIA generateurIA;
 
-    // Montants d'XP configurables par l'admin (ParametreJeu — BK-20)
+    // XP configurables
     private static final int MAX_ENQUETES_PAR_PARTIE = 2;
     private static final int MAX_PARTIES_XP_PAR_JOUR = 5;
 
-    // Mentions de joueurs dans le chat, par round : roundId → (sessionPlayerId → nb mentions)
     private static final Map<Long, Map<Long, Integer>> ACCUSATIONS = new ConcurrentHashMap<>();
 
-    // Messages types des IA pendant le débat (D.5) — {cible} = nom d'un joueur
+    // Messages types IA
     private static final String[] MESSAGES_IA = {
             "Je trouve que {cible} se comporte bizarrement depuis le début…",
             "{cible} n'a presque rien dit, c'est louche non ?",
@@ -73,21 +64,12 @@ public class JeuTraitreService {
             "Si on élimine le mauvais, les traîtres gagnent. Réfléchissez bien."
     };
 
-    // Anti-spam : dernier message réactif d'un bot par session (ms).
-    // Un bot interpellé par son nom répond toujours ; sinon on laisse
-    // un minimum de temps entre deux réactions pour éviter le flood.
     private static final Map<Long, Long> DERNIERE_REPONSE_IA = new ConcurrentHashMap<>();
     private static final long DELAI_REPONSE_IA_MS = 4000;
 
-    // ------------------------------------------------------------------
-    // TB-03 : Lancement et attribution des rôles (D.1)
-    // ------------------------------------------------------------------
+    // Lancement et rôles
 
-    /**
-     * Lance la partie : ajoute les IA manquantes, tire les rôles, crée le round 1.
-     * @param idSession ID de la session
-     * @return La session démarrée
-     */
+    // Démarre la partie
     @Transactional
     public GameSession demarrerPartie(Long idSession) {
         GameSession session = gameSessionDAO.findById(idSession)
@@ -100,7 +82,7 @@ public class JeuTraitreService {
             completerAvecIA(session);
         }
 
-        // Tirage uniforme pour tous les joueurs, IA et humains confondus — L-06
+        // Tirage uniforme
         attribuerRoles(session);
 
         session.setStatus(GameSession.SessionStatus.RUNNING);
@@ -112,22 +94,11 @@ public class JeuTraitreService {
         traitorRoundDAO.create(round);
 
         GameSession lancee = gameSessionDAO.update(session);
-        // Notifications de début de partie désactivées : seules les
-        // invitations et les messages admin sont conservés.
-        // notifierDebutPartie(lancee);
         attribuerMissionsIA(lancee);
         return lancee;
     }
 
-    /**
-     * Grande mission collective style « Imposster » : TOUS les joueurs
-     * non-traîtres partagent LA MÊME carte secrète (emoji + nom de l'objet).
-     * Chacun doit donner au débat UN mot lié à sa carte sans la nommer.
-     * Le traître ne connaît pas l'objet : ses mots seront hors-sujet.
-     * « Révéler ma carte » prouve l'innocence — mais le traître ne peut
-     * pas la révéler (il n'a pas de carte) et apprend l'objet si un
-     * citoyen la montre : beau dilemme stratégique.
-     */
+    // Attribue missions aux IA
     private void attribuerMissionsIA(GameSession session) {
         List<SessionPlayer> innocents = session.getPlayers().stream()
                 .filter(p -> p.getRole() != null
@@ -136,7 +107,7 @@ public class JeuTraitreService {
                 .collect(Collectors.toList());
         if (innocents.isEmpty()) return;
 
-        // LA carte commune : un seul objet tiré au sort pour toute la salle
+        // Une carte commune
         jakarta.json.JsonObject carte = genererCarte();
 
         for (SessionPlayer joueur : innocents) {
@@ -153,17 +124,9 @@ public class JeuTraitreService {
             sessionPlayerDAO.update(joueur);
         }
 
-        // L'envoi WS se fait APRÈS le role_assigned (ordre logique :
-        // d'abord « voici votre rôle », puis « voici votre carte ») —
-        // voir envoyerMissionsInitiales(), appelé par le moteur de phases.
     }
 
-    /**
-     * Envoie en privé à chaque humain sa carte du Sceau (secret_mission)
-     * et aux traîtres la notification hasMission:false. Appelé par le
-     * moteur de phases juste après la diffusion des rôles — ainsi le
-     * joueur reçoit D'ABORD son rôle, ENSUITE sa carte.
-     */
+    // Distribue missions initiales
     public void envoyerMissionsInitiales(GameSession session) {
         for (SessionPlayer joueur : session.getPlayers()) {
             if (joueur.getIsBot() || joueur.getPlayer() == null) continue;
@@ -171,8 +134,6 @@ public class JeuTraitreService {
             msg.put("type", "secret_mission");
             if (joueur.getRole() == SessionPlayer.PlayerRole.TRAITOR
                     || joueur.getMission() == null) {
-                // Traître (ou joueur sans mission) : pas de carte, on
-                // efface toute mission d'une partie précédente côté client.
                 msg.put("hasMission", false);
             } else {
                 msg.put("text", joueur.getMission());
@@ -185,11 +146,8 @@ public class JeuTraitreService {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Carte commune du « Sceau » — tous les innocents ont le même objet
-    // ------------------------------------------------------------------
+    // Carte commune du Sceau
 
-    /** Objets possibles de la carte secrète commune. */
     private static final String[][] OBJETS_CARTE = {
             {"🗼", "une tour"}, {"🕯️", "une bougie"}, {"⚓", "une ancre"},
             {"🍄", "un champignon"}, {"🐉", "un dragon"}, {"🔔", "une cloche"},
@@ -199,7 +157,7 @@ public class JeuTraitreService {
             {"🐙", "une pieuvre"}, {"📚", "une pile de livres"}, {"🎭", "un masque"}
     };
 
-    /** Tire la carte commune : objet inventé par l'IA, sinon liste de secours. */
+    // Tire la carte commune
     private jakarta.json.JsonObject genererCarte() {
         jakarta.json.JsonObject ia = generateurIA.genererObjetCarte();
         if (ia != null) return ia;
@@ -208,7 +166,7 @@ public class JeuTraitreService {
                 .add("emoji", o[0]).add("nom", o[1]).build();
     }
 
-    /** JSON complet de la « tâche » = la carte commune du joueur. */
+    // Sérialise la tâche carte
     private String tacheCarteJson(jakarta.json.JsonObject carte) {
         return jakarta.json.Json.createObjectBuilder()
                 .add("type", "CARTE")
@@ -218,10 +176,7 @@ public class JeuTraitreService {
                 .build().toString();
     }
 
-    /**
-     * Partie publique de la carte : l'objet est LE secret — envoyé
-     * uniquement en privé au porteur (citoyens uniquement, jamais au traître).
-     */
+    // Expose la tâche publique
     public Map<String, Object> tachePublique(String tacheJson) {
         try {
             jakarta.json.JsonObject t = jakarta.json.Json.createReader(
@@ -244,17 +199,9 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Nouvelle carte commune à chaque round : tire un nouvel objet et le
-     * distribue à tous les non-traîtres encore en vie, puis le renvoie
-     * en privé aux humains. Le traître ne reçoit jamais rien.
-     */
+    // Nouvelle ronde de cartes
     @Transactional
     public void nouvelleRondeCartes(GameSession session) {
-        // Round 1 : la carte a déjà été distribuée au démarrage de la
-        // partie (attribuerMissionsIA + envoyerMissionsInitiales) — ne
-        // pas en tirer une seconde, sinon les joueurs verraient deux
-        // cartes différentes pour le même round.
         if (session.getCurrentRound() == null || session.getCurrentRound() <= 1) {
             return;
         }
@@ -289,10 +236,7 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * La carte commune de la partie (objet du premier porteur trouvé) —
-     * utilisée pour la révélation finale quand le jeu se termine.
-     */
+    // Carte commune de la salle
     public Map<String, Object> carteCommune(GameSession session) {
         return session.getPlayers().stream()
                 .map(SessionPlayer::getMissionTask)
@@ -303,12 +247,7 @@ public class JeuTraitreService {
                 .orElse(null);
     }
 
-    /**
-     * Révèle publiquement sa carte : diffuse l'objet à toute la salle.
-     * Seuls les joueurs qui ONT une carte peuvent la révéler — le traître
-     * reçoit no_mission_task et ne peut pas prouver son innocence.
-     * @return Map à diffuser {type:"carte_reveal", pseudo, emoji, nom}
-     */
+    // Révèle un fragment
     @Transactional
     public Map<String, Object> revelerFragment(Long idSession, Long idSessionJoueur) {
         GameSession session = gameSessionDAO.findById(idSession)
@@ -343,13 +282,7 @@ public class JeuTraitreService {
         return res;
     }
 
-    /**
-     * Carte d'un joueur exclu : le serveur la révèle à TOUTE la salle quand
-     * le joueur sort du jeu (preuve de son innocence ou de son bluff).
-     * Le traître n'a pas de carte → null (rien à révéler).
-     * @param exclu Le joueur exclu
-     * @return Map {type:"carte_reveal", pseudo, emoji, nom} ou null
-     */
+    // Carte du joueur exclu
     public Map<String, Object> carteDeExclu(SessionPlayer exclu) {
         if (exclu == null || exclu.getMissionTask() == null || exclu.getMissionTask().isBlank()) {
             return null;
@@ -374,17 +307,11 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Notifie chaque joueur humain que la partie démarre (BK-17).
-     */
+    // Notifie début de partie
     private void notifierDebutPartie(GameSession session) {
-        // Notifications de début de partie désactivées (trop de spam) —
-        // seules les notifications système utiles sont conservées.
     }
 
-    /**
-     * Complète la room avec des IA jusqu'au minimum requis — L-03.
-     */
+    // Complète avec des IA
     private void completerAvecIA(GameSession session) {
         int minimum = session.getGameType() == GameSession.GameType.TRAITOR ? 6 : 3;
         int manquants = minimum - (int) session.nbJoueursActifs();
@@ -408,13 +335,7 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Attribue les rôles selon le tableau D.1 : compteurs fixes par taille
-     * de room (6→1T/1D/4C … 10→2T/2D/6C), mais distribution ÉQUITABLE :
-     * chaque rôle revient en priorité au joueur qui l'a eu le moins
-     * récemment — un joueur ne retombe jamais toujours sur le même rôle.
-     * Les bots restent purement aléatoires (pas d'historique).
-     */
+    // Attribue les rôles
     private void attribuerRoles(GameSession session) {
         int n = session.getPlayers().size();
         int traitres, detecteurs;
@@ -427,8 +348,6 @@ public class JeuTraitreService {
             default -> { traitres = 1; detecteurs = 1; }
         }
 
-        // Seuls les joueurs encore présents (ALIVE) reçoivent un rôle —
-        // les SessionPlayer LEFT/REPLACED_BY_BOT restent en base sans rôle.
         List<SessionPlayer> melanges = session.getPlayers().stream()
                 .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE)
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
@@ -441,13 +360,7 @@ public class JeuTraitreService {
         restants.forEach(p -> p.setRole(SessionPlayer.PlayerRole.CITIZEN));
     }
 
-    /**
-     * Distribue un rôle aux {@code nombre} joueurs les plus « méritants » :
-     * priorité = jours écoulés depuis leur dernière attribution de ce rôle
-     * (jamais eu le rôle = priorité maximale ; bots = tirage aléatoire).
-     * Le tri est stable sur la liste déjà mélangée → équité + variabilité.
-     * @return les joueurs restants (non attribués)
-     */
+    // Répartit rôles équitablement
     private List<SessionPlayer> attribuerRoleEquitable(List<SessionPlayer> candidats,
             int nombre, SessionPlayer.PlayerRole role, Long sessionId) {
         if (nombre <= 0 || candidats.isEmpty()) return candidats;
@@ -456,7 +369,7 @@ public class JeuTraitreService {
         Map<SessionPlayer, Long> priorites = new java.util.IdentityHashMap<>();
         for (SessionPlayer p : candidats) {
             if (p.getIsBot() || p.getPlayer() == null) {
-                priorites.put(p, (long) hasard.nextInt(365)); // bots : aléatoire
+                priorites.put(p, (long) hasard.nextInt(365)); // bots: aléatoire
             } else {
                 LocalDateTime dernier = sessionPlayerDAO
                         .findDerniereAttributionRole(p.getPlayer().getId(), role, sessionId)
@@ -467,7 +380,7 @@ public class JeuTraitreService {
         }
 
         List<SessionPlayer> tries = new ArrayList<>(candidats);
-        tries.sort(Comparator.comparingLong(p -> -priorites.get(p))); // stable : ex æquo = ordre du shuffle
+        tries.sort(Comparator.comparingLong(p -> -priorites.get(p))); // stable: ex æquo = ordre du shuffle
         int attribues = Math.min(nombre, tries.size());
         for (int i = 0; i < attribues; i++) {
             tries.get(i).setRole(role);
@@ -475,17 +388,9 @@ public class JeuTraitreService {
         return new ArrayList<>(tries.subList(attribues, tries.size()));
     }
 
-    // ------------------------------------------------------------------
-    // TB-07 : Vote (D.7 phase 5, D.9 égalités)
-    // ------------------------------------------------------------------
+    // Vote et égalités
 
-    /**
-     * Enregistre ou remplace le vote d'un joueur — V-03 à V-05.
-     * @param idRound ID du round (null = round courant de la session)
-     * @param idSessionJoueur ID du SessionPlayer votant
-     * @param idCible ID du SessionPlayer cible, null pour "Passer"
-     * @return Le vote enregistré
-     */
+    // Enregistre un vote
     @Transactional
     public TraitorVote voter(Long idSession, Long idSessionJoueur, Long idCible) {
         GameSession session = gameSessionDAO.findById(idSession)
@@ -502,7 +407,7 @@ public class JeuTraitreService {
         SessionPlayer votant = sessionPlayerDAO.findById(idSessionJoueur)
                 .orElseThrow(() -> new IllegalArgumentException("Votant introuvable"));
         if (votant.getStatus() == SessionPlayer.PlayerStatus.EXCLUDED) {
-            // Spectateur : il voit et parle (chat privé D.7) mais ne vote pas.
+            // Spectateur: pas de vote
             throw new IllegalStateException("exclu_ne_peut_pas_voter");
         }
         if (votant.getStatus() != SessionPlayer.PlayerStatus.ALIVE
@@ -513,7 +418,7 @@ public class JeuTraitreService {
             throw new IllegalStateException("forbidden_action");
         }
 
-        // Cible : null = "Passer" ; sinon doit être un joueur vivant de la même room
+        // Cible: null = passer
         SessionPlayer cible = null;
         if (idCible != null) {
             cible = sessionPlayerDAO.findById(idCible).orElse(null);
@@ -526,11 +431,9 @@ public class JeuTraitreService {
             if (cible.getStatus() != SessionPlayer.PlayerStatus.ALIVE) {
                 throw new IllegalStateException("forbidden_action"); // pas de vote sur un exclu
             }
-            // Un traître PEUT voter pour un autre traître (cas dangereux
-            // voulu par le jeu) — le frontend affiche juste ses alliés.
         }
 
-        // V-04 : le dernier vote confirmé remplace le précédent
+        // Dernier vote fait foi
         Optional<TraitorVote> existant = traitorVoteDAO.findByRoundAndVoter(round.getId(), votant.getId());
         TraitorVote vote;
         if (existant.isPresent()) {
@@ -545,10 +448,7 @@ public class JeuTraitreService {
         return vote;
     }
 
-    /**
-     * true si le joueur a déjà un vote enregistré sur le round courant —
-     * utilisé pour notifier le client qu'il CHANGE son vote (V-04).
-     */
+    // Vote déjà exprimé
     public boolean voteDejaExprime(Long idSession, Long idSessionJoueur) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
         if (session == null) return false;
@@ -557,9 +457,7 @@ public class JeuTraitreService {
         return traitorVoteDAO.findByRoundAndVoter(round.getId(), idSessionJoueur).isPresent();
     }
 
-    /**
-     * Retourne le round en cours de la session.
-     */
+    // Round courant
     public TraitorRound roundCourant(GameSession session) {
         return traitorRoundDAO.findBySession(session.getId()).stream()
                 .filter(r -> r.getStatus() == TraitorRound.RoundStatus.DISCUSSION
@@ -568,11 +466,7 @@ public class JeuTraitreService {
                 .orElse(null);
     }
 
-    /**
-     * Passe le round de discussion à la phase de vote — TB-04.
-     * Appelé par le moteur de phases (minuteur) ou manuellement.
-     * @param idRound ID du round
-     */
+    // Ouvre la phase vote
     @Transactional
     public void commencerVote(Long idRound) {
         TraitorRound round = traitorRoundDAO.findById(idRound)
@@ -583,11 +477,7 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Clôt le vote et calcule l'exclusion — TB-07, D.7 phase 6, D.9.
-     * @param idRound ID du round
-     * @return Map avec excludedPlayerId (null si égalité) et isTie
-     */
+    // Compte et clôture les votes
     @Transactional
     public Map<String, Object> cloturerVote(Long idRound) {
         TraitorRound round = traitorRoundDAO.findById(idRound)
@@ -601,7 +491,7 @@ public class JeuTraitreService {
                 .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE)
                 .toList();
 
-        // Comptage des votes par cible (SessionPlayer ID), les "Passer" ne comptent pas
+        // Compte les votes
         Map<Long, Integer> comptage = new HashMap<>();
         for (TraitorVote v : round.getVotes()) {
             if (v.getTarget() != null) {
@@ -618,9 +508,6 @@ public class JeuTraitreService {
         boolean toutAbstention = comptage.isEmpty();
         boolean egalite = toutAbstention || exAequo.size() > 1;
 
-        // Égalité au 1er vote → on REFAIT le vote une fois : les votes sont
-        // effacés et le round reste en VOTING. Au 2e vote, si encore
-        // égalité → personne n'est exclu (round suivant).
         int tentatives = round.getVoteAttempts() != null ? round.getVoteAttempts() : 0;
         if (egalite && tentatives == 0) {
             round.getVotes().clear(); // orphanRemoval supprime les votes
@@ -637,8 +524,6 @@ public class JeuTraitreService {
 
         Long excluId = null;
         if (egalite) {
-            // Règle : en cas d'égalité (même au re-vote), PERSONNE n'est
-            // éliminé — le round se termine sans exclusion.
             round.setIsTie(true);
         } else {
             excluId = exAequo.get(0);
@@ -662,9 +547,9 @@ public class JeuTraitreService {
         round.setStatus(TraitorRound.RoundStatus.COMPLETED);
         round.setEndedAt(LocalDateTime.now());
         traitorRoundDAO.update(round);
-        ACCUSATIONS.remove(round.getId()); // purge : plus utile après le vote
+        ACCUSATIONS.remove(round.getId()); // purge: plus utile après le vote
 
-        // D.9 : le compteur d'égalités repart à 0 après chaque exclusion
+        // Égalités remises à zéro
         if (excluId != null) {
             session.setConsecutiveTies(0);
         } else {
@@ -672,7 +557,7 @@ public class JeuTraitreService {
         }
         gameSessionDAO.update(session);
 
-        // Vérification des conditions de victoire — D.1
+        // Vérification des conditions de victoire —
         verifierFinDePartie(session);
 
         Map<String, Object> resultat = new HashMap<>();
@@ -682,11 +567,7 @@ public class JeuTraitreService {
         return resultat;
     }
 
-    /**
-     * Vérifie les conditions de victoire de D.1 après chaque exclusion.
-     * Innocents gagnent : tous les traîtres exclus.
-     * Traîtres gagnent : traîtres vivants >= innocents vivants.
-     */
+    // Vérifie conditions victoire
     private void verifierFinDePartie(GameSession session) {
         long traitresVivants = session.getPlayers().stream()
                 .filter(p -> p.getStatus() == SessionPlayer.PlayerStatus.ALIVE
@@ -704,11 +585,7 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Termine la partie et calcule l'XP — D.8, E-01 à E-06.
-     * @param session Session de jeu
-     * @param campVainqueur "INNOCENTS" ou "TRAITORS"
-     */
+    // Termine la partie
     @Transactional
     public void terminerPartie(GameSession session, String campVainqueur) {
         if (session.getStatus() == GameSession.SessionStatus.FINISHED) return;
@@ -721,8 +598,6 @@ public class JeuTraitreService {
 
         attribuerXp(session, campVainqueur);
 
-        // Notification persistante de fin de partie pour les joueurs
-        // déconnectés — le game_ended WS seul serait perdu.
         String resultat = "INNOCENTS".equals(campVainqueur)
                 ? "Les innocents ont gagné" : "Les traîtres ont gagné";
         for (SessionPlayer p : session.getPlayers()) {
@@ -734,11 +609,7 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Calcule et enregistre l'XP selon D.8 :
-     * première victoire 120, victoire suivante 30, défaite 10,
-     * moitié si partie 100% IA, 0 si >5 parties XP dans la journée, 0 pour les IA.
-     */
+    // Distribue l'XP
     private void attribuerXp(GameSession session, String campVainqueur) {
         boolean majoritairementIA = session.getPlayers().stream()
                 .filter(p -> !p.getIsBot() && p.getPlayer() != null)
@@ -752,15 +623,15 @@ public class JeuTraitreService {
             boolean aGagne = (joueur.getRole() == SessionPlayer.PlayerRole.TRAITOR) != innocentsGagnent;
             int xp = aGagne ? regles.entier("xp_pre_victoire") : regles.entier("xp_defaite");
 
-            // Victoire suivante : montant réduit si déjà une victoire Traître
+            // XP réduit si déjà gagné
             if (aGagne && aDejaGagne(session.getId(), joueur.getPlayer().getId())) {
                 xp = regles.entier("xp_victoire_suivante");
             }
-            // Partie sans autre humain : moitié arrondie
+            // Partie sans autre humain: moitié arrondie
             if (majoritairementIA) {
                 xp = xp / 2;
             }
-            // Limite : 5 parties avec XP par jour
+            // Limite: 5 parties avec XP par jour
             if (compterPartiesXpAujourdhui(joueur.getPlayer().getId()) >= MAX_PARTIES_XP_PAR_JOUR) {
                 xp = 0;
             }
@@ -773,10 +644,7 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Vérifie si le joueur a déjà GAGNÉ une partie de Traître (peu importe
-     * qui a créé la room — on cherche dans les parties où il a joué).
-     */
+    // Déjà gagné cette session
     private boolean aDejaGagne(Long idSession, Long idJoueur) {
         return gameSessionDAO.findFinishedByPlayer(idJoueur).stream()
                 .filter(s -> s.getId() != null && !s.getId().equals(idSession)
@@ -784,7 +652,7 @@ public class JeuTraitreService {
                 .anyMatch(s -> aGagneCettePartie(s, idJoueur));
     }
 
-    /** Vrai si le joueur faisait partie du camp vainqueur de cette session. */
+    // Victoire sur cette partie
     private boolean aGagneCettePartie(GameSession s, Long idJoueur) {
         boolean innocentsGagnent = "INNOCENTS".equals(s.getWinnerSide());
         return s.getPlayers().stream()
@@ -794,27 +662,15 @@ public class JeuTraitreService {
                 .orElse(false);
     }
 
-    /**
-     * Compte les parties avec XP du joueur aujourd'hui (limite D.8) —
-     * parties où il a joué ET gagné de l'XP, pas seulement les siennes.
-     */
+    // Compte victoires du jour
     private int compterPartiesXpAujourdhui(Long idJoueur) {
         LocalDateTime debutJour = LocalDateTime.now().toLocalDate().atStartOfDay();
         return (int) gameSessionDAO.countXpSessionsByPlayerSince(idJoueur, debutJour);
     }
 
-    // ------------------------------------------------------------------
-    // TB-05 : Enquête détective (D.7 phase 3)
-    // ------------------------------------------------------------------
+    // Enquête détective
 
-    /**
-     * Enquête du détective : réponse privée "TRAÎTRE" ou "INNOCENT".
-     * Maximum 2 enquêtes par partie, une par round.
-     * @param idSession ID de la session
-     * @param idDetective ID du SessionPlayer détective
-     * @param idCible ID du SessionPlayer à enquêter
-     * @return Map avec targetId, isTraitor, investigationsRemaining
-     */
+    // Enquête du détective
     @Transactional
     public Map<String, Object> enquete(Long idSession, Long idDetective, Long idCible) {
         GameSession session = gameSessionDAO.findById(idSession)
@@ -825,8 +681,6 @@ public class JeuTraitreService {
 
         SessionPlayer detective = sessionPlayerDAO.findById(idDetective)
                 .orElseThrow(() -> new IllegalArgumentException("Détective introuvable"));
-        // Le détective doit appartenir à CETTE session (défense en profondeur :
-        // le REST filtre déjà, mais le service ne doit pas faire confiance).
         if (detective.getGameSession() == null
                 || !detective.getGameSession().getId().equals(session.getId())
                 || detective.getLeftAt() != null) {
@@ -841,7 +695,7 @@ public class JeuTraitreService {
         if (round == null || round.getStatus() != TraitorRound.RoundStatus.DISCUSSION) {
             throw new IllegalStateException("invalid_phase");
         }
-        // Les enquêtes ne sont possibles que pendant la phase INVESTIGATION (D.7)
+        // Enquêtes en phase enquête
         if (session.getCurrentPhase() != null
                 && !MoteurPhaseService.INVESTIGATION.equals(session.getCurrentPhase())) {
             throw new IllegalStateException("invalid_phase");
@@ -875,26 +729,16 @@ public class JeuTraitreService {
         return resultat;
     }
 
-    /**
-     * Compte le total d'enquêtes utilisées dans la partie.
-     */
+    // Compte les enquêtes
     private int compterEnquetesPartie(Long idSession) {
         return sessionPlayerDAO.findBySession(idSession).stream()
                 .mapToInt(p -> p.getInvestigationsUsed() != null ? p.getInvestigationsUsed() : 0)
                 .sum();
     }
 
-    // ------------------------------------------------------------------
-    // TB-08 : Comportement des joueurs IA (D.5)
-    // ------------------------------------------------------------------
+    // Comportement IA
 
-    /**
-     * Fait voter les IA présents — appelé à la clôture du temps de vote.
-     * Règles D.5 : citoyen vote le plus accusé ou au hasard ;
-     * traître vote un innocent (jamais son complice) ;
-     * détective vote le traître confirmé s'il en a trouvé un.
-     * @param session Session de jeu
-     */
+    // IA votent à la clôture
     @Transactional
     public void faireVoterLesIA(GameSession session) {
         TraitorRound round = roundCourant(session);
@@ -905,7 +749,7 @@ public class JeuTraitreService {
                 .toList();
         if (vivants.isEmpty()) return;
 
-        // Filet de sécurité : les IA qui n'ont pas voté à temps votent à la clôture
+        // IA votent à la clôture
         Random random = new Random();
         for (SessionPlayer ia : vivants) {
             if (!ia.getIsBot()) continue;
@@ -916,12 +760,7 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Vote d'une IA à un instant aléatoire (5–25 s après l'ouverture — D.5, TB-08).
-     * Appelé par le minuteur du moteur de phases ; ignoré si la phase a changé.
-     * @param idSession ID de la session
-     * @param idSessionJoueur ID du SessionPlayer IA
-     */
+    // Programme vote IA différé
     @Transactional
     public void voteIADiffere(Long idSession, Long idSessionJoueur) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
@@ -941,17 +780,15 @@ public class JeuTraitreService {
                 .toList();
         deposerVoteIA(round, ia, vivants, new Random());
 
-        // Si c'était le dernier vote attendu, on clôt sans attendre le minuteur.
+        // Clôture anticipée
         try {
             moteurPhaseService.cloturerVoteAnticipe(idSession);
         } catch (Exception ignore) {
-            // La transition normale par minuteur reste le filet de sécurité.
+            // Minuteur = filet de sécurité
         }
     }
 
-    /**
-     * Choisit la cible d'une IA et enregistre son vote — règles D.5.
-     */
+    // Dépose le vote de l'IA
     private void deposerVoteIA(TraitorRound round, SessionPlayer ia,
                                List<SessionPlayer> vivants, Random random) {
         List<SessionPlayer> candidats = vivants.stream()
@@ -964,13 +801,13 @@ public class JeuTraitreService {
         Map<Long, Integer> accusations = ACCUSATIONS.getOrDefault(round.getId(), Map.of());
         SessionPlayer cible;
         if (ia.getRole() == SessionPlayer.PlayerRole.DETECTIVE) {
-            // Le détective IA vote pour un traître s'il en connaît un
+            // Détective IA vote traître
             Optional<SessionPlayer> traitre = candidats.stream()
                     .filter(p -> p.getRole() == SessionPlayer.PlayerRole.TRAITOR)
                     .findFirst();
             cible = traitre.orElse(candidats.get(random.nextInt(candidats.size())));
         } else if (!accusations.isEmpty()) {
-            // Citoyen/traître IA : joueur le plus nommé dans le chat
+            // IA vote le plus nommé
             Long plusNomme = accusations.entrySet().stream()
                     .max(Map.Entry.comparingByValue())
                     .map(Map.Entry::getKey).orElse(null);
@@ -985,10 +822,7 @@ public class JeuTraitreService {
         traitorVoteDAO.create(new TraitorVote(round, ia, cible));
     }
 
-    /**
-     * Enregistre les mentions de joueurs dans un message de chat — alimente
-     * la logique de vote des IA (D.5). Appelé par le WebSocket.
-     */
+    // Note les accusations
     public void noterAccusations(GameSession session, String texte) {
         TraitorRound round = roundCourant(session);
         if (round == null || texte == null || texte.isBlank()) return;
@@ -1003,30 +837,16 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Produit un message de chat d'IA pendant le débat (D.5, TB-08) — 1 à 3
-     * messages par IA entre 5 et 60 s, certains citent un joueur.
-     * @return Le message à diffuser, ou null si la phase débat est terminée
-     */
+    // Message IA de débat
     @Transactional
     public Map<String, Object> messageIA(Long idSession) {
         return messageIA(idSession, null, null);
     }
 
-    /**
-     * Message de chat d'IA en réponse à un message humain (ou spontané
-     * pendant le débat). Le bot interpellé par son pseudo répond en
-     * priorité ; sinon tirage aléatoire avec anti-spam. Le prompt reçoit
-     * la carte du bot (innocents), le message déclencheur et l'historique.
-     * @param triggerTexte  texte du message humain qui déclenche la réponse
-     * @param triggerPseudo pseudo de l'auteur du message déclencheur
-     */
+    // Réagit à un message
     @Transactional
     public Map<String, Object> messageIA(Long idSession, String triggerTexte, String triggerPseudo) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
-        // Réponses autorisées pendant toute la discussion : enquête, débat
-        // et vote (le chat reste ouvert — les bots peuvent réagir aux
-        // derniers messages des joueurs pendant le scrutin).
         if (session == null
                 || !(MoteurPhaseService.INVESTIGATION.equals(session.getCurrentPhase())
                         || MoteurPhaseService.DEBATE.equals(session.getCurrentPhase())
@@ -1038,8 +858,6 @@ public class JeuTraitreService {
                 .toList();
         if (bots.isEmpty()) return null;
 
-        // Le bot cité par son nom répond en priorité (question posée à
-        // une IA précise) ; sinon tirage aléatoire avec garde anti-spam.
         SessionPlayer ia = ServiceChatIA.botInterpole(bots, triggerTexte);
         boolean botNomme = ia != null;
         if (ia == null) {
@@ -1056,11 +874,9 @@ public class JeuTraitreService {
                         && !p.getId().equals(botChoisi.getId()))
                 .toList();
 
-        // IA LLM d'abord : message contextuel selon le rôle du bot ;
-        // fallback sur les gabarits si l'IA est indisponible
         List<String> nomsVivants = autres.stream()
                 .map(SessionPlayer::getDisplayName).toList();
-        // 15 derniers messages : le bot lit tout l'échange avant de parler
+        // Bot lit le chat
         List<String> historiqueChat = chatMessageDAO.findRecentBySessionCode(
                 session.getSessionCode(), 15).stream()
                 .map(m -> m.getPseudo() + ": " + m.getText())
@@ -1080,7 +896,7 @@ public class JeuTraitreService {
                 texte = gabarit;
             }
         } else {
-            // Garde-fou : le bot ne doit jamais révéler un rôle dans son message
+            // Bot ne révèle pas son rôle
             String bas = texte.toLowerCase();
             if (bas.contains("traître") || bas.contains("traitre")
                     || bas.contains("citoyen") || bas.contains("détective")
@@ -1091,8 +907,6 @@ public class JeuTraitreService {
             }
         }
 
-        // Les soupçons portés par les IA alimentent le vote comme ceux
-        // des humains (D.5) — sinon leurs accusations ne pesaient jamais.
         noterAccusations(session, texte);
 
         Map<String, Object> msg = new HashMap<>();
@@ -1105,7 +919,7 @@ public class JeuTraitreService {
         return msg;
     }
 
-    /** Objet de la carte commune du joueur (« emoji nom »), null pour le traître. */
+    // Objet de la carte
     private String carteObjet(SessionPlayer p) {
         String t = p.getMissionTask();
         if (t == null || t.isBlank()) return null;
@@ -1120,11 +934,7 @@ public class JeuTraitreService {
         }
     }
 
-    /**
-     * Réaction d'un bot dans le chat après le résultat d'un vote —
-     * les IA commentent les événements comme des joueurs humains.
-     * Appelé après la diffusion de vote_result.
-     */
+    // Réaction après exclusion
     public void reactionVote(GameSession session, String roleExclu, boolean isTie) {
         if (session.getStatus() != GameSession.SessionStatus.RUNNING) return;
         List<SessionPlayer> bots = session.getPlayers().stream()
@@ -1159,10 +969,7 @@ public class JeuTraitreService {
         com.mysterycity.websocket.SalleWebSocket.diffuser(session.getSessionCode(), msg);
     }
 
-    /**
-     * IA enquête aléatoirement — phase enquête (D.5).
-     * @param session Session de jeu
-     */
+    // IA enquêtent
     @Transactional
     public void faireEnqueterLesIA(GameSession session) {
         TraitorRound round = roundCourant(session);
@@ -1186,15 +993,9 @@ public class JeuTraitreService {
         }
     }
 
-    // ------------------------------------------------------------------
-    // TB-09 : Rejouer et fin de room (TB-11)
-    // ------------------------------------------------------------------
+    // Rejouer et fin de room
 
-    /**
-     * Remet la room en lobby pour rejouer — P17 / TR31.
-     * @param idSession ID de la session
-     * @return La session réinitialisée
-     */
+    // Rejoue la partie
     @Transactional
     public GameSession rejouer(Long idSession) {
         GameSession session = gameSessionDAO.findById(idSession)
@@ -1211,8 +1012,6 @@ public class JeuTraitreService {
         session.setPhaseEndsAt(null);
 
         for (SessionPlayer joueur : session.getPlayers()) {
-            // Les joueurs partis (LEFT) ou remplacés (REPLACED_BY_BOT) ne
-            // reviennent pas en jeu ; les exclus sont réactivés.
             if (joueur.getStatus() == SessionPlayer.PlayerStatus.LEFT
                     || joueur.getStatus() == SessionPlayer.PlayerStatus.REPLACED_BY_BOT) {
                 continue;
@@ -1229,14 +1028,11 @@ public class JeuTraitreService {
             joueur.setInvestigationsUsed(0);
             joueur.setLastInvestigationRound(null);
         }
-        // Les rounds et votes sont conservés en base pour l'historique
+        // Historique conservé
         return gameSessionDAO.update(session);
     }
 
-    /**
-     * TB-10 : remplace un joueur déconnectu par une IA avec le même rôle — D.9.
-     * @param idSessionJoueur ID du SessionPlayer déconnecté
-     */
+    // Remplace par une IA
     @Transactional
     public void remplacerParIA(Long idSessionJoueur) {
         SessionPlayer joueur = sessionPlayerDAO.findById(idSessionJoueur).orElse(null);
@@ -1248,10 +1044,7 @@ public class JeuTraitreService {
         sessionPlayerDAO.update(joueur);
     }
 
-    /**
-     * Vérifie s'il reste au moins un humain dans la partie — sinon annulation (TR32).
-     * @param idSession ID de la session
-     */
+    // Vérifie humains restants
     @Transactional
     public void verifierHumainsRestants(Long idSession) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
@@ -1267,3 +1060,4 @@ public class JeuTraitreService {
         }
     }
 }
+

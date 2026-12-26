@@ -10,11 +10,6 @@ import jakarta.transaction.Transactional;
 
 import java.util.Optional;
 
-/**
- * DAO pour les compteurs anti brute-force (table login_throttle).
- * findByCleVerrouille utilise un verrou pessimiste : deux échecs
- * simultanés sur la même clé sont sérialisés, pas de perte de comptage.
- */
 @ApplicationScoped
 @Transactional
 public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
@@ -23,6 +18,7 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
         super(LoginThrottleEntry.class);
     }
 
+    // Requête par clé
     private TypedQuery<LoginThrottleEntry> requeteParCle(String cle) {
         return em.createQuery(
                 "SELECT e FROM LoginThrottleEntry e WHERE e.cle = :cle",
@@ -30,7 +26,7 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
                 .setParameter("cle", cle);
     }
 
-    /** Lecture simple (pas de verrou) — pour estBloque/secondesRestantes. */
+    // Entrée par clé
     public Optional<LoginThrottleEntry> findByCle(String cle) {
         try {
             return Optional.of(requeteParCle(cle).getSingleResult());
@@ -39,7 +35,7 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
         }
     }
 
-    /** Supprime les lignes non touchées depuis `seuil` (epoch ms). */
+    // Supprime entrées obsolètes
     public int supprimerObsoletes(long seuil) {
         return em.createQuery(
                 "DELETE FROM LoginThrottleEntry e WHERE e.maj < :seuil")
@@ -47,17 +43,7 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
                 .executeUpdate();
     }
 
-    /**
-     * Enregistre un échec pour `cle` : lit-modifie-écrit de façon atomique.
-     * REQUIRES_NEW : la transaction du throttle est indépendante de celle du
-     * login appelant — un échec ici ne peut pas empoisonner la transaction
-     * métier, et le compteur survit même si le login rollback.
-     *
-     * Déroulé :
-     *   1) find-or-create JPA → garantit la ligne (premier échec sur la clé).
-     *   2) SELECT ... FOR UPDATE → sérialise les échecs concurrents sur la clé.
-     *   3) Application de la règle métier (fenêtre, paliers, blocage).
-     */
+    // Incrémente échecs
     @Transactional(Transactional.TxType.REQUIRES_NEW)
     public void incrementerEchec(String cle, long maintenant,
                                  int seuilEchecs, long fenetreMs,
@@ -68,14 +54,12 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
                     .setLockMode(LockModeType.PESSIMISTIC_WRITE)
                     .getSingleResult();
         } catch (NoResultException absent) {
-            // Premier échec sur cette clé : on crée la ligne nous-mêmes.
+            // Crée la ligne au premier échec
             e = new LoginThrottleEntry(cle, maintenant);
             em.persist(e);
             try {
                 em.flush();
             } catch (PersistenceException conflit) {
-                // Une transaction concurrente a inséré la ligne entre le
-                // SELECT et le flush — on recharge la version gagnante.
                 em.clear();
             }
             e = requeteParCle(cle)
@@ -84,7 +68,7 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
         }
 
         if (maintenant - e.getDebut() > fenetreMs) {
-            // Fenêtre expirée : on repart à zéro (le blocage éventuel est conservé)
+            // Fenêtre expirée: compteur à zéro
             e.setDebut(maintenant);
             e.setEchecs(0);
             e.setPaliers(0);
@@ -93,7 +77,7 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
         long bloqueJusqu = e.getBloqueJusqu();
         int paliers = e.getPaliers();
         if (echecs >= seuilEchecs * (paliers + 1)) {
-            // Nouveau palier franchi : blocage de plus en plus long
+            // Nouveau palier franchi: blocage de plus en plus long
             paliers++;
             bloqueJusqu = maintenant + Math.min(blocageBaseMs << Math.min(paliers - 1, 4),
                     blocageMaxMs);
@@ -105,3 +89,4 @@ public class LoginThrottleDAO extends GenericDAO<LoginThrottleEntry> {
         em.merge(e);
     }
 }
+

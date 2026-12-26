@@ -4,9 +4,6 @@ import com.mysterycity.entity.ParametreJeu;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Optional;
 
-/**
- * DAO pour les paramètres de jeu (admin).
- */
 @ApplicationScoped
 @jakarta.transaction.Transactional
 public class ParametreJeuDAO extends GenericDAO<ParametreJeu> {
@@ -15,6 +12,7 @@ public class ParametreJeuDAO extends GenericDAO<ParametreJeu> {
         super(ParametreJeu.class);
     }
 
+    // Paramètre par clé
     private Optional<ParametreJeu> findByCle(String cle) {
         try {
             return Optional.of(em.createQuery(
@@ -25,17 +23,17 @@ public class ParametreJeuDAO extends GenericDAO<ParametreJeu> {
         }
     }
 
-    /** Valeur entière d'une clé, ou le défaut si absente. */
+    // Lit paramètre
     public long getLong(String cle, long defaut) {
         return findByCle(cle).map(ParametreJeu::getValeur).orElse(defaut);
     }
 
-    /** Vrai si la clé existe déjà en base. */
+    // Paramètre existe
     public boolean existe(String cle) {
         return cle != null && findByCle(cle).isPresent();
     }
 
-    /** Crée ou met à jour une clé. */
+    // Définit paramètre
     public void definir(String cle, long valeur) {
         ParametreJeu p = findByCle(cle).orElseGet(() -> new ParametreJeu(cle, valeur));
         if (p.getId() == null) {
@@ -46,7 +44,7 @@ public class ParametreJeuDAO extends GenericDAO<ParametreJeu> {
         }
     }
 
-    /** Supprime une clé. */
+    // Supprime paramètre
     public void supprimer(String cle) {
         findByCle(cle).ifPresent(em::remove);
     }

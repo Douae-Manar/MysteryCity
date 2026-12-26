@@ -5,10 +5,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Entité représentant un round du jeu "Le Traître".
- * Chaque round contient une phase de discussion et un vote.
- */
 @Entity
 @Table(name = "traitor_rounds")
 @NamedQueries({
@@ -24,7 +20,7 @@ public class TraitorRound {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Non sérialisé : évite le cycle JSON GameSession → traitorRounds → gameSession
+    // Non sérialisé (cycle JSON)
     @jakarta.json.bind.annotation.JsonbTransient
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "session_id", nullable = false)
@@ -55,7 +51,7 @@ public class TraitorRound {
     @Column(name = "vote_duration")
     private Integer voteDuration = 30; // en secondes
 
-    // Champs pour Le Traître selon le cahier des charges Partie D
+    // Champs pour Le Traître selon le
     @Column(name = "is_tie")
     private Boolean isTie = false; // Égalité de votes
 
@@ -104,18 +100,14 @@ public class TraitorRound {
         this.roundNumber = roundNumber;
     }
 
-    /**
-     * Démarre la phase de discussion.
-     */
+    // Ouvre débat
     public void startDiscussion() {
         this.status = RoundStatus.DISCUSSION;
         this.discussionStart = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Termine la phase de discussion et commence le vote.
-     */
+    // Ouvre vote
     public void startVoting() {
         this.status = RoundStatus.VOTING;
         this.discussionEnd = LocalDateTime.now();
@@ -123,48 +115,39 @@ public class TraitorRound {
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Termine le round.
-     */
+    // Termine le round
     public void complete() {
         this.status = RoundStatus.COMPLETED;
         this.voteEnd = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Saute ce round.
-     */
+    // Saute le round
     public void skip() {
         this.status = RoundStatus.SKIPPED;
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Vérifie si la phase de discussion est terminée.
-     */
+    // Est-ce fini ?
     public boolean isDiscussionOver() {
         if (discussionStart == null) return false;
         LocalDateTime now = LocalDateTime.now();
         return now.isAfter(discussionStart.plusSeconds(discussionDuration));
     }
 
-    /**
-     * Vérifie si la phase de vote est terminée.
-     */
+    // Est-ce fini ?
     public boolean isVotingOver() {
         if (voteStart == null) return false;
         LocalDateTime now = LocalDateTime.now();
         return now.isAfter(voteStart.plusSeconds(voteDuration));
     }
 
-    /**
-     * Retourne le nombre de votes enregistrés pour ce round.
-     */
+    // Retourne vote nombre
     public int getVoteCount() {
         return votes.size();
     }
 
+    // Avant mise à jour
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
@@ -175,154 +158,192 @@ public class TraitorRound {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne jeu session
     public GameSession getGameSession() {
         return gameSession;
     }
 
+    // Définit jeu session
     public void setGameSession(GameSession gameSession) {
         this.gameSession = gameSession;
     }
 
+    // Retourne round nombre
     public Integer getRoundNumber() {
         return roundNumber;
     }
 
+    // Définit round nombre
     public void setRoundNumber(Integer roundNumber) {
         this.roundNumber = roundNumber;
     }
 
+    // Retourne statut
     public RoundStatus getStatus() {
         return status;
     }
 
+    // Définit statut
     public void setStatus(RoundStatus status) {
         this.status = status;
     }
 
+    // Retourne discussion début
     public LocalDateTime getDiscussionStart() {
         return discussionStart;
     }
 
+    // Définit discussion début
     public void setDiscussionStart(LocalDateTime discussionStart) {
         this.discussionStart = discussionStart;
     }
 
+    // Retourne discussion fin
     public LocalDateTime getDiscussionEnd() {
         return discussionEnd;
     }
 
+    // Définit discussion fin
     public void setDiscussionEnd(LocalDateTime discussionEnd) {
         this.discussionEnd = discussionEnd;
     }
 
+    // Retourne vote début
     public LocalDateTime getVoteStart() {
         return voteStart;
     }
 
+    // Définit vote début
     public void setVoteStart(LocalDateTime voteStart) {
         this.voteStart = voteStart;
     }
 
+    // Retourne vote fin
     public LocalDateTime getVoteEnd() {
         return voteEnd;
     }
 
+    // Définit vote fin
     public void setVoteEnd(LocalDateTime voteEnd) {
         this.voteEnd = voteEnd;
     }
 
+    // Retourne discussion durée
     public Integer getDiscussionDuration() {
         return discussionDuration;
     }
 
+    // Définit discussion durée
     public void setDiscussionDuration(Integer discussionDuration) {
         this.discussionDuration = discussionDuration;
     }
 
+    // Retourne vote durée
     public Integer getVoteDuration() {
         return voteDuration;
     }
 
+    // Définit vote durée
     public void setVoteDuration(Integer voteDuration) {
         this.voteDuration = voteDuration;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    // Retourne votes
     public List<TraitorVote> getVotes() {
         return votes;
     }
 
+    // Définit votes
     public void setVotes(List<TraitorVote> votes) {
         this.votes = votes;
     }
 
+    // Retourne égalité
     public Boolean getIsTie() {
         return isTie;
     }
 
+    // Définit égalité
     public void setIsTie(Boolean isTie) {
         this.isTie = isTie;
     }
 
+    // Retourne exclu joueur ID
     public Long getExcludedPlayerId() {
         return excludedPlayerId;
     }
 
+    // Définit exclu joueur ID
     public void setExcludedPlayerId(Long excludedPlayerId) {
         this.excludedPlayerId = excludedPlayerId;
     }
 
+    // Retourne enquêtes utilisé
     public Integer getInvestigationsUsed() {
         return investigationsUsed;
     }
 
+    // Définit enquêtes utilisé
     public void setInvestigationsUsed(Integer investigationsUsed) {
         this.investigationsUsed = investigationsUsed;
     }
 
+    // Retourne vote tentatives
     public Integer getVoteAttempts() {
         return voteAttempts;
     }
 
+    // Définit vote tentatives
     public void setVoteAttempts(Integer voteAttempts) {
         this.voteAttempts = voteAttempts;
     }
 
+    // Retourne démarré à
     public LocalDateTime getStartedAt() {
         return startedAt;
     }
 
+    // Définit démarré à
     public void setStartedAt(LocalDateTime startedAt) {
         this.startedAt = startedAt;
     }
 
+    // Retourne terminé à
     public LocalDateTime getEndedAt() {
         return endedAt;
     }
 
+    // Définit terminé à
     public void setEndedAt(LocalDateTime endedAt) {
         this.endedAt = endedAt;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "TraitorRound{" +
@@ -333,3 +354,4 @@ public class TraitorRound {
                 '}';
     }
 }
+

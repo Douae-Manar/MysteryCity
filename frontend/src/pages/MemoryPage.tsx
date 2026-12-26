@@ -88,9 +88,6 @@ export function MemoryPage() {
         return AVATAR_MAP[id] ?? AVATAR_MAP.avatar_01;
     }, []);
 
-    // Tire un nouveau plateau IA et l'applique (sauf si un chargement plus
-    // récent a déjà pris le relais — anti-chevauchement).
-    // @returns la durée totale de la partie si le serveur l'indique.
     const fetchNewDeck = async (isLatest: () => boolean): Promise<number | null> => {
         if (isGuest) {
             if (!isLatest()) return null;
@@ -100,22 +97,17 @@ export function MemoryPage() {
         }
 
         const fetchPlateau = () =>
-            apiFetch<MemoryPlateauResponse>('/solo/memory/plateau');
+            apiFetch<MemoryPlateauResponse>('/solo/memory-boards', { method: 'POST' });
 
         try {
             let data: MemoryPlateauResponse | null = null;
             try {
                 data = await fetchPlateau();
             } catch {
-                // L'IA peut être lente/en pause : une seconde tentative
-                // avant de retomber sur le plateau de secours.
                 await new Promise((r) => setTimeout(r, 1500));
                 data = await fetchPlateau().catch(() => null);
             }
             if (!isLatest()) return null;
-            // 8 paires minimum : le backend exige 8 paires retournées
-            // pour valider la forêt — un plateau plus petit ne pourrait
-            // jamais faire gagner la partie.
             const pairs = Array.isArray(data?.paires) && data.paires.length >= 8 ? data.paires : FALLBACK_PAIRS;
             setTheme(data?.theme || 'Forêt des savoirs');
             setDeck(buildDeck(pairs));
@@ -128,8 +120,6 @@ export function MemoryPage() {
         }
     };
 
-    // « Nouveau plateau » / « Rejouer » : nouvelle partie complète —
-    // chrono, essais et paires repartent à zéro.
     const loadPlateau = async () => {
         const seq = ++loadSeq.current;
         const isLatest = () => seq === loadSeq.current;
@@ -146,16 +136,12 @@ export function MemoryPage() {
         setLoadingPlateau(true);
         try {
             const timeLimit = await fetchNewDeck(isLatest);
-            // Nouvelle partie : la durée totale vient du serveur
-            // (challenge.timeLimit, réglable par l'admin).
             if (timeLimit != null && isLatest()) setTimeLeft(timeLimit);
         } finally {
             if (isLatest()) setLoadingPlateau(false);
         }
     };
 
-    // Plateau RÉSOLU : on enchaîne sur le suivant SANS toucher au chrono
-    // ni aux compteurs — la partie se termine uniquement à 0 s.
     const loadNextPlateau = async () => {
         const seq = ++loadSeq.current;
         const isLatest = () => seq === loadSeq.current;
@@ -178,9 +164,6 @@ export function MemoryPage() {
             prevZoneStatus.current = 'LOCKED';
             return;
         }
-        // Un seul chargement automatique : le StrictMode monte l'effet
-        // deux fois en dev — sans ce garde, deux plateaux IA différents
-        // s'affichaient et le second écrasait le premier en pleine partie.
         const doitCharger = !hasLoaded.current || prevZoneStatus.current === 'LOCKED';
         prevZoneStatus.current = zoneStatus;
         if (doitCharger) {
@@ -206,8 +189,6 @@ export function MemoryPage() {
         return () => window.clearInterval(timer);
     }, [isGuest, finished]);
 
-    // Temps écoulé : la partie compte quand même — on enregistre le score
-    // partiel (avant, un timeout ne créait aucune tentative).
     useEffect(() => {
         if (!finished || isGuest || submittedRef.current) return;
         submittedRef.current = true;
@@ -215,17 +196,13 @@ export function MemoryPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [finished]);
 
-    // Le plateau ne change JAMAIS tout seul : uniquement via les boutons
-    // « Nouveau plateau » / « Rejouer », ou automatiquement quand le
-    // plateau est entièrement résolu (chrono conservé).
-
     const totalPairs = deck.length / 2;
 
     const submitScore = async (finalAttempts: number, finalSeconds: number, matchedCount: number) => {
         if (isGuest) return;
         setSubmitting(true);
         try {
-            const res = await apiFetch<{ score?: number; xpEarned?: number; passed?: boolean }>('/solo/memory/submit', {
+            const res = await apiFetch<{ score?: number; xpEarned?: number; passed?: boolean }>('/solo/memory-results', {
                 method: 'POST',
                 body: JSON.stringify({
                     attempts: Math.max(6, finalAttempts),
@@ -267,8 +244,6 @@ export function MemoryPage() {
                 setFlipped([]);
 
                 if (nextMatched.length === totalPairs) {
-                    // Plateau résolu : on cumule les paires et on enchaîne
-                    // sur le plateau suivant — la partie finit à 0 s.
                     accMatchedRef.current += totalPairs;
                     toast.success(`Plateau ${plateauNum} réussi — plateau suivant !`);
                     loadNextPlateau();
@@ -392,7 +367,7 @@ export function MemoryPage() {
                             <button type="button" className="mc-btn" onClick={loadPlateau} disabled={loadingPlateau}>
                                 {loadingPlateau ? 'Chargement…' : 'Rejouer'}
                             </button>
-                            {/* Niveau suivant : Laboratoire Objets Cachés & Puzzle (uniquement si réussi) */}
+                            {}
                             {serverResult?.passed && (
                                 <Link to="/solo/enigmes" className="mc-btn" style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
                                     Niveau suivant : Laboratoire

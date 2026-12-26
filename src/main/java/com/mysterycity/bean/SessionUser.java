@@ -4,29 +4,8 @@ import com.mysterycity.entity.User;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
-/**
- * ============================================================================
- * SessionUser — DTO Serializable de l'utilisateur connecté en session HTTP.
- * ============================================================================
- * L'entité JPA {@link User} ne peut PAS être stockée dans la session :
- *   - ses collections lazy (progressions, attempts, ...) ne sont pas
- *     sérialisables => NotSerializableException en cluster/passivation ;
- *   - elle exposerait le hash du mot de passe à tout le monde qui lit
- *     l'attribut de session.
- *
- * Ce DTO ne contient QUE des champs scalaires sûrs (pas de password,
- * providerId, googleId, facebookId). Il est Serializable => compatible
- * avec le clustering de sessions WildFly/Infinispan (web.xml <distributable/>)
- * et la réplication de session entre nœuds.
- *
- * Les getters portent les MÊMES noms que ceux de User pour que les JSP
- * (${sessionScope.loggedUser.username}, ${user.rankTitle}, ...) et le code
- * existant continuent de fonctionner sans modification.
- * ============================================================================
- */
 public class SessionUser implements Serializable {
 
-    /** Nom de l'attribut de session HTTP contenant l'utilisateur connecté. */
     public static final String SESSION_ATTRIBUTE = "loggedUser";
 
     private static final long serialVersionUID = 1L;
@@ -50,7 +29,7 @@ public class SessionUser implements Serializable {
 
     public SessionUser() { }
 
-    /** Copie les champs scalaires sûrs d'une entité User managée/détachée. */
+    // Depuis entité User
     public static SessionUser from(User u) {
         if (u == null) return null;
         SessionUser s = new SessionUser();
@@ -73,12 +52,7 @@ public class SessionUser implements Serializable {
         return s;
     }
 
-    /**
-     * Reconstruit une coquille User transitoire (non persistée) pour les
-     * appelants historiques qui attendent une entité User. Tous les services
-     * n'utilisent que getId() et rechargent l'entité managée en base — la
-     * coquille ne doit JAMAIS être re-persistée ni remise en session.
-     */
+    // Vers entité User
     public User toUser() {
         User u = new User();
         u.setId(id);
@@ -100,31 +74,46 @@ public class SessionUser implements Serializable {
         return u;
     }
 
-    // --- Getters (mêmes noms que User pour compatibilité JSP/EL) ---
+    // --- Getters---
 
     public Long getId() { return id; }
+    // Retourne pseudo
     public String getUsername() { return username; }
+    // Retourne email
     public String getEmail() { return email; }
+    // Retourne rôle
     public User.UserRole getRole() { return role; }
+    // Retourne actifs
     public Boolean getActive() { return active; }
+    // Retourne total XP
     public Integer getTotalXp() { return totalXp; }
+    // Retourne niveau
     public Integer getLevel() { return level; }
+    // Retourne fournisseur
     public String getProvider() { return provider; }
+    // Retourne clair mode
     public Boolean getLightMode() { return lightMode; }
+    // Retourne créé à
     public LocalDateTime getCreatedAt() { return createdAt; }
+    // Retourne dernier connexion
     public LocalDateTime getLastLogin() { return lastLogin; }
+    // Retourne terminé défis
     public Integer getCompletedChallenges() { return completedChallenges; }
+    // Retourne total tentatives
     public Integer getTotalAttempts() { return totalAttempts; }
+    // Retourne bonnes réponses
     public Integer getCorrectAnswers() { return correctAnswers; }
+    // Retourne courant série
     public Integer getCurrentStreak() { return currentStreak; }
+    // Retourne max série
     public Integer getMaxStreak() { return maxStreak; }
 
-    /** Même règle que User.isAdmin() — utilisé par les JSP (${user.admin}). */
+    // Est admin
     public boolean isAdmin() {
         return role == User.UserRole.ADMIN;
     }
 
-    /** Même calcul que User.getRankTitle() — titre dérivé du niveau. */
+    // Titre du rang
     public String getRankTitle() {
         if (isAdmin()) return "Grand Archiviste";
         return switch (level != null ? level : 1) {
@@ -136,3 +125,4 @@ public class SessionUser implements Serializable {
         };
     }
 }
+

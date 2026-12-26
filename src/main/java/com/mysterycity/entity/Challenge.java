@@ -7,10 +7,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Entité représentant un défi/mini-jeu dans Mystery City.
- * Types: QUIZ, MEMORY, ENIGME (niveau 1 solo)
- */
 @Entity
 @Table(name = "challenges")
 @NamedQueries({
@@ -71,13 +67,11 @@ public class Challenge {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // Relations (non sérialisées : évite les fuites et le lazy-loading hors tx)
+    // Relations non sérialisées
     @jakarta.json.bind.annotation.JsonbTransient
     @OneToMany(mappedBy = "challenge", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Question> questions = new ArrayList<>();
 
-    // Enum pour les types de défis — porte les métadonnées d'affichage
-    // utilisées par les JSP via EL (${challenge.type.gameUrl}, etc.)
     public enum ChallengeType {
         QUIZ("Quiz du Savoir", "bg_library_quiz.jpg", "quiz"),
         MEMORY("Memory des Runes", "bg_forest_memory.jpg", "memory"),
@@ -96,13 +90,14 @@ public class Challenge {
             this.gameUrl = gameUrl;
         }
 
+        // Retourne sous-mode libellé
         public String getSubmodeLabel() { return submodeLabel; }
+        // Retourne banner image
         public String getBannerImage() { return bannerImage; }
+        // Retourne jeu URL
         public String getGameUrl() { return gameUrl; }
     }
 
-    // Difficulté dérivée du niveau (1-2 facile, 3 moyen, 4-5 difficile)
-    // pour l'affichage JSP (${challenge.difficulty.label})
     public enum Difficulty {
         FACILE("Facile"),
         MOYENNE("Moyen"),
@@ -114,12 +109,11 @@ public class Challenge {
             this.label = label;
         }
 
+        // Retourne libellé
         public String getLabel() { return label; }
     }
 
-    /**
-     * Difficulté calculée depuis le niveau du défi — non persistée.
-     */
+    // Retourne difficulté
     public Difficulty getDifficulty() {
         int l = level != null ? level : 1;
         if (l <= 2) return Difficulty.FACILE;
@@ -141,21 +135,18 @@ public class Challenge {
         this.level = level;
     }
 
-    /**
-     * Active ou désactive ce défi.
-     */
+    // Définit actifs
     public void setActive(Boolean active) {
         this.active = active;
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Vérifie si le défi est disponible pour le nombre de joueurs spécifié.
-     */
+    // Indique si disponible pour joueurs
     public boolean isAvailableForPlayers(int playerCount) {
         return playerCount >= minPlayers && playerCount <= maxPlayers;
     }
 
+    // Avant mise à jour
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
@@ -166,130 +157,162 @@ public class Challenge {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne titre
     public String getTitle() {
         return title;
     }
 
+    // Définit titre
     public void setTitle(String title) {
         this.title = title;
     }
 
+    // Retourne description
     public String getDescription() {
         return description;
     }
 
+    // Définit description
     public void setDescription(String description) {
         this.description = description;
     }
 
+    // Retourne type
     public ChallengeType getType() {
         return type;
     }
 
+    // Définit type
     public void setType(ChallengeType type) {
         this.type = type;
     }
 
+    // Retourne lieu
     public Progression.Location getLocation() {
         return location;
     }
 
+    // Définit lieu
     public void setLocation(Progression.Location location) {
         this.location = location;
     }
 
+    // Retourne niveau
     public Integer getLevel() {
         return level;
     }
 
+    // Définit niveau
     public void setLevel(Integer level) {
         this.level = level;
     }
 
+    // Retourne XP récompense
     public Integer getXpReward() {
         return xpReward;
     }
 
+    // Définit XP récompense
     public void setXpReward(Integer xpReward) {
         this.xpReward = xpReward;
     }
 
+    // Retourne de réussite score
     public Integer getPassingScore() {
         return passingScore;
     }
 
+    // Définit de réussite score
     public void setPassingScore(Integer passingScore) {
         this.passingScore = passingScore;
     }
 
+    // Retourne temps limite
     public Integer getTimeLimit() {
         return timeLimit;
     }
 
+    // Définit temps limite
     public void setTimeLimit(Integer timeLimit) {
         this.timeLimit = timeLimit;
     }
 
+    // Retourne min joueurs
     public Integer getMinPlayers() {
         return minPlayers;
     }
 
+    // Définit min joueurs
     public void setMinPlayers(Integer minPlayers) {
         this.minPlayers = minPlayers;
     }
 
+    // Retourne max joueurs
     public Integer getMaxPlayers() {
         return maxPlayers;
     }
 
+    // Définit max joueurs
     public void setMaxPlayers(Integer maxPlayers) {
         this.maxPlayers = maxPlayers;
     }
 
+    // Retourne tri ordre
     public Integer getSortOrder() {
         return sortOrder;
     }
 
+    // Définit tri ordre
     public void setSortOrder(Integer sortOrder) {
         this.sortOrder = sortOrder;
     }
 
+    // Retourne actifs
     public Boolean getActive() {
         return active;
     }
 
+    // Indique si actifs
     public boolean isActive() {
         return active != null && active;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    // Retourne questions
     public List<Question> getQuestions() {
         return questions;
     }
 
+    // Définit questions
     public void setQuestions(List<Question> questions) {
         this.questions = questions;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "Challenge{" +
@@ -302,3 +325,4 @@ public class Challenge {
                 '}';
     }
 }
+

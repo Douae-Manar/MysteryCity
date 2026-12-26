@@ -5,14 +5,10 @@ import jakarta.ws.rs.core.Application;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Classe d'application JAX-RS qui configure les endpoints REST.
- * @ApplicationPath définit le chemin de base pour toutes les API REST.
- * Toutes les API seront accessibles sous /api/*
- */
 @ApplicationPath("/api")
 public class JaxRsApplication extends Application {
 
+    // Retourne classes
     @Override
     public Set<Class<?>> getClasses() {
         Set<Class<?>> classes = new HashSet<>();
@@ -37,3 +33,4 @@ public class JaxRsApplication extends Application {
         return classes;
     }
 }
+

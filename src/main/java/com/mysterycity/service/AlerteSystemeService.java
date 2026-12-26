@@ -12,15 +12,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * Alerte les administrateurs quand le système détecte un problème :
- * erreur REST 500, tâche planifiée en échec, etc.
- *
- * Anti-spam : une alerte par type et par jour maximum (la date est
- * mémorisée en paramètre de jeu, comme les alertes santé existantes).
- * Le seuil évite de notifier pour une erreur isolée — il faut
- * {@value #SEUIL_ERREURS} occurrences du même type pour alerter.
- */
 @ApplicationScoped
 public class AlerteSystemeService {
 
@@ -36,17 +27,9 @@ public class AlerteSystemeService {
     @Inject
     private ParametreJeuDAO parametreJeuDAO;
 
-    /** Compteur d'erreurs par type depuis le démarrage du serveur. */
     private final Map<String, AtomicInteger> compteurs = new ConcurrentHashMap<>();
 
-    /**
-     * Signale une erreur système. Au seuil atteint, notifie tous les
-     * admins actifs — une seule fois par jour pour ce type d'erreur.
-     * Ne lève jamais d'exception : l'alerte ne doit pas casser l'app.
-     *
-     * @param type   catégorie courte (ex. "api_500", "maintenance")
-     * @param detail description lisible pour l'admin
-     */
+    // Signale une erreur
     public void signalerErreur(String type, String detail) {
         try {
             int occurrences = compteurs
@@ -65,8 +48,6 @@ public class AlerteSystemeService {
             for (User u : userDAO.findAll()) {
                 if (u.getRole() == User.UserRole.ADMIN
                         && Boolean.TRUE.equals(u.getActive())) {
-                    // SYSTEM : findActive() les inclut dans l'onglet
-                    // Annonces de l'admin avec le badge « Système ».
                     notificationService.notifySystem(u, titre, message, "/admin");
                 }
             }

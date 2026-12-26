@@ -26,8 +26,6 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
         ...(init.headers as Record<string, string> | undefined),
     };
 
-    // Le backend exige application/json (@Consumes) — un POST/PUT/PATCH
-    // sans corps renverrait 415. On envoie un objet vide par défaut.
     const method = (init.method ?? 'GET').toUpperCase();
     const hasBody = init.body != null;
     const effectiveInit: RequestInit = { ...init };

@@ -7,10 +7,6 @@ import jakarta.persistence.NoResultException;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * DAO pour l'entité GameSession.
- * Gère les opérations de persistance pour les sessions de jeu collectives.
- */
 @ApplicationScoped
 @jakarta.transaction.Transactional
 public class GameSessionDAO extends GenericDAO<GameSession> {
@@ -19,30 +15,17 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
         super(GameSession.class);
     }
 
-    /**
-     * Trouve une session par son ID.
-     * @param id L'ID de la session
-     * @return Optional contenant la session si trouvée
-     */
+    // Recherche par ID
     public Optional<GameSession> findById(Long id) {
         return Optional.ofNullable(em.find(GameSession.class, id));
     }
 
-    /**
-     * Trouve une session avec verrou pessimiste — transitions de phases
-     * du moteur (TB-04) : une seule transition à la fois.
-     * @param id L'ID de la session
-     * @return Optional contenant la session verrouillée
-     */
+    // Verrouille la session
     public Optional<GameSession> findByIdForUpdate(Long id) {
         return Optional.ofNullable(em.find(GameSession.class, id, LockModeType.PESSIMISTIC_WRITE));
     }
 
-    /**
-     * Trouve une session par son code unique.
-     * @param sessionCode Le code de la session
-     * @return Optional contenant la session si trouvée
-     */
+    // Recherche par session code
     public Optional<GameSession> findBySessionCode(String sessionCode) {
         try {
             GameSession session = em.createQuery(
@@ -55,34 +38,21 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
         }
     }
 
-    /**
-     * Trouve toutes les sessions d'un type spécifique.
-     * @param gameType Le type de jeu
-     * @return Liste des sessions de ce type
-     */
+    // Recherche par type
     public List<GameSession> findByType(GameSession.GameType gameType) {
         return em.createNamedQuery("GameSession.findByType", GameSession.class)
                 .setParameter("gameType", gameType)
                 .getResultList();
     }
 
-    /**
-     * Trouve toutes les sessions créées par un utilisateur.
-     * @param creatorId L'ID du créateur
-     * @return Liste des sessions créées par cet utilisateur
-     */
+    // Recherche par créateur
     public List<GameSession> findByCreator(Long creatorId) {
         return em.createNamedQuery("GameSession.findByCreator", GameSession.class)
                 .setParameter("creatorId", creatorId)
                 .getResultList();
     }
 
-    /**
-     * Vérifie si un joueur a participé à une session terminée d'un type de jeu.
-     * @param playerId L'ID du joueur (User)
-     * @param gameType Le type de jeu
-     * @return true si une session COMPLETED/FINISHED existe
-     */
+    // Session déjà complétée
     public boolean hasCompletedSession(Long playerId, GameSession.GameType gameType) {
         Long count = em.createQuery(
                 "SELECT COUNT(gs) FROM GameSession gs JOIN gs.players p " +
@@ -94,11 +64,7 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
         return count != null && count > 0;
     }
 
-    /**
-     * Trouve les rooms en lobby expirées (créées avant la limite — TB-01, 30 min).
-     * @param limite Date limite de création
-     * @return Sessions LOBBY/WAITING trop anciennes
-     */
+    // Lobbies expirés
     public List<GameSession> findExpiredLobbies(java.time.LocalDateTime limite) {
         return em.createQuery(
                 "SELECT gs FROM GameSession gs WHERE gs.status IN ('LOBBY', 'WAITING') " +
@@ -107,22 +73,14 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
                 .getResultList();
     }
 
-    /**
-     * Tous les salons en attente de démarrage (LOBBY/WAITING) — utilisés par
-     * le lanceur automatique qui démarre la partie dès que le quota est atteint.
-     * @return Sessions LOBBY/WAITING
-     */
+    // Lobbies en attente
     public List<GameSession> findLobbiesEnAttente() {
         return em.createQuery(
                 "SELECT gs FROM GameSession gs WHERE gs.status IN ('LOBBY', 'WAITING')",
                 GameSession.class).getResultList();
     }
 
-    /**
-     * Trouve les parties terminées avant la limite (fermeture auto après 10 min — TB-11).
-     * @param limite Date limite de fin
-     * @return Sessions FINISHED trop anciennes
-     */
+    // Finies avant date
     public List<GameSession> findFinishedBefore(java.time.LocalDateTime limite) {
         return em.createQuery(
                 "SELECT gs FROM GameSession gs WHERE gs.status = 'FINISHED' " +
@@ -131,30 +89,21 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
                 .getResultList();
     }
 
-    /**
-     * Trouve les parties encore RUNNING au démarrage du serveur (TB-10 :
-     * une partie interrompue par un redémarrage est annulée).
-     * @return Sessions RUNNING/IN_PROGRESS
-     */
+    // Parties en cours
     public List<GameSession> findRunningSessions() {
         return em.createQuery(
                 "SELECT gs FROM GameSession gs WHERE gs.status IN ('RUNNING', 'IN_PROGRESS')",
                 GameSession.class).getResultList();
     }
 
-    /**
-     * Compte les sessions créées depuis une date (stats admin — BK-20).
-     */
+    // Parties créées depuis
     public long countCreatedSince(java.time.LocalDateTime debut) {
         return em.createQuery(
                 "SELECT COUNT(gs) FROM GameSession gs WHERE gs.createdAt >= :debut", Long.class)
                 .setParameter("debut", debut).getSingleResult();
     }
 
-    /**
-     * Compte les parties terminées depuis une date avec un résultat donné
-     * (ex. "ESCAPED", "INNOCENTS_WIN", "TRAITORS_WIN").
-     */
+    // Résultats depuis date
     public long countResultSince(String gameResult, java.time.LocalDateTime debut) {
         return em.createQuery(
                 "SELECT COUNT(gs) FROM GameSession gs WHERE gs.gameResult = :resultat " +
@@ -163,12 +112,7 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
                 .setParameter("debut", debut).getSingleResult();
     }
 
-    /**
-     * Sessions TERMINÉES auxquelles le joueur a participé (pas seulement
-     * celles qu'il a créées — un joueur peut gagner dans la room d'un autre).
-     * @param playerId L'ID du joueur (User)
-     * @return Parties FINISHED/COMPLETED avec ce joueur parmi les SessionPlayer
-     */
+    // Parties finies du joueur
     public List<GameSession> findFinishedByPlayer(Long playerId) {
         return em.createQuery(
                 "SELECT DISTINCT gs FROM GameSession gs JOIN gs.players p " +
@@ -178,10 +122,7 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
                 .getResultList();
     }
 
-    /**
-     * Parties terminées aujourd'hui où le joueur a réellement gagné de l'XP
-     * (SessionPlayer.xpEarned > 0) — pour la limite quotidienne D.8.
-     */
+    // Sessions XP du jour
     public long countXpSessionsByPlayerSince(Long playerId, java.time.LocalDateTime debut) {
         Long count = em.createQuery(
                 "SELECT COUNT(DISTINCT gs) FROM GameSession gs JOIN gs.players p " +
@@ -195,9 +136,7 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
         return count != null ? count : 0;
     }
 
-    /**
-     * Stats par type de jeu : [gameType, totalSessions, sessionsTerminees].
-     */
+    // Stats par type de jeu
     public List<Object[]> statsParType() {
         return em.createQuery(
                 "SELECT gs.gameType, COUNT(gs), " +
@@ -205,10 +144,7 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
                 "FROM GameSession gs GROUP BY gs.gameType", Object[].class).getResultList();
     }
 
-    /**
-     * Joueurs humains uniques par type de jeu : [gameType, nbJoueursUniques].
-     * Les bots (player NULL) et les comptes supprimés ne comptent pas.
-     */
+    // Joueurs uniques par type
     public List<Object[]> joueursUniquesParType() {
         return em.createQuery(
                 "SELECT gs.gameType, COUNT(DISTINCT p.player.id) FROM GameSession gs " +
@@ -217,14 +153,10 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
                 Object[].class).getResultList();
     }
 
-    /**
-     * Trouve une session active pour un joueur spécifique.
-     * @param playerId L'ID du joueur
-     * @return Optional contenant la session si trouvée
-     */
+    // Session active du joueur
     public Optional<GameSession> findActiveSessionByPlayer(Long playerId) {
         try {
-            // Seuls les joueurs encore dans la partie comptent (pas LEFT/REPLACED_BY_BOT)
+            // Joueurs encore en partie
             List<GameSession> resultats = em.createQuery(
                     "SELECT gs FROM GameSession gs JOIN gs.players p " +
                     "WHERE p.player.id = :playerId " +
@@ -240,3 +172,4 @@ public class GameSessionDAO extends GenericDAO<GameSession> {
         }
     }
 }
+

@@ -10,18 +10,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
-/**
- * Filtre de sécurité pour les endpoints admin.
- * Vérifie que l'utilisateur connecté a le rôle ADMIN en session
- * (rôle stocké dans UtilisateurSession, vérifié à chaque requête /api/admin/*).
- */
 @WebFilter(urlPatterns = "/api/admin/*")
 public class AdminSecurityFilter implements Filter {
 
+    // Initialise
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
     }
 
+    // Vérifie droit admin
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
@@ -36,9 +33,6 @@ public class AdminSecurityFilter implements Filter {
             httpResponse.getWriter().write("{\"error\": \"Non authentifié\"}");
             return;
         }
-        // Le rôle est revérifié en base à chaque requête : un admin rétrogradé
-        // ou désactivé perd l'accès immédiatement (le bean de session garde
-        // le rôle capturé au login — trop périssable pour de l'autorisation).
         if (!estAdminEnBase(session)) {
             httpResponse.setStatus(HttpServletResponse.SC_FORBIDDEN);
             httpResponse.setContentType("application/json");
@@ -48,6 +42,7 @@ public class AdminSecurityFilter implements Filter {
         chain.doFilter(request, response);
     }
 
+    // Session utilisateur
     private UtilisateurSession sessionUtilisateur() {
         try {
             return CDI.current().select(UtilisateurSession.class).get();
@@ -56,7 +51,7 @@ public class AdminSecurityFilter implements Filter {
         }
     }
 
-    /** Rôle ADMIN revérifié en base (actif + rôle courant, pas celui du login). */
+    // Admin en base
     private boolean estAdminEnBase(UtilisateurSession session) {
         try {
             Long id = session.getIdUtilisateur();
@@ -70,6 +65,7 @@ public class AdminSecurityFilter implements Filter {
         }
     }
 
+    // Détruit
     @Override
     public void destroy() {
     }

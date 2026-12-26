@@ -3,11 +3,6 @@ package com.mysterycity.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-/**
- * Jeton de réinitialisation de mot de passe (comptes locaux uniquement).
- * Seul le hash SHA-256 du jeton est stocké : une fuite de BDD ne permet
- * pas de rejouer les liens. Usage unique, expire après 30 minutes.
- */
 @Entity
 @Table(name = "password_reset_tokens")
 public class PasswordResetToken {
@@ -22,7 +17,6 @@ public class PasswordResetToken {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    /** Hash SHA-256 du jeton envoyé par email — jamais le jeton en clair. */
     @Column(nullable = false, length = 64)
     private String tokenHash;
 
@@ -44,21 +38,32 @@ public class PasswordResetToken {
                 .plusMinutes(DUREE_VALIDITE_MINUTES);
     }
 
-    /** Vrai si le jeton est encore utilisable (non utilisé, non expiré). */
+    // Jeton valide
     public boolean estValide() {
         return !Boolean.TRUE.equals(used) && LocalDateTime.now().isBefore(expiresAt);
     }
 
     // Getters et Setters
     public Long getId() { return id; }
+    // Définit ID
     public void setId(Long id) { this.id = id; }
+    // Retourne utilisateur
     public User getUser() { return user; }
+    // Définit utilisateur
     public void setUser(User user) { this.user = user; }
+    // Retourne jeton hachage
     public String getTokenHash() { return tokenHash; }
+    // Définit jeton hachage
     public void setTokenHash(String tokenHash) { this.tokenHash = tokenHash; }
+    // Retourne expire à
     public LocalDateTime getExpiresAt() { return expiresAt; }
+    // Définit expire à
     public void setExpiresAt(LocalDateTime expiresAt) { this.expiresAt = expiresAt; }
+    // Retourne utilisé
     public Boolean getUsed() { return used; }
+    // Définit utilisé
     public void setUsed(Boolean used) { this.used = used; }
+    // Retourne créé à
     public LocalDateTime getCreatedAt() { return createdAt; }
 }
+

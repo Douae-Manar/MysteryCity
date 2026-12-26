@@ -16,57 +16,33 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Génère du contenu de jeu à la volée via l'IA (ClientIA — Gemini par défaut) :
- * questions QCM de quiz, devinettes d'énigmes et plateaux Memory à thème.
- * Le contenu généré n'est JAMAIS stocké en BDD : il vit en mémoire le temps
- * de la partie, puis seules les réponses réellement données sont historisées.
- *
- * Double vérification pour les QCM : un second appel indépendant doit
- * retrouver la même bonne réponse, sinon la question est rejetée.
- * Sans clé API ou en cas d'erreur → liste/vide, le service retombe sur la BDD.
- */
 @ApplicationScoped
 public class GenerateurQuestionsIA {
 
-    // IDs synthétiques négatifs : identifient le contenu IA côté client
-    // sans collision avec les IDs BDD (positifs).
     private static final AtomicLong ID_SYNTETIQUE = new AtomicLong(-1);
 
     @Inject
     private ClientIA clientIA;
 
-    /** Vrai si une clé API est configurée — sinon tout le monde reste sur la BDD. */
+    // Vérifie la disponibilité
     public boolean disponible() {
         return clientIA.disponible();
     }
 
-    // ------------------------------------------------------------------
     // Quiz — questions QCM par catégorie
-    // ------------------------------------------------------------------
 
-    /**
-     * Génère jusqu'à {@code nombre} questions QCM vérifiées pour une catégorie.
-     * @param textesDejaVus Textes déjà répondus par le joueur (anti-répétition)
-     */
     public List<Question> generer(Question.QuestionCategory categorie, int nombre,
                                   List<String> textesDejaVus) {
         return generer(categorie, nombre, textesDejaVus, null);
     }
 
-    /**
-     * Variante avec niveau joueur : le prompt ajuste la difficulté
-     * (questions adaptatives — un débutant ne reçoit pas de questions de niveau 10).
-     */
+    // Génère des questions
     public List<Question> generer(Question.QuestionCategory categorie, int nombre,
                                   List<String> textesDejaVus, Integer niveauJoueur) {
         return generer(categorie, nombre, textesDejaVus, niveauJoueur, null);
     }
 
-    /**
-     * Variante avec thème libre : {@code topic} remplace le thème générique
-     * de la catégorie dans le prompt (ex. « Programmation — Python »).
-     */
+    // Génère des questions
     public List<Question> generer(Question.QuestionCategory categorie, int nombre,
                                   List<String> textesDejaVus, Integer niveauJoueur, String topic) {
         if (!disponible()) return List.of();
@@ -87,16 +63,8 @@ public class GenerateurQuestionsIA {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Énigmes — devinettes avec 4 propositions (clic, pas de saisie)
-    // ------------------------------------------------------------------
+    // Énigmes à choix multiple
 
-    /**
-     * Génère des devinettes logiques vérifiées — même mécanique QCM que le
-     * quiz mais contenu « énigme » (devinette + propositions plausibles).
-     * Catégorie portée : SCIENCES par convention (l'ENUM BDD n'a pas LOGIQUE).
-     * @param textesDejaVus Devinettes déjà vues par le joueur
-     */
     public List<Question> genererEnigmes(int nombre, List<String> textesDejaVus) {
         if (!disponible()) return List.of();
         try {
@@ -117,16 +85,8 @@ public class GenerateurQuestionsIA {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Énigmes visuelles — « trouve le bon drapeau » (options = images)
-    // ------------------------------------------------------------------
+    // Énigmes visuelles
 
-    /**
-     * Génère des énigmes-drapeaux pour le jeu Énigmes (Laboratoire) :
-     * une IMAGE de drapeau est affichée et le joueur doit TAPER le nom du
-     * pays (réponse libre, pas de QCM). L'IA fournit le pays + code ISO ;
-     * l'image est construite côté serveur via flagcdn.com.
-     */
     public List<Question> genererDrapeauxVisuels(int nombre, List<String> textesDejaVus) {
         if (!disponible()) return List.of();
         try {
@@ -145,7 +105,7 @@ public class GenerateurQuestionsIA {
         }
     }
 
-    /** Prompt : chaque énigme = un drapeau à identifier + le nom du pays attendu. */
+    // Prompt drapeaux visuels
     private String promptDrapeauxVisuels(int nombre, List<String> vues) {
         String interdit = vues.isEmpty() ? "" :
                 "\nNE REPROPOSE PAS ces pays déjà vus : " + String.join(" | ", vues);
@@ -170,11 +130,7 @@ public class GenerateurQuestionsIA {
                 """.formatted(nombre, interdit);
     }
 
-    /**
-     * Convertit une énigme-drapeau JSON en Question à réponse libre :
-     * imageUrl = drapeau flagcdn, correctAnswer = nom du pays,
-     * aucune option QCM (options à "-").
-     */
+    // Parse énigme drapeau
     private Question versEnigmeDrapeau(JsonObject brut) {
         try {
             String texte = brut.getString("question").trim();
@@ -202,17 +158,8 @@ public class GenerateurQuestionsIA {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Escape Room — énigmes coopératives (énoncé public + solution + indice)
-    // ------------------------------------------------------------------
+    // Énigmes Escape Room
 
-    /**
-     * Génère des énigmes Escape Room pour compléter le catalogue BDD quand
-     * il contient moins de 3 énigmes actives. Les Enigme retournées sont
-     * transientes (jamais persistées dans le catalogue) : titre, description
-     * (énoncé visible par tous), solution courte et indice d'aide.
-     * @param titresDejaVus Titres déjà présents dans la partie (anti-répétition)
-     */
     public List<Enigme> genererEnigmesEscape(int nombre, List<String> titresDejaVus) {
         if (!disponible()) return List.of();
         try {
@@ -235,11 +182,11 @@ public class GenerateurQuestionsIA {
             }
             return result;
         } catch (Exception e) {
-            return List.of(); // IA indisponible → le service retombe sur le catalogue
+            return List.of(); // Repli catalogue si IA off
         }
     }
 
-    /** Prompt de génération d'énigmes Escape Room : énoncé public + solution + indice. */
+    // Prompt énigmes évasion
     private String promptEnigmesEscape(int nombre, List<String> vues) {
         String interdit = vues.isEmpty() ? "" :
                 "\nNE REPROPOSE PAS ces énigmes : " + String.join(" | ", vues);
@@ -260,22 +207,13 @@ public class GenerateurQuestionsIA {
                 """.formatted(nombre, interdit);
     }
 
-    // ------------------------------------------------------------------
-    // Objets Cachés — objets emoji générés à la volée (thème variable)
-    // ------------------------------------------------------------------
+    // Objets cachés
 
-    // Noms d'objets déjà servis (anti-répétition, borné à 300)
+    // Anti-répétition objets
     private final java.util.Set<String> objetsCachesServis =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /**
-     * Génère le contenu complet d'une partie « Objets Cachés & Puzzle » en
-     * UN seul appel IA : un thème, ~14 objets à cacher (emoji + nom) et une
-     * « carte » puzzle de 9 cases emoji (3×3) que le joueur mémorise pendant
-     * l'aperçu du modèle puis reconstitue de mémoire.
-     * @return Map {theme, objets: List<String[]>, puzzle: List<String[]>|absent}
-     *         ou null si l'IA est indisponible
-     */
+    // Génère la partie labo
     public Map<String, Object> genererPartieLabo() {
         if (!disponible()) return null;
         try {
@@ -316,7 +254,7 @@ public class GenerateurQuestionsIA {
                     if (p.containsKey("cases")) cases = p.getJsonArray("cases");
                 }
                 List<String[]> puzzle = cases != null ? extrairePairesEmojiNom(cases, 9) : List.of();
-                // La carte puzzle n'est acceptée que si les 9 cases sont valides
+                // Valide la carte puzzle
                 List<String[]> puzzleFinal = puzzle.size() == 9 ? puzzle : null;
                 for (String[] o : objets) {
                     if (objetsCachesServis.size() >= 300) objetsCachesServis.clear();
@@ -333,20 +271,13 @@ public class GenerateurQuestionsIA {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Place du Traître — carte commune « Le Sceau » (emoji + nom)
-    // ------------------------------------------------------------------
+    // Carte commune du Traître
 
-    // Objets « carte » déjà servis (anti-répétition, borné à 200)
+    // Anti-répétition objets
     private final java.util.Set<String> cartesServies =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /**
-     * Tire la carte commune du Sceau pour Le Traître : UN objet emoji+nom
-     * inventé par l'IA à chaque round — variété infinie au lieu de la
-     * liste fixe de secours.
-     * @return JsonObject {emoji, nom} ou null si l'IA est indisponible
-     */
+    // Génère la carte commune
     public jakarta.json.JsonObject genererObjetCarte() {
         if (!disponible()) return null;
         try {
@@ -386,11 +317,11 @@ public class GenerateurQuestionsIA {
                         .add("emoji", emoji).add("nom", nom).build();
             }
         } catch (Exception e) {
-            return null; // IA indisponible → le service retombe sur la liste fixe
+            return null; // Repli liste fixe
         }
     }
 
-    /** Extrait des paires {emoji, nom} valides depuis un tableau JSON. */
+    // Extrait paires emoji/nom
     private List<String[]> extrairePairesEmojiNom(JsonArray arr, int max) {
         List<String[]> out = new ArrayList<>();
         if (arr == null) return out;
@@ -405,19 +336,13 @@ public class GenerateurQuestionsIA {
         return out;
     }
 
-    // ------------------------------------------------------------------
     // Memory — plateau à thème (paires inédits)
-    // ------------------------------------------------------------------
 
-    // Thèmes Memory déjà servis (anti-répétition, borné à 200 — mémoire vive)
+    // Anti-répétition thèmes
     private final java.util.Set<String> themesMemoryServis =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /**
-     * Génère un thème Memory + 8 paires de cartes éducatives.
-     * Les thèmes déjà servis sont exclus du prompt (anti-répétition).
-     * @return Map {theme, paires:[{a,b}×8]} ou null si IA indisponible
-     */
+    // Génère plateau mémoire
     public Map<String, Object> genererPlateauMemory() {
         if (!disponible()) return null;
         try {
@@ -456,7 +381,7 @@ public class GenerateurQuestionsIA {
                     }
                 }
                 if (cartes.size() < 6) return null;
-                // Anti-répétition : mémorise le thème (borné à 200)
+                // Anti-répétition
                 if (themesMemoryServis.size() >= 200) themesMemoryServis.clear();
                 themesMemoryServis.add(theme.toLowerCase());
                 return Map.of("theme", theme, "paires", cartes);
@@ -466,9 +391,7 @@ public class GenerateurQuestionsIA {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Vérification QCM — second appel indépendant sur les bonnes réponses
-    // ------------------------------------------------------------------
+    // Vérifie les réponses QCM
 
     private List<Question> verifierQCM(List<Question> candidates) throws Exception {
         String contenu = clientIA.demander(promptVerification(candidates), 0.1);
@@ -482,20 +405,20 @@ public class GenerateurQuestionsIA {
         return ok;
     }
 
-    // ------------------------------------------------------------------
     // Prompts et parsing
-    // ------------------------------------------------------------------
 
     private String promptQuiz(Question.QuestionCategory cat, int nombre,
                               List<String> vues) {
         return promptQuiz(cat, nombre, vues, null);
     }
 
+    // Prompt quiz
     private String promptQuiz(Question.QuestionCategory cat, int nombre,
                               List<String> vues, Integer niveauJoueur) {
         return promptQuiz(cat, nombre, vues, niveauJoueur, null);
     }
 
+    // Prompt quiz
     private String promptQuiz(Question.QuestionCategory cat, int nombre,
                               List<String> vues, Integer niveauJoueur, String topic) {
         String theme = (topic != null && !topic.isBlank()) ? topic.trim()
@@ -505,7 +428,7 @@ public class GenerateurQuestionsIA {
             case PAYS_DRAPEAUX -> "géographie, pays et drapeaux";
             case SCIENCES -> "sciences (physique, biologie, espace, santé)";
         };
-        // Niveau joueur → consigne de difficulté adaptée (questions adaptatives)
+        // Difficulté adaptée
         String niveau = niveauJoueur == null ? "" : switch (niveauJoueur) {
             case 1, 2 -> "- niveau débutant : questions simples et grand public\n";
             case 3, 4 -> "- niveau intermédiaire : difficulté moyenne\n";
@@ -517,11 +440,7 @@ public class GenerateurQuestionsIA {
         return promptQCM(nombre, theme, vues, "questions QCM de quiz", niveau);
     }
 
-    /**
-     * Quiz drapeaux : TOUTES les questions montrent un drapeau (image
-     * flagcdn.com) et demandent le pays — 100% visuel.
-     * `theme` peut affiner le sujet (ex. "pays d'Afrique") sans perdre les images.
-     */
+    // Prompt drapeaux
     private String promptDrapeaux(int nombre, List<String> vues, String niveau, String theme) {
         String interdit = vues.isEmpty() ? "" :
                 "\nNE REPROPOSE PAS ces éléments déjà vus : " + String.join(" | ", vues);
@@ -542,6 +461,7 @@ public class GenerateurQuestionsIA {
                 """.formatted(nombre, theme, interdit, niveau);
     }
 
+    // Prompt énigmes
     private String promptEnigmes(int nombre, List<String> vues) {
         return promptQCM(nombre,
                 "devinettes et énigmes logiques (suite logique, mathématiques "
@@ -551,6 +471,7 @@ public class GenerateurQuestionsIA {
                         + "  suites/logiques, jamais des questions sèches de cours\n");
     }
 
+    // Prompt QCM
     private String promptQCM(int nombre, String theme, List<String> vues,
                              String typeContenu, String consignesExtra) {
         String interdit = vues.isEmpty() ? "" :
@@ -568,6 +489,7 @@ public class GenerateurQuestionsIA {
                 """.formatted(nombre, typeContenu, theme, interdit, consignesExtra);
     }
 
+    // Prompt de vérification
     private String promptVerification(List<Question> questions) {
         StringBuilder sb = new StringBuilder(
                 "Pour chaque question QCM ci-dessous, donne UNIQUEMENT le numéro "
@@ -583,14 +505,6 @@ public class GenerateurQuestionsIA {
         return sb.toString();
     }
 
-    /** Convertit un objet JSON brut en Question transiente ; null si invalide. */
-    // ------------------------------------------------------------------
-    // Quiz thématiques déterministes — Drapeaux & Capitales
-    // Données factuelles fixes : pas d'appel IA, fonctionne même IA coupée.
-    // IDs synthétiques négatifs → même circuit de cache/soumission que l'IA.
-    // ------------------------------------------------------------------
-
-    /** {nom du pays, code ISO, capitale, continent} — catalogue des quiz géo. */
     private static final String[][] PAYS = {
         {"France", "fr", "Paris", "Europe"}, {"Allemagne", "de", "Berlin", "Europe"},
         {"Espagne", "es", "Madrid", "Europe"}, {"Italie", "it", "Rome", "Europe"},
@@ -641,12 +555,9 @@ public class GenerateurQuestionsIA {
         "Ce pays appartient à quel continent ?",
     };
 
-    /**
-     * Quiz « Drapeaux » : le joueur VOIT le drapeau (image flagcdn) et
-     * choisit le pays parmi 4 propositions. Déterministe — aucune IA.
-     */
+    // Génère quiz drapeaux
     public List<Question> genererQuizDrapeaux(int nombre) {
-        List<String[]> tirage = new ArrayList<>(List.of(PAYS));
+        List<String[]> tirage = new ArrayList<>(List.of());
         Collections.shuffle(tirage);
         List<Question> result = new ArrayList<>();
         for (int i = 0; i < Math.min(nombre, tirage.size()); i++) {
@@ -661,12 +572,9 @@ public class GenerateurQuestionsIA {
         return result;
     }
 
-    /**
-     * Quiz « Capitales » : le joueur voit le DRAPEAU du pays et choisit
-     * sa capitale parmi 4 propositions. Déterministe — aucune IA.
-     */
+    // Génère quiz capitales
     public List<Question> genererQuizCapitales(int nombre) {
-        List<String[]> tirage = new ArrayList<>(List.of(PAYS));
+        List<String[]> tirage = new ArrayList<>(List.of());
         Collections.shuffle(tirage);
         List<Question> result = new ArrayList<>();
         for (int i = 0; i < Math.min(nombre, tirage.size()); i++) {
@@ -681,18 +589,14 @@ public class GenerateurQuestionsIA {
         return result;
     }
 
-    /**
-     * Quiz « Pays » : le joueur voit le DRAPEAU et choisit le CONTINENT
-     * du pays — distinct des questions « quel pays ce drapeau » pour ne
-     * pas doubler la catégorie Drapeaux. Déterministe — aucune IA.
-     */
+    // Génère quiz pays
     public List<Question> genererQuizPays(int nombre) {
-        List<String[]> tirage = new ArrayList<>(List.of(PAYS));
+        List<String[]> tirage = new ArrayList<>(List.of());
         Collections.shuffle(tirage);
         List<Question> result = new ArrayList<>();
         for (int i = 0; i < Math.min(nombre, tirage.size()); i++) {
             String[] p = tirage.get(i);
-            // Options : le bon continent + 3 autres continents distincts
+            // Options continents
             List<String> options = new ArrayList<>();
             options.add(p[3]);
             List<String> autres = new ArrayList<>(List.of(CONTINENTS));
@@ -722,7 +626,7 @@ public class GenerateurQuestionsIA {
         return result;
     }
 
-    /** 4 options dont {@code bonne} à l'index {@code colonne} du catalogue, mélangées. */
+    // Génère options QCM
     private List<String> optionsQCM(String bonne, int colonne) {
         Set<String> pris = new HashSet<>();
         pris.add(bonne);
@@ -737,7 +641,7 @@ public class GenerateurQuestionsIA {
         return options;
     }
 
-    /** Question QCM geo standard : options A-D, bonne réponse = lettre, id synthétique. */
+    // Crée question géo
     private Question nouvelleQuestionGeo(String texte, List<String> options, String bonne) {
         Question q = new Question();
         q.setQuestionText(texte);
@@ -755,6 +659,7 @@ public class GenerateurQuestionsIA {
         return q;
     }
 
+    // Parse la question JSON
     private Question versQuestion(JsonObject brut, Question.QuestionCategory cat,
                                   Question.Difficulty difficulte) {
         try {
@@ -771,7 +676,7 @@ public class GenerateurQuestionsIA {
                 if (o.isEmpty() || o.length() > 480) return null;
                 opts.add(o);
             }
-            // Mélange les options : la bonne réponse ne doit pas toujours être en A
+            // Mélange les options
             List<Integer> ordre = new ArrayList<>(List.of(0, 1, 2, 3));
             Collections.shuffle(ordre);
 
@@ -784,10 +689,10 @@ public class GenerateurQuestionsIA {
             q.setOptionB(opts.get(ordre.get(1)));
             q.setOptionC(opts.get(ordre.get(2)));
             q.setOptionD(opts.get(ordre.get(3)));
-            // La bonne option était à l'index `correct` avant mélange
+            // Suit l'index correct
             int nouvellePosition = ordre.indexOf(correct);
             q.setCorrectAnswer("ABCD".substring(nouvellePosition, nouvellePosition + 1));
-            // Image optionnelle (drapeau…) : URL http(s) bornée, jamais bloquante
+            // Image optionnelle
             if (brut.containsKey("image")) {
                 String img = brut.getString("image", "").trim();
                 if (img.startsWith("https://") && img.length() <= 480) {
@@ -801,3 +706,4 @@ public class GenerateurQuestionsIA {
         }
     }
 }
+

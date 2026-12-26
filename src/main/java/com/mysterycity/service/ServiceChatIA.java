@@ -7,40 +7,19 @@ import jakarta.inject.Inject;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * Génère les contenus « ambiance » multijoueur via l'IA :
- * messages de chat des bots (Traître, Escape), missions secrètes et
- * indices contextuels d'Escape Room. Chaque méthode renvoie null si
- * l'IA est indisponible → l'appelant retombe sur le contenu statique.
- * Le LLM ne sert qu'au TEXTE : votes, enquêtes et rôles restent
- * déterministes côté serveur (règles du jeu D.5).
- */
 @ApplicationScoped
 public class ServiceChatIA {
 
     @Inject
     private ClientIA clientIA;
 
+    // Vérifie la disponibilité
     public boolean disponible() {
         return clientIA.disponible();
     }
 
-    // ------------------------------------------------------------------
     // Bots — messages de chat contextuels
-    // ------------------------------------------------------------------
 
-    /**
-     * Message de débat pour un bot du Traître. Le rôle du bot est donné
-     * au prompt pour adapter le ton (traître = diversion, citoyen =
-     * suspicion, détective = orientation) sans jamais le révéler.
-     * Le bot reçoit SA carte (si innocent) et le message qui a déclenché
-     * sa réponse : il lit l'historique et répond en contexte — question
-     * → réponse, accusation → défense, suspicion → justification.
-     * @param carteObjet  "emoji nom" de la carte commune (null pour le traître)
-     * @param dernierEchange "Pseudo a écrit : « texte »" ou null (message spontané)
-     * @param botNomme   vrai si le message déclencheur cite ce bot
-     * @return texte du message, ou null si IA indisponible
-     */
     public String messageDebat(GameSession session, SessionPlayer bot,
                                List<String> joueursVivants, List<String> historiqueChat,
                                String carteObjet, String dernierEchange, boolean botNomme) {
@@ -95,17 +74,12 @@ public class ServiceChatIA {
         }
     }
 
-    /** Tronque un texte pour le prompt IA (partagé par les services de chat). */
+    // Abrège le texte
     public static String abbrege(String s, int max) {
         return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 
-    /**
-     * Bot explicitement interpellé dans un message de chat : le premier
-     * bot dont le pseudo apparaît (insensible à la casse) dans le texte.
-     * Sert à ce que « Pixel, donne un indice » obtienne une réponse de
-     * Pixel et non d'un bot aléatoire.
-     */
+    // Bot interpellé
     public static SessionPlayer botInterpole(List<SessionPlayer> bots, String texte) {
         if (texte == null || texte.isBlank()) return null;
         String bas = texte.toLowerCase();
@@ -119,10 +93,7 @@ public class ServiceChatIA {
         return null;
     }
 
-    /**
-     * Message « partage d'indice » d'un bot dans l'Escape Room :
-     * reformule l'indice avec ses propres mots au lieu de le copier.
-     */
+    // Message partage d'indice
     public String messagePartageIndice(String pseudoBot, String indiceTexte,
                                        String titreEnigme) {
         if (!disponible()) return null;
@@ -142,12 +113,7 @@ public class ServiceChatIA {
         }
     }
 
-    /**
-     * Fait « deviner » une réponse d'énigme à un bot de l'Escape Room :
-     * le bot propose sa meilleure réponse à partir de l'énigme et des
-     * indices partagés par l'équipe (sans connaître la solution).
-     * @return proposition du bot, ou null si IA indisponible
-     */
+    // Réponse sur énigme
     public String reponseEnigme(String titreEnigme, String description,
                                 List<String> indicesPartages) {
         if (!disponible()) return null;
@@ -167,23 +133,13 @@ public class ServiceChatIA {
         }
     }
 
-    // ------------------------------------------------------------------
     // Missions secrètes — Traître
-    // ------------------------------------------------------------------
 
-    /**
-     * Génère une mission secrète pour un joueur humain du Traître.
-     * @return texte de la mission, ou null si IA indisponible
-     */
     public String missionSecrete(String pseudoJoueur, int roundMax) {
         return missionSecrete(pseudoJoueur, roundMax, List.of());
     }
 
-    /**
-     * Génère une mission secrète pour un joueur humain du Traître,
-     * en évitant les missions déjà attribuées aux autres joueurs.
-     * @return texte de la mission, ou null si IA indisponible
-     */
+    // Génère mission secrète
     public String missionSecrete(String pseudoJoueur, int roundMax, List<String> aEviter) {
         if (!disponible()) return null;
         try {
@@ -205,15 +161,8 @@ public class ServiceChatIA {
         }
     }
 
-    // ------------------------------------------------------------------
     // Indices dynamiques — Escape Room
-    // ------------------------------------------------------------------
 
-    /**
-     * Génère un indice contextuel pour une énigme Escape Room, en tenant
-     * compte des indices déjà donnés (progressivité, pas de répétition).
-     * @return texte de l'indice, ou null si IA indisponible
-     */
     public String indiceEscape(String titreEnigme, String description,
                                String solutionAttendue, List<String> dejaDonnes) {
         if (!disponible()) return null;
@@ -235,9 +184,7 @@ public class ServiceChatIA {
         }
     }
 
-    // ------------------------------------------------------------------
-
-    /** Nettoie la réponse IA : une seule ligne, guillemets retirés, taille bornée. */
+    // Nettoie la réponse IA
     public String nettoyer(String brut) {
         if (brut == null) return null;
         String t = brut.trim().replaceAll("^[\"'«»]+|[\"'«»]+$", "")
@@ -246,3 +193,4 @@ public class ServiceChatIA {
         return t.length() > 300 ? t.substring(0, 300) : t;
     }
 }
+

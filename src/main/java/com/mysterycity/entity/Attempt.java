@@ -5,10 +5,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Entité représentant une tentative de jeu par un utilisateur.
- * Une tentative est créée quand un utilisateur commence un défi.
- */
 @Entity
 @Table(name = "attempts")
 @NamedQueries({
@@ -46,7 +42,7 @@ public class Attempt {
     private Integer totalQuestions = 0;
 
     @Column(nullable = false)
-    private Integer timeTaken = 0; // en secondes (0 jusqu'à la fin de la tentative)
+    private Integer timeTaken = 0; // en secondes 0 jusqu a la fin de la tentative
 
     @Column(nullable = false)
     private Boolean completed = false;
@@ -82,10 +78,7 @@ public class Attempt {
         this.xpEarned = xpEarned;
     }
 
-    /**
-     * Termine la tentative et calcule le résultat final.
-     * @param passingScore Seuil de réussite du challenge (null = défaut 60)
-     */
+    // Note réussite selon seuil
     public void complete(Integer passingScore) {
         this.completed = true;
         this.completedAt = LocalDateTime.now();
@@ -94,37 +87,27 @@ public class Attempt {
         this.passed = (this.score >= seuil);
     }
 
-    /**
-     * Termine la tentative avec le seuil par défaut (50%).
-     */
+    // Termine tentative
     public void complete() {
         complete(null);
     }
 
-    /**
-     * Ajoute une réponse correcte à la tentative.
-     */
+    // Ajoute bonne réponse
     public void addCorrectAnswer() {
         this.correctAnswers++;
     }
 
-    /**
-     * Définit le nombre total de questions.
-     */
+    // Définit total questions
     public void setTotalQuestions(int total) {
         this.totalQuestions = total;
     }
 
-    /**
-     * Met à jour le score de la tentative.
-     */
+    // Met à jour score
     public void updateScore(int points) {
         this.score += points;
     }
 
-    /**
-     * Calcule le pourcentage de réussite.
-     */
+    // Retourne succès taux
     public double getSuccessRate() {
         if (totalQuestions == 0) return 0.0;
         return (double) correctAnswers / totalQuestions * 100;
@@ -135,106 +118,132 @@ public class Attempt {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne utilisateur
     public User getUser() {
         return user;
     }
 
+    // Définit utilisateur
     public void setUser(User user) {
         this.user = user;
     }
 
+    // Retourne défi
     public Challenge getChallenge() {
         return challenge;
     }
 
+    // Définit défi
     public void setChallenge(Challenge challenge) {
         this.challenge = challenge;
     }
 
+    // Retourne score
     public Integer getScore() {
         return score;
     }
 
+    // Définit score
     public void setScore(Integer score) {
         this.score = score;
     }
 
+    // Retourne XP gagné
     public Integer getXpEarned() {
         return xpEarned;
     }
 
+    // Définit XP gagné
     public void setXpEarned(Integer xpEarned) {
         this.xpEarned = xpEarned;
     }
 
+    // Retourne bonnes réponses
     public Integer getCorrectAnswers() {
         return correctAnswers;
     }
 
+    // Définit bonnes réponses
     public void setCorrectAnswers(Integer correctAnswers) {
         this.correctAnswers = correctAnswers;
     }
 
+    // Retourne total questions
     public Integer getTotalQuestions() {
         return totalQuestions;
     }
 
+    // Définit total questions
     public void setTotalQuestions(Integer totalQuestions) {
         this.totalQuestions = totalQuestions;
     }
 
+    // Retourne temps pris
     public Integer getTimeTaken() {
         return timeTaken;
     }
 
+    // Définit temps pris
     public void setTimeTaken(Integer timeTaken) {
         this.timeTaken = timeTaken;
     }
 
+    // Retourne terminé
     public Boolean getCompleted() {
         return completed;
     }
 
+    // Définit terminé
     public void setCompleted(Boolean completed) {
         this.completed = completed;
     }
 
+    // Retourne réussi
     public Boolean getPassed() {
         return passed;
     }
 
+    // Définit réussi
     public void setPassed(Boolean passed) {
         this.passed = passed;
     }
 
+    // Retourne démarré à
     public LocalDateTime getStartedAt() {
         return startedAt;
     }
 
+    // Définit démarré à
     public void setStartedAt(LocalDateTime startedAt) {
         this.startedAt = startedAt;
     }
 
+    // Retourne terminé à
     public LocalDateTime getCompletedAt() {
         return completedAt;
     }
 
+    // Définit terminé à
     public void setCompletedAt(LocalDateTime completedAt) {
         this.completedAt = completedAt;
     }
 
+    // Retourne réponses
     public List<AttemptAnswer> getAnswers() {
         return answers;
     }
 
+    // Définit réponses
     public void setAnswers(List<AttemptAnswer> answers) {
         this.answers = answers;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "Attempt{" +
@@ -248,3 +257,4 @@ public class Attempt {
                 '}';
     }
 }
+

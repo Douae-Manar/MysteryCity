@@ -1,8 +1,5 @@
 @echo off
 setlocal enabledelayedexpansion
-REM ============================================================================
-REM start_all.bat — Demarre MySQL (port 3306) + WildFly pour Mystery City
-REM ============================================================================
 echo ==================================================
 echo Demarrage de Mystery City - MySQL + WildFly
 echo ==================================================

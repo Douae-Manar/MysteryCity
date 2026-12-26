@@ -3,11 +3,6 @@ import { toast } from 'sonner';
 import { Star } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 
-/**
- * Avis de fin de partie solo : note 1-5 étoiles + commentaire optionnel.
- * POST /api/feedback/game { gameType, rating, comment } — pas de sessionId.
- * `gameType` : QUIZ | MEMORY | ENIGME | TRAITOR | ESCAPE_ROOM | ARENA.
- */
 export function GameRating({ gameType }: { gameType: string }) {
     const [rating, setRating] = useState(0);
     const [comment, setComment] = useState('');
@@ -21,7 +16,7 @@ export function GameRating({ gameType }: { gameType: string }) {
         }
         setSending(true);
         try {
-            await apiFetch('/feedback/game', {
+            await apiFetch('/feedback', {
                 method: 'POST',
                 body: JSON.stringify({ gameType, rating, comment: comment.trim() || undefined }),
             });

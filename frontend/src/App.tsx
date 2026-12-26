@@ -31,9 +31,6 @@ function PublicOnlyRoute({ children }: { children: ReactNode }) {
     return <>{children}</>;
 }
 
-// /multi/:gameType partage le même composant entre Traître et Escape Room :
-// sans key, React réutilise l'instance et tout le state (salon, chat, WS)
-// fuiterait d'un jeu vers l'autre. La key force un remount par jeu.
 function MultiplayerRoute() {
     const { gameType = 'ESCAPE_ROOM' } = useParams();
     return <MultiplayerPage key={gameType.toUpperCase()} />;

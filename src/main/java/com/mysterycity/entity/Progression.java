@@ -5,10 +5,6 @@ import java.time.LocalDateTime;
 
 import com.mysterycity.enums.ProgressionStatus;
 
-/**
- * Entité représentant la progression d'un utilisateur dans un lieu spécifique.
- * Chaque utilisateur a une progression par lieu (Bibliothèque, Laboratoire, Forêt, Arène).
- */
 @Entity
 @Table(name = "progression")
 @NamedQueries({
@@ -97,33 +93,25 @@ public class Progression {
         this.unlocked = true;
     }
 
-    /**
-     * Débloque ce lieu pour l'utilisateur.
-     */
+    // Débloque
     public void unlock() {
         this.unlocked = true;
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Incrémente le nombre de défis complétés dans ce lieu.
-     */
+    // Marque défi réussi
     public void completeChallenge() {
         this.completedChallenges++;
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Ajoute de l'XP spécifique à ce lieu.
-     */
+    // Ajoute XP du lieu
     public void addLocationXp(int xp) {
         this.locationXp += xp;
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Définit le nombre d'étoiles (0-3) selon la performance.
-     */
+    // Définit étoiles
     public void setStars(int stars) {
         if (stars >= 0 && stars <= 3) {
             this.stars = stars;
@@ -131,13 +119,12 @@ public class Progression {
         }
     }
 
-    /**
-     * Vérifie si tous les défis du lieu sont complétés.
-     */
+    // Indique si terminé
     public boolean isComplete() {
         return completedChallenges >= totalChallenges && totalChallenges > 0;
     }
 
+    // Avant mise à jour
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
@@ -148,122 +135,152 @@ public class Progression {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne utilisateur
     public User getUser() {
         return user;
     }
 
+    // Définit utilisateur
     public void setUser(User user) {
         this.user = user;
     }
 
+    // Retourne lieu
     public Location getLocation() {
         return location;
     }
 
+    // Définit lieu
     public void setLocation(Location location) {
         this.location = location;
     }
 
+    // Retourne défi
     public Challenge getChallenge() {
         return challenge;
     }
 
+    // Définit défi
     public void setChallenge(Challenge challenge) {
         this.challenge = challenge;
     }
 
+    // Retourne débloqué
     public Boolean getUnlocked() {
         return unlocked;
     }
 
+    // Définit débloqué
     public void setUnlocked(Boolean unlocked) {
         this.unlocked = unlocked;
     }
 
+    // Retourne terminé défis
     public Integer getCompletedChallenges() {
         return completedChallenges;
     }
 
+    // Définit terminé défis
     public void setCompletedChallenges(Integer completedChallenges) {
         this.completedChallenges = completedChallenges;
     }
 
+    // Retourne total défis
     public Integer getTotalChallenges() {
         return totalChallenges;
     }
 
+    // Définit total défis
     public void setTotalChallenges(Integer totalChallenges) {
         this.totalChallenges = totalChallenges;
     }
 
+    // Retourne lieu XP
     public Integer getLocationXp() {
         return locationXp;
     }
 
+    // Définit lieu XP
     public void setLocationXp(Integer locationXp) {
         this.locationXp = locationXp;
     }
 
+    // Retourne étoiles
     public Integer getStars() {
         return stars;
     }
 
+    // Définit étoiles
     public void setStars(Integer stars) {
         this.stars = stars;
     }
 
+    // Retourne statut
     public ProgressionStatus getStatus() {
         return status;
     }
 
+    // Définit statut
     public void setStatus(ProgressionStatus status) {
         this.status = status;
     }
 
+    // Retourne meilleur score
     public Integer getBestScore() {
         return bestScore;
     }
 
+    // Définit meilleur score
     public void setBestScore(Integer bestScore) {
         this.bestScore = bestScore;
     }
 
+    // Indique si récompense donnée
     public Boolean isRewardGiven() {
         return rewardGiven;
     }
 
+    // Définit récompense donnée
     public void setRewardGiven(Boolean rewardGiven) {
         this.rewardGiven = rewardGiven;
     }
 
+    // Indique si actifs
     public boolean isActive() {
         return unlocked;
     }
 
+    // Indique si terminé
     public boolean isCompleted() {
         return isComplete();
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "Progression{" +
@@ -276,3 +293,4 @@ public class Progression {
                 '}';
     }
 }
+

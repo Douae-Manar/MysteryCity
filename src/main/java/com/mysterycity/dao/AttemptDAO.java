@@ -7,20 +7,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * ============================================================================
- * AttemptDAO — Accès aux tentatives des joueurs.
- * ============================================================================
- * RESPONSABILITÉ (document de répartition, section 3.3 — tâche 3) :
- *   - create      : insère une nouvelle tentative (à chaque partie terminée).
- *   - saveAnswer  : enregistre le détail des réponses (attempt_answers).
- *   - findById    : charge une tentative (page de résultat).
- *   - findByUser  : historique d'un joueur (BF13 — utilisé par Membre 1
- *                   dans la page profile.jsp).
- *
- * CDI : @ApplicationScoped (stateless, EntityManager géré par le conteneur).
- * ============================================================================
- */
 @ApplicationScoped
 public class AttemptDAO extends GenericDAO<Attempt> {
 
@@ -28,19 +14,13 @@ public class AttemptDAO extends GenericDAO<Attempt> {
         super(Attempt.class);
     }
 
-    /**
-     * Persiste une réponse donnée à une question (ligne attempt_answers).
-     * Utilisé dans une boucle après chaque question du quiz/logic.
-     */
+    // Sauvegarde réponse
     public AttemptAnswer saveAnswer(AttemptAnswer ans) {
         em.persist(ans);
         return ans;
     }
 
-    /**
-     * Persiste en une fois toutes les réponses d'une tentative.
-     * Plus performant que saveAnswer en boucle : un seul flush.
-     */
+    // Sauvegarde réponses
     public void saveAnswers(Attempt attempt, List<AttemptAnswer> answers) {
         for (AttemptAnswer ans : answers) {
             ans.setAttempt(attempt);
@@ -49,12 +29,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
         em.flush();
     }
 
-    /**
-     * Recherche une tentative par son ID, avec ses réponses détaillées
-     * (pour la page de résultat). Utilise LEFT JOIN FETCH pour tout charger
-     * en une seule requête (optimisation, voir cours Partie 5 sur le lazy
-     * loading et le N+1 problem).
-     */
+    // Recherche par ID
     public Optional<Attempt> findById(Long id) {
         if (id == null) return Optional.empty();
         try {
@@ -71,13 +46,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
         }
     }
 
-    /**
-     * Récupère l'historique des tentatives d'un joueur, trié du plus récent
-     * au plus ancien. Utilisé par ProfileServlet (Membre 1) et la page
-     * profile.jsp.
-     *
-     * On limite à 50 résultats pour la performance (Cahier §8).
-     */
+    // Recherche par utilisateur
     public List<Attempt> findByUser(Long userId) {
         return em.createQuery(
                 "SELECT a FROM Attempt a " +
@@ -89,10 +58,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
                 .getResultList();
     }
 
-    /**
-     * Renvoie le MEILLEUR score d'un joueur sur un défi (pour best_score
-     * dans la progression). Utilisé par ProgressionService.markCompleted.
-     */
+    // Meilleur score
     public int findBestScore(Long userId, Long challengeId) {
         Integer best = em.createQuery(
                 "SELECT MAX(a.score) FROM Attempt a " +
@@ -103,10 +69,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
         return best != null ? best : 0;
     }
 
-    /**
-     * Compte le nombre total de tentatives d'un joueur sur un défi (info
-     * statistique pour l'admin, BF18).
-     */
+    // Nombre de tentatives
     public long countByUserAndChallenge(Long userId, Long challengeId) {
         return em.createQuery(
                 "SELECT COUNT(a) FROM Attempt a " +
@@ -116,7 +79,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
                 .getSingleResult();
     }
 
-    /** Tentatives récentes d'un joueur, triées par date décroissante. */
+    // Tentatives récentes
     public List<Attempt> findRecentByUser(Long userId, int limit) {
         return em.createQuery(
                 "SELECT a FROM Attempt a WHERE a.user.id = :uid ORDER BY a.startedAt DESC",
@@ -126,7 +89,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
                 .getResultList();
     }
 
-    /** Historique des tentatives d'un joueur sur un défi donné. */
+    // Tentatives du défi
     public List<Attempt> findByUserAndChallenge(Long userId, Long challengeId) {
         return em.createQuery(
                 "SELECT a FROM Attempt a WHERE a.user.id = :uid AND a.challenge.id = :cid ORDER BY a.startedAt DESC",
@@ -136,21 +99,21 @@ public class AttemptDAO extends GenericDAO<Attempt> {
                 .getResultList();
     }
 
-    /** Nombre de tentatives commencées depuis une date (stats admin). */
+    // Tentatives depuis date
     public long countCreatedSince(java.time.LocalDateTime debut) {
         return em.createQuery(
                 "SELECT COUNT(a) FROM Attempt a WHERE a.startedAt >= :d", Long.class)
                 .setParameter("d", debut).getSingleResult();
     }
 
-    /** Tentatives réussies (passed=true) depuis une date (stats admin). */
+    // Réussites depuis date
     public long countPassedSince(java.time.LocalDateTime debut) {
         return em.createQuery(
                 "SELECT COUNT(a) FROM Attempt a WHERE a.startedAt >= :d AND a.passed = true", Long.class)
                 .setParameter("d", debut).getSingleResult();
     }
 
-    /** Stats du jour groupées par type de défi (admin) : [type, total, reussis]. */
+    // Stats par type
     public List<Object[]> statsGroupByTypeDepuis(java.time.LocalDateTime debut) {
         return em.createQuery(
                 "SELECT c.type, COUNT(a), " +
@@ -160,6 +123,7 @@ public class AttemptDAO extends GenericDAO<Attempt> {
                 .setParameter("d", debut).getResultList();
     }
 
+    // Réussite sur lieu
     public boolean existsPassedAttemptForLocation(Long userId, com.mysterycity.entity.Progression.Location location) {
         Long count = em.createQuery(
                 "SELECT COUNT(a) FROM Attempt a WHERE a.user.id = :uid AND a.challenge.location = :loc AND a.passed = true",

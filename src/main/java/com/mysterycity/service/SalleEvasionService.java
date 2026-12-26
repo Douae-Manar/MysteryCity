@@ -13,21 +13,8 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Service CDI pour la Salle d'Évasion (Escape Room) — BK-12 à BK-15.
- * 3 à 5 joueurs coopératifs : le serveur tire N énigmes (7 par défaut,
- * catalogue BDD complété par l'IA si besoin), répartit les indices entre
- * tous les joueurs humains (chacun ≥ 1 indice). Chaque énigme donne
- * 3 essais partagés par l'équipe : 3 fautes → énigme suivante. Il faut
- * résoudre au moins 4 énigmes pour sortir ; sinon les joueurs restent
- * prisonniers. Minuteur global de 7 minutes (phase PLAYING) et XP
- * une seule fois (150 à la première victoire).
- */
 @ApplicationScoped
 public class SalleEvasionService {
-
-    // Nombre d'énigmes, quota requis et essais : paramétrables (ReglesJeuService)
-    // — défauts : 7 énigmes, 4 requises, 3 essais d'équipe par énigme.
 
     @Inject
     private GameSessionDAO gameSessionDAO;
@@ -68,30 +55,22 @@ public class SalleEvasionService {
     @Inject
     private ChatMessageDAO chatMessageDAO;
 
-    // Compteur d'indices IA par (énigme, joueur) — plafond anti-abus
+    // Plafond indices IA
     private static final int MAX_INDICES_IA = 3;
     private final Map<String, Integer> indicesIAFournis = new java.util.concurrent.ConcurrentHashMap<>();
 
-    // Anti-spam : délai minimum entre deux soumissions de réponse
+    // Anti-spam réponses
     private static final long DELAI_MIN_REPONSE_MS = 1500;
     private final Map<String, Long> dernieresReponses = new java.util.concurrent.ConcurrentHashMap<>();
-    // Compteur pour purge périodique (m12)
+    // Compteur pour purge périodique
     private final java.util.concurrent.atomic.AtomicLong compteurReponses = new java.util.concurrent.atomic.AtomicLong(0);
     private static final long PURGE_EVERY = 256;
 
     @Resource
     private ManagedScheduledExecutorService executeur;
 
-    // ------------------------------------------------------------------
-    // Démarrage — appelé par POST /api/rooms/{code}/start
-    // ------------------------------------------------------------------
+    // Démarre la partie
 
-    /**
-     * Lance la partie : tire les énigmes, répartit les indices,
-     * démarre le minuteur global de 7 minutes.
-     * @param idSession ID de la session
-     * @return La session démarrée
-     */
     @Transactional
     public GameSession demarrerPartie(Long idSession) {
         GameSession session = gameSessionDAO.findByIdForUpdate(idSession)
@@ -100,7 +79,7 @@ public class SalleEvasionService {
             throw new IllegalArgumentException("Ce n'est pas une partie Escape Room");
         }
 
-        // fillWithBots : complète avec des IA jusqu'au minimum (3) — comme Le Traître
+        // Complète avec des IA
         if (Boolean.TRUE.equals(session.getFillWithBots())) {
             completerAvecIA(session);
         }
@@ -108,35 +87,22 @@ public class SalleEvasionService {
         session.setStatus(GameSession.SessionStatus.RUNNING);
         session.setStartedAt(LocalDateTime.now());
         session.setCurrentPhase("PLAYING");
-        int duree = regles.entier("duree_escape"); // 7 minutes par défaut — BK-14
+        int duree = regles.entier("duree_escape"); // 7 minutes par défaut —
         session.setPhaseEndsAt(LocalDateTime.now().plusSeconds(duree));
         gameSessionDAO.update(session);
 
         genererEnigmes(session);
         planifierTimeout(idSession, duree);
         diffuserEtatPartie(session);
-        // Notifications de début/fin de partie désactivées : seules les
-        // invitations et les messages admin sont conservés.
-        // session.getPlayers().stream()
-        //         .filter(p -> p.getPlayer() != null && !p.getIsBot())
-        //         .forEach(p -> notificationService.notifyGameStarted(
-        //                 p.getPlayer().getId(), "ESCAPE_ROOM"));
         return session;
     }
 
-    /**
-     * Tire NB_ENIGMES énigmes et les copie dans la session.
-     * L'IA génère les énigmes à la volée (fraîches à chaque partie) ;
-     * le catalogue BDD ne sert que de secours si l'IA est indisponible
-     * ou insuffisante — avec exclusion des énigmes des parties récentes.
-     * Les indices sont répartis entre TOUS les joueurs humains : chacun
-     * reçoit au moins un indice — aucun spectateur (BK-13).
-     */
+    // Génère les énigmes
     private void genererEnigmes(GameSession session) {
         int nbEnigmes = regles.entier("nb_enigmes_escape");
         List<Enigme> catalogue = new ArrayList<>();
 
-        // 1) IA d'abord : énigmes fraîches à chaque partie
+        // 1) IA d'abord: énigmes fraîches à chaque partie
         if (generateurIA.disponible()) {
             catalogue.addAll(generateurIA.genererEnigmesEscape(nbEnigmes + 2, List.of()));
         }
@@ -146,8 +112,6 @@ public class SalleEvasionService {
             Set<String> deja = new HashSet<>();
             catalogue.forEach(e -> deja.add(e.getTitle()));
             List<Enigme> bd = new ArrayList<>(enigmeDAO.findActives());
-            // Fenêtres dégressives (5 → 2 → 0 sessions) : si le catalogue
-            // filtré ne suffit pas, on élargit jusqu'à tout le catalogue.
             for (int fenetre : new int[]{5, 2, 0}) {
                 Set<String> recentes = fenetre == 0
                         ? Set.of() : enigmeDAO.findTitresSessionsRecents(fenetre);
@@ -167,7 +131,7 @@ public class SalleEvasionService {
             throw new IllegalStateException("Aucune énigme disponible");
         }
 
-        // Joueurs pouvant recevoir un indice (humains uniquement : FK vers User)
+        // Indices aux humains
         List<SessionPlayer> receveurs = session.getPlayers().stream()
                 .filter(p -> !p.getIsBot() && p.getPlayer() != null)
                 .toList();
@@ -192,14 +156,12 @@ public class SalleEvasionService {
             ordre++;
         }
 
-        // Garde-fou : moins d'énigmes que le quota requis = partie injouable
+        // Garde-fou quota énigmes
         if (puzzles.size() < enigmesRequises()) {
             throw new IllegalStateException("Énigmes insuffisantes (" + puzzles.size()
                     + ") pour le quota requis (" + enigmesRequises() + ")");
         }
 
-        // Bots : sur l'énigme 1, partagent des indices et proposent des
-        // réponses comme de vrais coéquipiers (indépendant des indices humains)
         puzzles.stream().filter(p -> p.getPuzzleOrder() == 1).findFirst()
                 .ifPresent(p -> {
                     planifierPartageIA(session, p);
@@ -208,13 +170,13 @@ public class SalleEvasionService {
 
         if (receveurs.isEmpty()) return;
 
-        // Ne distribue que les énigmes ayant au moins un indice
+        // Énigmes avec indice
         List<EscapePuzzle> puzzlesAvecIndice = puzzles.stream()
                 .filter(p -> !indicesParEnigme.get(p).isEmpty())
                 .toList();
         if (puzzlesAvecIndice.isEmpty()) return; // aucun indice → indices IA en jeu
 
-        // Garantit ≥ 1 indice par joueur : complète par IA puis duplique en secours
+        // Au moins 1 indice
         int curseurEnigme = 0;
         while (totalIndices(indicesParEnigme) < receveurs.size() && serviceChatIA.disponible()) {
             EscapePuzzle p = puzzlesAvecIndice.get(curseurEnigme++ % puzzlesAvecIndice.size());
@@ -231,8 +193,6 @@ public class SalleEvasionService {
             indicesParEnigme.get(p).add(indicesParEnigme.get(p).get(0));
         }
 
-        // Distribution round-robin en alternant les énigmes : chaque joueur
-        // reçoit au moins un indice, réparti sur des énigmes différentes.
         int curseurJoueur = 0;
         boolean reste = true;
         while (reste) {
@@ -249,10 +209,7 @@ public class SalleEvasionService {
         }
     }
 
-    /**
-     * Complète la room avec des IA jusqu'au minimum requis (3) — L-03.
-     * Équivalent du completerAvecIA du Traître.
-     */
+    // Complète avec des IA
     private void completerAvecIA(GameSession session) {
         int manquants = 3 - (int) session.nbJoueursActifs();
         if (manquants <= 0) return;
@@ -275,24 +232,18 @@ public class SalleEvasionService {
         }
     }
 
-    /** Total des indices disponibles à distribuer (toutes énigmes confondues). */
+    // Total indices
     private int totalIndices(Map<EscapePuzzle, List<String>> indices) {
         return indices.values().stream().mapToInt(List::size).sum();
     }
 
-    // ------------------------------------------------------------------
-    // Minuteur serveur — BK-14 / BK-25
-    // ------------------------------------------------------------------
+    // Minuteur serveur — /
 
-    /** Planifie la vérification du timeout à la fin des 7 minutes. */
     private void planifierTimeout(Long idSession, int delaiSecondes) {
         executeur.schedule(() -> self.verifierEtAvancer(idSession), delaiSecondes, TimeUnit.SECONDS);
     }
 
-    /**
-     * Filet de sécurité appelé par GET /api/rooms/{code}/etat :
-     * si phaseEndsAt est dépassé, termine la partie par échec.
-     */
+    // Vérifie progression et avance
     public void verifierEtAvancer(Long idSession) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
         if (session == null || session.getStatus() != GameSession.SessionStatus.RUNNING
@@ -306,7 +257,7 @@ public class SalleEvasionService {
         self.timeoutPartie(idSession);
     }
 
-    /** Échec par temps écoulé : FINISHED + TIME_OUT + diffusion. */
+    // Expire la partie
     @Transactional
     public void timeoutPartie(Long idSession) {
         GameSession session = gameSessionDAO.findByIdForUpdate(idSession).orElse(null);
@@ -321,16 +272,8 @@ public class SalleEvasionService {
         diffuserFinPartie(session, "TIME_OUT");
     }
 
-    // ------------------------------------------------------------------
     // Énigmes et indices
-    // ------------------------------------------------------------------
 
-    /**
-     * Soumet une réponse d'énigme — vérifiée côté serveur.
-     * @param idEnigme ID de l'énigme
-     * @param idJoueur ID de l'utilisateur
-     * @param solution Solution proposée
-     */
     @Transactional
     public Map<String, Object> soumettreSolution(Long idEnigme, Long idJoueur, String solution) {
         EscapePuzzle enigme = escapePuzzleDAO.findById(idEnigme)
@@ -343,7 +286,7 @@ public class SalleEvasionService {
             throw new IllegalStateException("Cette énigme n'est pas en cours");
         }
 
-        // Anti-spam : 1 réponse toutes les 1,5 s par joueur et par énigme
+        // Anti-spam réponses
         String cleReponse = idEnigme + ":" + idJoueur;
         long maintenant = System.currentTimeMillis();
         Long precedent = dernieresReponses.get(cleReponse);
@@ -352,7 +295,7 @@ public class SalleEvasionService {
         }
         dernieresReponses.put(cleReponse, maintenant);
 
-        // m12 : purge périodique des compteurs anti-abus pour éviter fuite mémoire
+        // Purge les compteurs
         if (compteurReponses.incrementAndGet() % PURGE_EVERY == 0) {
             purgerCompteurs();
         }
@@ -360,11 +303,7 @@ public class SalleEvasionService {
         return evaluerReponse(enigme, solution);
     }
 
-    /**
-     * Cœur de la validation d'une réponse d'énigme — partagé entre les
-     * joueurs (soumettreSolution) et les bots (reponseBotIA). Suppose
-     * l'énigme IN_PROGRESS et la session RUNNING déjà vérifiés.
-     */
+    // Évalue la réponse
     private Map<String, Object> evaluerReponse(EscapePuzzle enigme, String solution) {
         GameSession session = enigme.getGameSession();
         Map<String, Object> resultat = new HashMap<>();
@@ -383,7 +322,7 @@ public class SalleEvasionService {
             msg.put("resolues", nbEnigmesResolues(session));
             msg.put("requises", enigmesRequises());
             SalleWebSocket.diffuser(session.getSessionCode(), msg);
-            // Un bot réagit dans le chat — l'équipe semble jouer ensemble
+            // Bot réagit dans le chat
             reactionBot(session, "🎉 On avance ! " + nbEnigmesResolues(session)
                     + "/" + enigmesRequises() + " énigmes résolues.");
 
@@ -394,7 +333,7 @@ public class SalleEvasionService {
                 evaluerFinPartie(session); // dernière énigme résolue mais pas assez → échec
             }
         } else {
-            // Essais partagés par l'équipe : 3 fautes → énigme suivante
+            // 3 fautes = énigme suivante
             int tentatives = enigme.getWrongAttempts() + 1;
             enigme.setWrongAttempts(tentatives);
             escapePuzzleDAO.update(enigme);
@@ -436,7 +375,7 @@ public class SalleEvasionService {
         return resultat;
     }
 
-    /** Révèle l'indice personnel du joueur — réponse privée clue_revealed (BK-13). */
+    // Révèle un indice
     @Transactional
     public EscapeClue revelerIndice(Long idEnigme, Long idJoueur) {
         EscapePuzzle enigme = escapePuzzleDAO.findById(idEnigme)
@@ -451,7 +390,7 @@ public class SalleEvasionService {
                 .findFirst()
                 .orElse(null);
 
-        // Quota d'indices fixes épuisé → indice IA contextuel si configuré
+        // Indice IA si quota épuisé
         if (indice == null) {
             return indiceIA(session, enigme, indices, idJoueur);
         }
@@ -459,24 +398,20 @@ public class SalleEvasionService {
         indice.reveal();
         EscapeClue revele = escapeClueDAO.update(indice);
 
-        // Indice envoyé en privé uniquement au joueur concerné
+        // Indice en privé
         SalleWebSocket.envoyerPriveRoom(session.getSessionCode(), idJoueur, Map.of(
                 "type", "clue_revealed",
                 "puzzleId", enigme.getId(),
                 "clueId", revele.getId(),
                 "clueText", revele.getClueText()));
-        // Un bot remercie parfois dans le chat — participation humaine
+        // Bot remercie dans le chat
         if (new Random().nextInt(10) < 3) {
             reactionBot(session, "💡 Merci pour l'indice, ça aide !");
         }
         return revele;
     }
 
-    /**
-     * Indice généré par IA quand les indices fixes sont épuisés (max 3 par
-     * énigme et par joueur). Envoyé en privé comme un indice normal avec
-     * ia=true ; non persisté — l'IA en invente un nouveau à chaque fois.
-     */
+    // Indice donné par l'IA
     private EscapeClue indiceIA(GameSession session, EscapePuzzle enigme,
                                 List<EscapeClue> indices, Long idJoueur) {
         String cle = enigme.getId() + ":" + idJoueur;
@@ -501,32 +436,24 @@ public class SalleEvasionService {
         msg.put("ia", true);
         SalleWebSocket.envoyerPriveRoom(session.getSessionCode(), idJoueur, msg);
 
-        // Entité transiente (non persistée) : le REST renvoie id=null → ia=true
+        // Indice IA non persisté
         EscapeClue transient_ = new EscapeClue();
         transient_.setClueText(texte);
         transient_.setIsRevealed(true);
         return transient_;
     }
 
-    /** Tous les indices du joueur sur une énigme (révélés ou non). */
+    // Indices du joueur
     public List<EscapeClue> indicesDuJoueur(Long idEnigme, Long idJoueur) {
         return escapeClueDAO.findByPuzzleAndPlayer(idEnigme, idJoueur);
     }
 
-    /** Énigmes de la session avec leur statut (sans la solution — sécurité). */
+    // Énigmes de la session
     public List<EscapePuzzle> enigmesDeLaSession(Long idSession) {
         return escapePuzzleDAO.findBySession(idSession);
     }
 
-    /**
-     * Construit le JSON des énigmes d'une room Escape Room pour un joueur :
-     * SANS la solution, avec uniquement les indices propres à ce joueur
-     * (clueText visible seulement si l'indice est révélé). Source unique
-     * partagée par l'API REST (/etat) et le WebSocket (room_state).
-     * @param s La session de jeu
-     * @param idJoueur ID de l'utilisateur (null → aucun indice personnel)
-     * @return Liste de maps JSON
-     */
+    // Énigmes au format JSON
     public List<Map<String, Object>> puzzlesJson(GameSession s, Long idJoueur) {
         return enigmesDeLaSession(s.getId()).stream()
                 .map(p -> {
@@ -553,11 +480,8 @@ public class SalleEvasionService {
                 }).toList();
     }
 
-    // ------------------------------------------------------------------
     // Fin de partie
-    // ------------------------------------------------------------------
 
-    /** Débloque l'énigme suivante dans l'ordre. */
     private void debloquerEnigmeSuivante(EscapePuzzle enigmeCourante) {
         int ordreSuivant = enigmeCourante.getPuzzleOrder() + 1;
         escapePuzzleDAO.findBySessionAndOrder(
@@ -565,30 +489,26 @@ public class SalleEvasionService {
                 .forEach(suivante -> {
                     suivante.start();
                     escapePuzzleDAO.update(suivante);
-                    // L'IA « partage » un indice dans le chat peu après le déblocage — BK-15
+            // IA partage un indice
                     planifierPartageIA(suivante.getGameSession(), suivante);
-                    // Les bots « jouent » : proposent des réponses étalées dans le temps
+            // Bots proposent des réponses
                     planifierReponsesIA(suivante.getGameSession(), suivante);
                 });
     }
 
-    /** Nombre d'énigmes résolues dans la session. */
+    // Nombre de énigmes résolues
     private long nbEnigmesResolues(GameSession session) {
         return escapePuzzleDAO.findBySession(session.getId()).stream()
                 .filter(p -> p.getStatus() == EscapePuzzle.PuzzleStatus.SOLVED)
                 .count();
     }
 
-    /** Nombre d'énigmes à résoudre pour sortir de la room (paramétrable). */
+    // Énigmes requises
     private int enigmesRequises() {
         return regles.entier("enigmes_requises_escape");
     }
 
-    /**
-     * Évalue la fin de partie quand toutes les énigmes sont traitées
-     * (résolues ou épuisées) : si le quota requis n'est pas atteint,
-     * les joueurs restent prisonniers → échec.
-     */
+    // Évalue fin de partie
     private void evaluerFinPartie(GameSession session) {
         List<EscapePuzzle> puzzles = escapePuzzleDAO.findBySession(session.getId());
         boolean toutesTerminees = puzzles.stream().allMatch(p ->
@@ -599,7 +519,7 @@ public class SalleEvasionService {
         }
     }
 
-    /** Échec : énigmes épuisées sans assez de réussites — les joueurs restent prisonniers. */
+    // Termine en échec
     private void terminerAvecEchec(GameSession session) {
         session.setStatus(GameSession.SessionStatus.FINISHED);
         session.setEndedAt(LocalDateTime.now());
@@ -612,10 +532,7 @@ public class SalleEvasionService {
         diffuserFinPartie(session, "FAILED");
     }
 
-    /**
-     * Victoire : FINISHED + ESCAPED + XP une seule fois (150 1re victoire, 50 ensuite)
-     * + xp_awarded privés + notifications + game_ended.
-     */
+    // Termine en succès
     private void terminerAvecSucces(GameSession session) {
         session.setStatus(GameSession.SessionStatus.FINISHED);
         session.setEndedAt(LocalDateTime.now());
@@ -625,31 +542,23 @@ public class SalleEvasionService {
         gameSessionDAO.update(session);
         nettoyerCompteurs(session);
 
-        // XP : 150 à la première victoire, 50 aux suivantes — une fois par joueur
+        // XP évasion
         for (SessionPlayer joueur : session.getPlayers()) {
             if (joueur.getIsBot() || joueur.getPlayer() == null) continue;
             Long userId = joueur.getPlayer().getId();
-            // Première victoire = aucune AUTRE session Escape Room terminée
-            // où le joueur a PARTICIPÉ (pas seulement celles qu'il a créées)
             boolean premiere = gameSessionDAO.findFinishedByPlayer(userId).stream()
                     .noneMatch(s -> !s.getId().equals(session.getId())
                             && s.getGameType() == GameSession.GameType.ESCAPE_ROOM);
             int xp = premiere ? regles.entier("xp_escape_pre") : regles.entier("xp_escape_suivante");
 
             userService.addXp(userId, xp);
-            // Notifications niveau/XP/fin désactivées (plus de spam).
+            // Notifications désactivées
             SalleWebSocket.envoyerXpAwarded(userId, xp);
         }
         diffuserFinPartie(session, "ESCAPED");
     }
 
-    /**
-     * Remet la room en lobby pour rejouer — les énigmes de la partie
-     * terminée sont supprimées (les indices partent en cascade) et les
-     * joueurs réactivés ; une nouvelle partie tirera de nouvelles énigmes.
-     * @param idSession ID de la session
-     * @return La session réinitialisée
-     */
+    // Rejoue la partie
     @Transactional
     public GameSession rejouer(Long idSession) {
         GameSession session = gameSessionDAO.findById(idSession)
@@ -683,7 +592,7 @@ public class SalleEvasionService {
         return gameSessionDAO.update(session);
     }
 
-    /** Purge les compteurs anti-abus de la session (indices IA, anti-spam). */
+    // Réinitialise les compteurs
     private void nettoyerCompteurs(GameSession session) {
         escapePuzzleDAO.findBySession(session.getId()).forEach(p -> {
             String prefixe = p.getId() + ":";
@@ -692,14 +601,14 @@ public class SalleEvasionService {
         });
     }
 
-    /** Purge globale périodique (m12) : supprime les entrées anciennes (> 2 h). */
+    // Purge compteurs expirés
     private void purgerCompteurs() {
         long seuil = System.currentTimeMillis() - (2 * 60 * 60 * 1000); // 2 h
         dernieresReponses.entrySet().removeIf(e -> e.getValue() < seuil);
-        // indicesIAFournis reste : peu volumineux (max 3 par énigme/joueur)
+        // Indices IA bornés
     }
 
-    /** Diffuse game_ended à la room (victoire ou échec). */
+    // Diffuse fin de partie
     private void diffuserFinPartie(GameSession session, String resultat) {
         Map<String, Object> msg = new HashMap<>();
         msg.put("type", "game_ended");
@@ -710,10 +619,8 @@ public class SalleEvasionService {
         SalleWebSocket.diffuser(session.getSessionCode(), msg);
         SalleWebSocket.diffuser(session.getSessionCode(),
                 Map.of("type", "phase_ended", "phase", "FINISHED"));
-        // Fin de partie : le chat est effacé (mémoire + BDD)
+        // Fin de partie: le chat est effacé (mémoire + BDD)
         SalleWebSocket.effacerHistoriqueChat(session.getSessionCode());
-        // Notification persistante pour les joueurs déconnectés —
-        // le game_ended WS seul serait perdu s'ils sont hors ligne.
         String nomJeu = "ESCAPED".equals(resultat)
                 ? "Escape Room — évasion réussie" : "Escape Room";
         for (SessionPlayer p : session.getPlayers()) {
@@ -722,7 +629,7 @@ public class SalleEvasionService {
         }
     }
 
-    /** Diffuse l'état de départ : énigmes (sans solution) + indices du joueur. */
+    // Diffuse état de la salle
     private void diffuserEtatPartie(GameSession session) {
         Map<String, Object> msg = new HashMap<>();
         msg.put("type", "game_started");
@@ -742,14 +649,8 @@ public class SalleEvasionService {
         SalleWebSocket.diffuser(session.getSessionCode(), etat);
     }
 
-    // ------------------------------------------------------------------
-    // IA — partage d'indices dans le chat (BK-15)
-    // ------------------------------------------------------------------
+    // IA — partage d'indices dans le chat
 
-    /**
-     * Planifie 1 à 2 messages d'IA qui « partagent » un indice de l'énigme
-     * dans le chat public, entre 10 et 50 secondes après son déblocage.
-     */
     private void planifierPartageIA(GameSession session, EscapePuzzle enigme) {
         List<EscapeClue> indices = escapeClueDAO.findByPuzzle(enigme.getId());
         if (indices.isEmpty()) return;
@@ -764,8 +665,6 @@ public class SalleEvasionService {
         for (int i = 0; i < nbMessages; i++) {
             int delai = 10 + alea.nextInt(41);
             SessionPlayer bot = bots.get(alea.nextInt(bots.size()));
-            // Le texte est généré par l'IA au moment de l'envoi (contexte frais),
-            // avec le texte d'indice en fallback si l'IA est indisponible
             executeur.schedule(() -> self.partagerIndiceIA(
                     session.getId(), enigme.getId(), bot.getDisplayName(),
                     texte, enigme.getTitle()),
@@ -773,10 +672,7 @@ public class SalleEvasionService {
         }
     }
 
-    /**
-     * Fait réagir un bot au hasard dans le chat de la salle (célébration
-     * ou commentaire d'échec) — la partie doit être encore en cours.
-     */
+    // Réaction du bot
     private void reactionBot(GameSession session, String texte) {
         if (session.getStatus() != GameSession.SessionStatus.RUNNING) return;
         List<SessionPlayer> bots = session.getPlayers().stream()
@@ -793,12 +689,7 @@ public class SalleEvasionService {
         SalleWebSocket.diffuser(session.getSessionCode(), msg);
     }
 
-    /**
-     * Planifie les réponses des bots sur l'énigme : max 2 bots par énigme
-     * (préserve au moins un essai pour les humains), chacun propose sa
-     * réponse générée par IA après un délai aléatoire étalé — ils jouent
-     * et interagissent comme de vrais coéquipiers.
-     */
+    // Planifie réponses IA
     private void planifierReponsesIA(GameSession session, EscapePuzzle enigme) {
         if (!serviceChatIA.disponible()) return;
         List<SessionPlayer> bots = session.getPlayers().stream()
@@ -816,11 +707,7 @@ public class SalleEvasionService {
         }
     }
 
-    /**
-     * Un bot propose sa réponse à l'énigme : générée par IA à partir des
-     * indices de l'équipe, annoncée dans le chat (« je propose : ... »),
-     * puis soumise à la même validation que les joueurs.
-     */
+    // Réponse du bot IA
     @Transactional
     public void reponseBotIA(Long idSession, Long idEnigme, Long idBot) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
@@ -841,17 +728,13 @@ public class SalleEvasionService {
                 enigme.getTitle(), enigme.getDescription(), indices);
         if (proposition == null) return;
 
-        // Le bot « réfléchit à voix haute » dans le chat puis soumet sa réponse
+        // Bot réfléchit puis répond
         envoyerMessageIA(idSession, idEnigme, bot.getDisplayName(),
                 "💭 Je propose : « " + proposition + " »");
         evaluerReponse(enigme, proposition);
     }
 
-    /**
-     * Envoie le message « partage d'indice » d'un bot : reformulé par l'IA
-     * selon l'énigme, ou texte brut en fallback. Vérifie que la partie
-     * est toujours en cours avant d'envoyer.
-     */
+    // Partage un indice IA
     @Transactional
     public void partagerIndiceIA(Long idSession, Long idEnigme, String pseudoIA,
                                  String indiceTexte, String titreEnigme) {
@@ -863,7 +746,7 @@ public class SalleEvasionService {
         envoyerMessageIA(idSession, idEnigme, pseudoIA, texte != null ? texte : indiceTexte);
     }
 
-    /** Envoie un message de chat au nom d'une IA si la partie est toujours en cours. */
+    // Envoie message IA
     @Transactional
     public void envoyerMessageIA(Long idSession, Long idEnigme, String pseudoIA, String texte) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
@@ -881,22 +764,15 @@ public class SalleEvasionService {
         SalleWebSocket.diffuser(session.getSessionCode(), msg);
     }
 
-    // Anti-spam : dernier message réactif d'un bot par session (ms) —
-    // un bot interpellé par son nom répond toujours, sinon on espace
-    // les réactions pour garder une vraie discussion sans flood.
     private static final Map<Long, Long> DERNIERE_REPONSE_IA = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long DELAI_REPONSE_IA_MS = 4000;
 
-    /**
-     * Génère un message de chat d'IA pour l'Escape Room en réponse à un message humain.
-     * Le bot interpellé par son nom répond en priorité ; il lit les 15
-     * derniers messages et réagit au message déclencheur en contexte.
-     * @return Le message à diffuser, ou null si la partie n'est pas en cours
-     */
+    // Message IA de débat
     public Map<String, Object> messageIAEscape(Long idSession) {
         return messageIAEscape(idSession, null, null);
     }
 
+    // Réagit à un message
     @Transactional
     public Map<String, Object> messageIAEscape(Long idSession, String triggerTexte, String triggerPseudo) {
         GameSession session = gameSessionDAO.findById(idSession).orElse(null);
@@ -916,7 +792,7 @@ public class SalleEvasionService {
             bot = bots.get((int)(Math.random() * bots.size()));
         }
         DERNIERE_REPONSE_IA.put(idSession, System.currentTimeMillis());
-        // Récupère les 15 derniers messages du chat pour réponse contextuelle
+        // 15 derniers messages
         List<String> historiqueChat = chatMessageDAO.findRecentBySessionCode(
                 session.getSessionCode(), 15).stream()
                 .map(m -> m.getPseudo() + ": " + m.getText())
@@ -970,9 +846,7 @@ public class SalleEvasionService {
         return msg;
     }
 
-    // ------------------------------------------------------------------
     // Vérifications
-    // ------------------------------------------------------------------
 
     private void verifierMembre(GameSession session, Long idJoueur) {
         boolean membre = session.getPlayers().stream()
@@ -981,9 +855,11 @@ public class SalleEvasionService {
         if (!membre) throw new IllegalStateException("forbidden_action");
     }
 
+    // Vérifie partie en cours
     private void verifierPartieEnCours(GameSession session) {
         if (session.getStatus() != GameSession.SessionStatus.RUNNING) {
             throw new IllegalStateException("invalid_phase");
         }
     }
 }
+

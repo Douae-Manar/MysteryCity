@@ -4,10 +4,6 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDateTime;
 
-/**
- * Entité représentant une notification pour un utilisateur.
- * Types de notifications: déblocages, invitations, XP gagné, etc.
- */
 @Entity
 @Table(name = "notifications")
 @NamedQueries({
@@ -62,9 +58,6 @@ public class Notification {
         NEW_HIGH_SCORE,
         ADMIN_MESSAGE,
         WELCOME,
-        // Notifications automatiques du système (nouveau contenu, rang,
-        // alertes admin) — PAS des annonces publiées par l'admin :
-        // exclues de l'onglet Annonces, visibles dans la cloche.
         SYSTEM
     }
 
@@ -90,17 +83,13 @@ public class Notification {
         this.actionUrl = actionUrl;
     }
 
-    /**
-     * Marque la notification comme lue.
-     */
+    // Marque lu
     public void markAsRead() {
         this.isRead = true;
         this.readAt = LocalDateTime.now();
     }
 
-    /**
-     * Marque la notification comme non lue.
-     */
+    // Marque non lu
     public void markAsUnread() {
         this.isRead = false;
         this.readAt = null;
@@ -111,74 +100,92 @@ public class Notification {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne utilisateur
     public User getUser() {
         return user;
     }
 
+    // Définit utilisateur
     public void setUser(User user) {
         this.user = user;
     }
 
+    // Retourne type
     public NotificationType getType() {
         return type;
     }
 
+    // Définit type
     public void setType(NotificationType type) {
         this.type = type;
     }
 
+    // Retourne titre
     public String getTitle() {
         return title;
     }
 
+    // Définit titre
     public void setTitle(String title) {
         this.title = title;
     }
 
+    // Retourne message
     public String getMessage() {
         return message;
     }
 
+    // Définit message
     public void setMessage(String message) {
         this.message = message;
     }
 
+    // Retourne action URL
     public String getActionUrl() {
         return actionUrl;
     }
 
+    // Définit action URL
     public void setActionUrl(String actionUrl) {
         this.actionUrl = actionUrl;
     }
 
+    // Retourne lu
     public Boolean getIsRead() {
         return isRead;
     }
 
+    // Définit lu
     public void setIsRead(Boolean isRead) {
         this.isRead = isRead;
     }
 
+    // Retourne lu à
     public LocalDateTime getReadAt() {
         return readAt;
     }
 
+    // Définit lu à
     public void setReadAt(LocalDateTime readAt) {
         this.readAt = readAt;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "Notification{" +
@@ -190,3 +197,4 @@ public class Notification {
                 '}';
     }
 }
+

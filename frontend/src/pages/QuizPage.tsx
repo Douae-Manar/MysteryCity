@@ -84,9 +84,6 @@ export function QuizPage() {
     const [result, setResult] = useState<QuizSubmitResponse | null>(null);
     const [timeLeft, setTimeLeft] = useState(30);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // Le timeout appelle la DERNIÈRE version du submit via ref — sans ça,
-    // la closure de setInterval capturait answers={} et sessionId périmés,
-    // la soumission échouait et les questions restaient affichées.
     const submitRef = useRef<() => void>(() => {});
     const timeoutFiredRef = useRef(false);
 
@@ -95,8 +92,6 @@ export function QuizPage() {
         return AVATAR_MAP[id] ?? AVATAR_MAP.avatar_01;
     }, []);
 
-    // Le thème libre part à l'IA via ?topic= ; la catégorie sert de fallback BDD
-    // et de filtre côté serveur. On la déduit du domaine choisi.
     const categoryForTopic = (domain: string): string => {
         const d = domain.toLowerCase();
         if (d.includes('programm')) return 'PROGRAMMATION';
@@ -123,8 +118,8 @@ export function QuizPage() {
 
         try {
             const query = topic
-                ? `/solo/quiz/start?category=${encodeURIComponent(cat)}&topic=${encodeURIComponent(topic)}`
-                : `/solo/quiz/start?category=${encodeURIComponent(category)}`;
+                ? `/solo/quiz-attempts?category=${encodeURIComponent(cat)}&topic=${encodeURIComponent(topic)}`
+                : `/solo/quiz-attempts?category=${encodeURIComponent(category)}`;
 
             const data = await apiFetch<QuizStartResponse>(query, { method: 'POST' });
             const qs = Array.isArray(data?.questions) ? data.questions : [];
@@ -134,8 +129,6 @@ export function QuizPage() {
             } else {
                 setSessionId(data?.attemptId ?? data?.sessionId ?? null);
                 setQuestions(qs);
-                // Durée du défi configurée par l'admin (challenge.timeLimit)
-                // — fallback 30 s si le serveur n'en renvoie pas.
                 const limite = typeof data?.timeLimit === 'number' && data.timeLimit > 0
                     ? data.timeLimit : 30;
                 setTimeLeft(limite);
@@ -147,8 +140,6 @@ export function QuizPage() {
         }
     };
 
-    // Minuteur : descend jusqu'à 0, puis un effet dédié soumet — jamais
-    // d'appel async dans l'updater setState (closure périmée).
     useEffect(() => {
         if (questions.length === 0 || result) return;
         timerRef.current = setInterval(() => {
@@ -159,8 +150,6 @@ export function QuizPage() {
         };
     }, [questions.length, result]);
 
-    // Temps écoulé → soumission directe, une seule fois (feedback comme
-    // les autres jeux). submitRef garantit les réponses les plus récentes.
     useEffect(() => {
         submitRef.current = () => { void handleSubmitQuiz(); };
     });
@@ -199,7 +188,6 @@ export function QuizPage() {
         setSubmitting(true);
         try {
             const payload = {
-                attemptId: sessionId,
                 answers: Object.entries(answers)
                     .filter(([questionId, answer]) => Number.isFinite(Number(questionId)) && answer)
                     .map(([questionId, answer]) => ({
@@ -207,9 +195,7 @@ export function QuizPage() {
                         answer,
                     })),
             };
-            // answers peut être vide (timeout sans réponse) → score 0,
-            // le backend termine la tentative et le feedback s'affiche.
-            const res = await apiFetch<QuizSubmitResponse>('/solo/quiz/submit', {
+            const res = await apiFetch<QuizSubmitResponse>(`/solo/quiz-attempts/${sessionId}/answers`, {
                 method: 'POST',
                 body: JSON.stringify(payload),
             });
@@ -256,7 +242,7 @@ export function QuizPage() {
                     </div>
                 </div>
 
-                {/* Scène interactive : l'avatar avance dans la bibliothèque */}
+                {}
                 <div
                     className="mc-card"
                     style={{
@@ -283,7 +269,7 @@ export function QuizPage() {
                         </p>
                     </div>
 
-                    {/* Piste lumineuse */}
+                    {}
                     <div
                         style={{
                             position: 'absolute',
@@ -306,7 +292,7 @@ export function QuizPage() {
                         />
                     </div>
 
-                    {/* Avatar mobile */}
+                    {}
                     <div
                         style={{
                             position: 'absolute',
@@ -329,7 +315,7 @@ export function QuizPage() {
                         />
                     </div>
 
-                    {/* Objectif */}
+                    {}
                     <div
                         style={{
                             position: 'absolute',
@@ -494,7 +480,7 @@ export function QuizPage() {
                             </p>
                         )}
 
-                        {/* Avis sur le jeu — facultatif, une note par partie */}
+                        {}
                         <GameRating gameType="QUIZ" />
 
                         <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', marginTop: '1.5rem', flexWrap: 'wrap' }}>
@@ -508,7 +494,7 @@ export function QuizPage() {
                             >
                                 Rejouer
                             </button>
-                            {/* Niveau suivant : Forêt Memory des Runes (uniquement si réussi) */}
+                            {}
                             {result.passed && (
                                 <Link to="/solo/memory" className="mc-btn" style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
                                     Niveau suivant : Forêt

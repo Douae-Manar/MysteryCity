@@ -4,9 +4,6 @@ import com.mysterycity.entity.TraitorRound;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 
-/**
- * DAO pour TraitorRound.
- */
 @ApplicationScoped
 @jakarta.transaction.Transactional
 public class TraitorRoundDAO extends GenericDAO<TraitorRound> {
@@ -14,6 +11,7 @@ public class TraitorRoundDAO extends GenericDAO<TraitorRound> {
         super(TraitorRound.class);
     }
 
+    // Rounds de la session
     public List<TraitorRound> findBySession(Long sessionId) {
         return em.createQuery("SELECT r FROM TraitorRound r WHERE r.gameSession.id = :sessionId", TraitorRound.class)
                 .setParameter("sessionId", sessionId)

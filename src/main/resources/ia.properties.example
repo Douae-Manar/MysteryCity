@@ -1,16 +1,14 @@
-# Génération de contenu par IA — API compatible OpenAI (Gemini par défaut).
-# Copier ce fichier en ia.properties et mettre les vraies clés en local.
-# Sur l'hébergement : NE PAS committer les vraies clés — utiliser les
-# variables d'environnement (voir EnvConfig) :
-#   IA_API_URL, IA_API_KEY, IA_API_MODEL
-#   IA_API_URL_2, IA_API_KEY_2, IA_API_MODEL_2 ... (jusqu'a 4 providers)
-# Laisser les clés vides pour désactiver l'IA (fallback templates/BDD).
+# Copier en ia.properties avec les vraies clés.
+# NE PAS committer les secrets — sur l'hébergement utiliser les variables
+# d'environnement : IA_API_URL, IA_API_KEY, IA_API_MODEL
+# (+ _2, _3, _4 pour les providers de secours, max 4).
+# Laisser les clés vides pour désactiver l'IA.
 
 ia.api.url=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
 ia.api.key=
 ia.api.model=gemini-3.5-flash-lite
 
-# Providers de secours (quota Gemini PAR MODELE → quotas independants) :
+# Providers de secours (décommenter et remplir) :
 # ia.api.url.2=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
 # ia.api.key.2=
 # ia.api.model.2=gemini-3.6-flash

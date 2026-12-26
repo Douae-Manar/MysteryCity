@@ -2,12 +2,6 @@ package com.mysterycity.entity;
 
 import jakarta.persistence.*;
 
-/**
- * Compteur anti brute-force persisté en base (table login_throttle).
- * Une ligne par clé : "ip:<adresse>" ou "compte:<identifiant>".
- * Le stockage en BDD rend le throttle partagé entre nœuds WildFly
- * (contrairement à une table ConcurrentHashMap locale à chaque instance).
- */
 @Entity
 @Table(name = "login_throttle",
         uniqueConstraints = @UniqueConstraint(columnNames = "cle"))
@@ -17,27 +11,21 @@ public class LoginThrottleEntry {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Clé unique : "ip:1.2.3.4" ou "compte:pseudo" (normalisé minuscules). */
     @Column(nullable = false, length = 200, unique = true)
     private String cle;
 
-    /** Timestamp du début de la fenêtre de comptage (epoch ms). */
     @Column(nullable = false)
     private long debut;
 
-    /** Nombre d'échecs dans la fenêtre courante. */
     @Column(nullable = false)
     private int echecs;
 
-    /** Timestamp jusqu'auquel la clé est bloquée (epoch ms, 0 = pas bloqué). */
     @Column(name = "bloque_jusqu", nullable = false)
     private long bloqueJusqu;
 
-    /** Nombre de paliers de blocage déjà franchis (durée croissante). */
     @Column(nullable = false)
     private int paliers;
 
-    /** Dernière mise à jour (epoch ms) — sert à la purge des lignes mortes. */
     @Column(nullable = false)
     private long maj;
 
@@ -54,17 +42,31 @@ public class LoginThrottleEntry {
 
     // Getters et Setters
     public Long getId() { return id; }
+    // Définit ID
     public void setId(Long id) { this.id = id; }
+    // Retourne cle
     public String getCle() { return cle; }
+    // Définit cle
     public void setCle(String cle) { this.cle = cle; }
+    // Retourne début
     public long getDebut() { return debut; }
+    // Définit début
     public void setDebut(long debut) { this.debut = debut; }
+    // Retourne échecs
     public int getEchecs() { return echecs; }
+    // Définit échecs
     public void setEchecs(int echecs) { this.echecs = echecs; }
+    // Retourne bloque jusqu
     public long getBloqueJusqu() { return bloqueJusqu; }
+    // Définit bloque jusqu
     public void setBloqueJusqu(long bloqueJusqu) { this.bloqueJusqu = bloqueJusqu; }
+    // Retourne paliers
     public int getPaliers() { return paliers; }
+    // Définit paliers
     public void setPaliers(int paliers) { this.paliers = paliers; }
+    // Retourne maj
     public long getMaj() { return maj; }
+    // Définit maj
     public void setMaj(long maj) { this.maj = maj; }
 }
+

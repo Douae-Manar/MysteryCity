@@ -37,7 +37,7 @@ export function NotificationsPage() {
 
     const markAllRead = async () => {
         try {
-            await apiFetch('/notifications/read-all', { method: 'PUT' });
+            await apiFetch('/notifications/mine', { method: 'PATCH', body: '{"isRead":true}' });
             setItems((prev) => prev.map((n) => ({ ...n, read: true, isRead: true })));
             window.dispatchEvent(new Event('notification-refresh'));
             toast.success('Toutes les notifications sont marquées comme lues');
@@ -48,7 +48,7 @@ export function NotificationsPage() {
 
     const markAsRead = async (id: number | string) => {
         try {
-            await apiFetch(`/notifications/${id}/read`, { method: 'PUT' });
+            await apiFetch(`/notifications/${id}`, { method: 'PATCH', body: '{"isRead":true}' });
             setItems((prev) => prev.map((n, i) => ((n.id ?? i) === id ? { ...n, read: true, isRead: true } : n)));
             window.dispatchEvent(new Event('notification-refresh'));
             toast.success('Notification marquée comme lue');

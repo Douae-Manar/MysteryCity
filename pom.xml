@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-    ============================================================================
-    pom.xml — Projet Mystery City (Jakarta EE / WildFly / Maven)
-    ============================================================================
-    Rôle : décrit le projet Maven pour qu'IntelliJ IDEA Ultimate et WildFly 41
-           puissent le compiler et l'empaqueter en WAR déployable.
 
-    Point cours (Partie 1) : Maven sert à
-      1. gérer les dépendances (jakarta.jakartaee-api est fournie par WildFly),
-      2. automatiser le build (compile → test → package),
-      3. standardiser la structure du projet.
-
-    IMPORTANT : la dépendance jakarta.jakartaee-api est en scope "provided"
-    parce que WildFly la fournit déjà. Sinon il y aurait un conflit de classes
-    au déploiement.
-    ============================================================================
--->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
@@ -23,14 +7,12 @@
 
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Coordonnées du projet -->
     <groupId>ma.ensiasd</groupId>
     <artifactId>mysterycity</artifactId>
     <version>1.0.0</version>
     <packaging>war</packaging>
     <name>Mystery City</name>
 
-    <!-- Propriétés : version Java 21 LTS (voir cours Partie 1 "Installations") -->
     <properties>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
@@ -39,11 +21,7 @@
     </properties>
 
     <dependencies>
-        <!--
-            API Jakarta EE 10 complète : Servlets, JSP, JSTL, CDI, JPA, JAX-RS,
-            Jakarta Security, Bean Validation, @Transactional... tout est inclus.
-            Scope "provided" = fournie par WildFly 41 au runtime.
-        -->
+        
         <dependency>
             <groupId>jakarta.platform</groupId>
             <artifactId>jakarta.jakartaee-api</artifactId>
@@ -51,12 +29,6 @@
             <scope>provided</scope>
         </dependency>
 
-        <!--
-            Driver MySQL Connector/J — nécessaire uniquement pour la phase de
-            test hors WildFly. En production, le pilote est installé dans
-            WildFly (module com.mysql) et déclaré comme datasource JNDI
-            (java:/MysqlDS). Scope "provided" car fourni par le serveur.
-        -->
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
@@ -64,7 +36,6 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- JUnit 5 pour les tests -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -72,7 +43,6 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Mockito pour les tests unitaires -->
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
@@ -84,7 +54,7 @@
     <build>
         <finalName>mysterycity</finalName>
         <plugins>
-            <!-- Plugin compiler : on force Java 21 et l'UTF-8 pour les accents -->
+            
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -94,7 +64,7 @@
                     <encoding>UTF-8</encoding>
                 </configuration>
             </plugin>
-            <!-- Plugin WAR : produit target/mysterycity.war -->
+            
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-war-plugin</artifactId>

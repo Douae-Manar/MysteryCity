@@ -3,10 +3,6 @@ package com.mysterycity.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-/**
- * Entité représentant un joueur dans une session de jeu collective.
- * Stocke le rôle du joueur (pour Le Traître) et son score dans la session.
- */
 @Entity
 @Table(name = "session_players")
 @NamedQueries({
@@ -23,7 +19,7 @@ public class SessionPlayer {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Non sérialisé : évite le cycle JSON GameSession → players → gameSession
+    // Non sérialisé (cycle JSON)
     @jakarta.json.bind.annotation.JsonbTransient
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "session_id", nullable = false)
@@ -44,7 +40,7 @@ public class SessionPlayer {
     private PlayerRole role; // Pour Le Traître: CITIZEN, DETECTIVE, TRAITOR
 
     @Column(length = 500)
-    private String mission; // Mission secrète (Traître) — null pour les traîtres
+    private String mission; // Mission secrète Traître
 
     @Column(name = "mission_task", columnDefinition = "TEXT")
     private String missionTask; // Tâche interactive JSON (preuve de mission)
@@ -64,7 +60,7 @@ public class SessionPlayer {
     @Column(nullable = false)
     private Boolean isEliminated = false;
 
-    // Champs pour Le Traître selon le cahier des charges Partie D
+    // Champs pour Le Traître selon le
     @Enumerated(EnumType.STRING)
     @Column(length = 50)
     private PlayerStatus status = PlayerStatus.ALIVE; // ALIVE, EXCLUDED, LEFT, REPLACED_BY_BOT
@@ -73,7 +69,7 @@ public class SessionPlayer {
     private Integer excludedRound; // Round auquel le joueur a été exclu
 
     @Column(name = "investigations_used")
-    private Integer investigationsUsed = 0; // Enquêtes utilisées (max 2 par partie, D.1)
+    private Integer investigationsUsed = 0; // Enquêtes utilisées (max 2 par partie)
 
     @Column(name = "last_investigation_round")
     private Long lastInvestigationRound; // ID du round de la dernière enquête (1 par round)
@@ -89,10 +85,10 @@ public class SessionPlayer {
         CITIZEN,
         DETECTIVE,
         TRAITOR,
-        PLAYER // Pour Escape Room (tous les joueurs sont égaux)
+                PLAYER // Pour Escape Room (tous les joueurs sont égaux)
     }
 
-    // Enum pour le statut du joueur selon le cahier des charges Partie D
+    // Enum pour le statut du joueur selon le
     public enum PlayerStatus {
         ALIVE,
         EXCLUDED,
@@ -124,39 +120,29 @@ public class SessionPlayer {
         this.isBot = isBot;
     }
 
-    /**
-     * Attribue un rôle aléatoire au joueur (pour Le Traître).
-     */
+    // Attribue rôle aléatoire
     public void assignRandomRole() {
         PlayerRole[] roles = PlayerRole.values();
         this.role = roles[(int) (Math.random() * roles.length)];
     }
 
-    /**
-     * Élimine le joueur du jeu (pour Le Traître).
-     */
+    // Élimine le joueur
     public void eliminate() {
         this.isAlive = false;
         this.isEliminated = true;
     }
 
-    /**
-     * Ajoute des points au score du joueur.
-     */
+    // Ajoute score
     public void addScore(int points) {
         this.score += points;
     }
 
-    /**
-     * Enregistre le moment où le joueur quitte la session.
-     */
+    // Quitte la partie
     public void leave() {
         this.leftAt = LocalDateTime.now();
     }
 
-    /**
-     * Vérifie si le joueur est encore actif dans la session.
-     */
+    // Indique si actifs
     public boolean isActive() {
         return !isEliminated && leftAt == null;
     }
@@ -166,154 +152,192 @@ public class SessionPlayer {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne jeu session
     public GameSession getGameSession() {
         return gameSession;
     }
 
+    // Définit jeu session
     public void setGameSession(GameSession gameSession) {
         this.gameSession = gameSession;
     }
 
+    // Retourne joueur
     public User getPlayer() {
         return player;
     }
 
+    // Définit joueur
     public void setPlayer(User player) {
         this.player = player;
     }
 
+    // Retourne affiché nom
     public String getDisplayName() {
         return displayName;
     }
 
+    // Définit affiché nom
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
     }
 
+    // Retourne bot
     public Boolean getIsBot() {
         return isBot;
     }
 
+    // Définit bot
     public void setIsBot(Boolean isBot) {
         this.isBot = isBot;
     }
 
+    // Retourne prêt
     public Boolean getIsReady() {
         return isReady;
     }
 
+    // Définit prêt
     public void setIsReady(Boolean isReady) {
         this.isReady = isReady;
     }
 
+    // Retourne rôle
     public PlayerRole getRole() {
         return role;
     }
 
+    // Définit rôle
     public void setRole(PlayerRole role) {
         this.role = role;
     }
 
+    // Retourne mission
     public String getMission() {
         return mission;
     }
 
+    // Définit mission
     public void setMission(String mission) {
         this.mission = mission;
     }
 
+    // Retourne mission tâche
     public String getMissionTask() {
         return missionTask;
     }
 
+    // Définit mission tâche
     public void setMissionTask(String missionTask) {
         this.missionTask = missionTask;
     }
 
+    // Retourne score
     public Integer getScore() {
         return score;
     }
 
+    // Définit score
     public void setScore(Integer score) {
         this.score = score;
     }
 
+    // Retourne XP gagné
     public Integer getXpEarned() {
         return xpEarned;
     }
 
+    // Définit XP gagné
     public void setXpEarned(Integer xpEarned) {
         this.xpEarned = xpEarned;
     }
 
+    // Retourne vivant
     public Boolean getIsAlive() {
         return isAlive;
     }
 
+    // Définit vivant
     public void setIsAlive(Boolean isAlive) {
         this.isAlive = isAlive;
     }
 
+    // Retourne éliminé
     public Boolean getIsEliminated() {
         return isEliminated;
     }
 
+    // Définit éliminé
     public void setIsEliminated(Boolean isEliminated) {
         this.isEliminated = isEliminated;
     }
 
+    // Retourne joint à
     public LocalDateTime getJoinedAt() {
         return joinedAt;
     }
 
+    // Définit joint à
     public void setJoinedAt(LocalDateTime joinedAt) {
         this.joinedAt = joinedAt;
     }
 
+    // Retourne gauche à
     public LocalDateTime getLeftAt() {
         return leftAt;
     }
 
+    // Définit gauche à
     public void setLeftAt(LocalDateTime leftAt) {
         this.leftAt = leftAt;
     }
 
+    // Retourne statut
     public PlayerStatus getStatus() {
         return status;
     }
 
+    // Définit statut
     public void setStatus(PlayerStatus status) {
         this.status = status;
     }
 
+    // Retourne exclu round
     public Integer getExcludedRound() {
         return excludedRound;
     }
 
+    // Définit exclu round
     public void setExcludedRound(Integer excludedRound) {
         this.excludedRound = excludedRound;
     }
 
+    // Retourne enquêtes utilisé
     public Integer getInvestigationsUsed() {
         return investigationsUsed;
     }
 
+    // Définit enquêtes utilisé
     public void setInvestigationsUsed(Integer investigationsUsed) {
         this.investigationsUsed = investigationsUsed;
     }
 
+    // Retourne dernier enquête round
     public Long getLastInvestigationRound() {
         return lastInvestigationRound;
     }
 
+    // Définit dernier enquête round
     public void setLastInvestigationRound(Long lastInvestigationRound) {
         this.lastInvestigationRound = lastInvestigationRound;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "SessionPlayer{" +
@@ -325,3 +349,4 @@ public class SessionPlayer {
                 '}';
     }
 }
+

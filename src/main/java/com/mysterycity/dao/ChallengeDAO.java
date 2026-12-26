@@ -7,20 +7,6 @@ import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * ============================================================================
- * ChallengeDAO — Accès aux défis (étapes de la ville).
- * ============================================================================
- * RESPONSABILITÉ (répartition des tâches, section 3.3 du document de
- * répartition) :
- *   - Le Membre 2 (moi) écrit les LECTURES : findAllActive, findById,
- *     findBySortOrder, findNext.
- *   - Le Membre 1 ajoutera les ÉCRITURES (create, update, delete, setActive)
- *     après la première fusion des branches.
- *
- * CDI : @ApplicationScoped — un seul DAO partagé, sans état.
- * ============================================================================
- */
 @ApplicationScoped
 public class ChallengeDAO extends GenericDAO<Challenge> {
 
@@ -28,13 +14,7 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
         super(Challenge.class);
     }
 
-    /**
-     * Liste tous les défis ACTIFS, triés par ordre de la ville (RG04).
-     * Utilisé par ChallengeServlet pour afficher la page games/challenges.jsp.
-     *
-     * JPQL : on filtre is_active = true car un défi désactivé n'est pas
-     * visible par les joueurs (RG04).
-     */
+    // Défis actifs
     public List<Challenge> findAllActive() {
         return em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.active = true ORDER BY c.sortOrder ASC",
@@ -42,30 +22,21 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
                 .getResultList();
     }
 
-    /**
-     * Liste TOUS les défis (actifs et inactifs), triés par ordre.
-     * Utilisé par l'admin (Membre 1).
-     */
+    // Recherche tout
     public List<Challenge> findAll() {
         return em.createQuery(
                 "SELECT c FROM Challenge c ORDER BY c.sortOrder ASC", Challenge.class)
                 .getResultList();
     }
 
-    /**
-     * Recherche un défi par son ID (null-safe).
-     */
+    // Recherche par ID
     @Override
     public Optional<Challenge> findById(Long id) {
         if (id == null) return Optional.empty();
         return super.findById(id);
     }
 
-    /**
-     * Recherche un défi par son numéro d'ordre dans la ville (1, 2, 3, 4).
-     * Utilisé pour trouver la "première étape" et la "suivante" dans la
-     * logique de progression (ProgressionService).
-     */
+    // Défi par ordre
     public Optional<Challenge> findBySortOrder(int sortOrder) {
         List<Challenge> list = em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.sortOrder = :i AND c.active = true ORDER BY c.id ASC",
@@ -76,10 +47,7 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
         return list.stream().findFirst();
     }
 
-    /**
-     * Recherche le PREMIER défi actif (ordre le plus petit).
-     * Utilisé à l'inscription (Membre 1) pour débloquer la première étape.
-     */
+    // Premier défi actif
     public Optional<Challenge> findFirstActive() {
         List<Challenge> list = em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.active = true " +
@@ -89,23 +57,18 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
         return list.stream().findFirst();
     }
 
-    /**
-     * Recherche le défi SUIVANT (sortOrder + 1). Utilisé pour débloquer
-     * l'étape suivante quand le joueur réussit (ProgressionService.unlockNext).
-     */
+    // Défi suivant
     public Optional<Challenge> findNext(Challenge current) {
         if (current == null) return Optional.empty();
         return findBySortOrder(current.getSortOrder() + 1);
     }
 
-    // ==================================================================
     // Activation / désactivation (admin)
-    // ==================================================================
     public void setActive(Long id, boolean active) {
         findById(id).ifPresent(c -> c.setActive(active));
     }
 
-    /** Défis actifs d'un lieu donné (ex. toutes les énigmes du laboratoire). */
+    // Défis du lieu
     public List<Challenge> findByLocation(com.mysterycity.entity.Progression.Location location) {
         return em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.location = :location AND c.active = true ORDER BY c.sortOrder ASC",
@@ -114,6 +77,7 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
                 .getResultList();
     }
 
+    // Défis par type
     public List<Challenge> findByType(com.mysterycity.entity.Challenge.ChallengeType type) {
         return em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.type = :type AND c.active = true ORDER BY c.sortOrder ASC",
@@ -122,6 +86,7 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
                 .getResultList();
     }
 
+    // Défis par lieu/niveau
     public List<Challenge> findByLocationAndLevel(com.mysterycity.entity.Progression.Location location, Integer level) {
         return em.createQuery(
                 "SELECT c FROM Challenge c WHERE c.location = :location AND c.level = :level AND c.active = true ORDER BY c.sortOrder ASC",
@@ -131,11 +96,7 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
                 .getResultList();
     }
 
-    /**
-     * Seed idempotent : crée le défi ARENE (localisation Arène) si absent —
-     * nécessaire pour enregistrer les scores du jeu de réflexes.
-     * @return true si un défi a été créé
-     */
+    // Crée défi arène si absent
     @Transactional
     public boolean creerDefiAreneSiAbsent(int xpReward, int passingScore, int timeLimit) {
         boolean existe = findByType(Challenge.ChallengeType.ARENA).stream()
@@ -156,3 +117,4 @@ public class ChallengeDAO extends GenericDAO<Challenge> {
         return true;
     }
 }
+

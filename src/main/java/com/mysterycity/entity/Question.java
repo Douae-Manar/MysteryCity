@@ -7,11 +7,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Entité représentant une question d'un défi (quiz ou énigme).
- * Contient la question, 4 options de réponse QCM et la réponse correcte.
- * Catégories: PROGRAMMATION, CULTURE, PAYS_DRAPEAUX, AUTRE
- */
 @Entity
 @Table(name = "questions")
 @NamedQueries({
@@ -52,8 +47,6 @@ public class Question {
     @Column(nullable = false)
     private Boolean active = true;
 
-    // Origine du contenu (MANUEL par défaut — les lignes existantes
-    // restent MANUEL ; seule la génération IA admin met GENEREE_IA).
     @Enumerated(EnumType.STRING)
     @Column(name = "origine", length = 20)
     private Origine origine = Origine.MANUEL;
@@ -71,16 +64,14 @@ public class Question {
     @Column(length = 500, nullable = false)
     private String optionD;
 
-    // Réponse correcte (A-D pour le QCM, texte libre pour les énigmes)
+    // Réponse correcte
     @Column(length = 255, nullable = false)
     private String correctAnswer;
 
-    // Image optionnelle affichée avec l'énoncé (ex. drapeau pour PAYS_DRAPEAUX)
+    // Image optionnelle
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
-    // Images des options de réponse (JSON {"A":"url","B":"url",...}) —
-    // utilisé par le jeu d'énigmes visuelles (choisir le bon drapeau).
     @Column(name = "option_images", columnDefinition = "TEXT")
     private String optionImages;
 
@@ -90,7 +81,7 @@ public class Question {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // Relations (non sérialisées : évite les fuites et le lazy-loading hors tx)
+    // Relations non sérialisées
     @jakarta.json.bind.annotation.JsonbTransient
     @OneToMany(mappedBy = "question", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<AttemptAnswer> attemptAnswers = new ArrayList<>();
@@ -110,9 +101,6 @@ public class Question {
         HARD
     }
 
-    // Origine du contenu : saisie/seed admin (MANUEL) ou générée par IA
-    // puis persistée via l'espace admin (GENEREE_IA). Les questions
-    // produites par l'IA en jeu ne sont JAMAIS stockées en BD.
     public enum Origine {
         MANUEL,
         GENEREE_IA
@@ -132,28 +120,18 @@ public class Question {
         this.difficulty = difficulty;
     }
 
-    /**
-     * Active ou désactive cette question.
-     */
+    // Définit actifs
     public void setActive(Boolean active) {
         this.active = active;
         this.updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Vérifie si la réponse donnée est correcte.
-     * @param answer La réponse (A, B, C ou D)
-     * @return true si la réponse est correcte
-     */
+    // Indique si bonnes réponse
     public boolean isCorrectAnswer(String answer) {
         return correctAnswer != null && correctAnswer.equalsIgnoreCase(answer);
     }
 
-    /**
-     * Retourne le texte de l'option correspondant à la lettre.
-     * @param option La lettre (A, B, C ou D)
-     * @return Le texte de l'option
-     */
+    // Retourne option texte
     public String getOptionText(String option) {
         switch (option.toUpperCase()) {
             case "A": return optionA;
@@ -164,6 +142,7 @@ public class Question {
         }
     }
 
+    // Avant mise à jour
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
@@ -174,152 +153,187 @@ public class Question {
         return id;
     }
 
+    // Définit ID
     public void setId(Long id) {
         this.id = id;
     }
 
+    // Retourne défi
     public Challenge getChallenge() {
         return challenge;
     }
 
+    // Définit défi
     public void setChallenge(Challenge challenge) {
         this.challenge = challenge;
     }
 
+    // Retourne question texte
     public String getQuestionText() {
         return questionText;
     }
 
+    // Définit question texte
     public void setQuestionText(String questionText) {
         this.questionText = questionText;
     }
 
+    // Retourne catégorie
     public QuestionCategory getCategory() {
         return category;
     }
 
+    // Définit catégorie
     public void setCategory(QuestionCategory category) {
         this.category = category;
     }
 
+    // Retourne difficulté
     public Difficulty getDifficulty() {
         return difficulty;
     }
 
+    // Définit difficulté
     public void setDifficulty(Difficulty difficulty) {
         this.difficulty = difficulty;
     }
 
+    // Retourne points
     public Integer getPoints() {
         return points;
     }
 
+    // Définit points
     public void setPoints(Integer points) {
         this.points = points;
     }
 
+    // Retourne tri ordre
     public Integer getSortOrder() {
         return sortOrder;
     }
 
+    // Définit tri ordre
     public void setSortOrder(Integer sortOrder) {
         this.sortOrder = sortOrder;
     }
 
+    // Retourne actifs
     public Boolean getActive() {
         return active;
     }
 
+    // Retourne origine
     public Origine getOrigine() {
-        // Les lignes créées avant l'ajout de la colonne ont origine NULL
-        // en base → on les considère MANUEL (seed/admin).
         return origine == null ? Origine.MANUEL : origine;
     }
 
+    // Définit origine
     public void setOrigine(Origine origine) {
         this.origine = origine;
     }
 
+    // Retourne option a
     public String getOptionA() {
         return optionA;
     }
 
+    // Définit option a
     public void setOptionA(String optionA) {
         this.optionA = optionA;
     }
 
+    // Retourne option b
     public String getOptionB() {
         return optionB;
     }
 
+    // Définit option b
     public void setOptionB(String optionB) {
         this.optionB = optionB;
     }
 
+    // Retourne option c
     public String getOptionC() {
         return optionC;
     }
 
+    // Définit option c
     public void setOptionC(String optionC) {
         this.optionC = optionC;
     }
 
+    // Retourne option d
     public String getOptionD() {
         return optionD;
     }
 
+    // Définit option d
     public void setOptionD(String optionD) {
         this.optionD = optionD;
     }
 
+    // Retourne bonnes réponse
     public String getCorrectAnswer() {
         return correctAnswer;
     }
 
+    // Définit bonnes réponse
     public void setCorrectAnswer(String correctAnswer) {
         this.correctAnswer = correctAnswer;
     }
 
+    // Retourne image URL
     public String getImageUrl() {
         return imageUrl;
     }
 
+    // Définit image URL
     public void setImageUrl(String imageUrl) {
         this.imageUrl = imageUrl;
     }
 
+    // Retourne option images
     public String getOptionImages() {
         return optionImages;
     }
 
+    // Définit option images
     public void setOptionImages(String optionImages) {
         this.optionImages = optionImages;
     }
 
+    // Retourne créé à
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
+    // Définit créé à
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
 
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    // Retourne tentative réponses
     public List<AttemptAnswer> getAttemptAnswers() {
         return attemptAnswers;
     }
 
+    // Définit tentative réponses
     public void setAttemptAnswers(List<AttemptAnswer> attemptAnswers) {
         this.attemptAnswers = attemptAnswers;
     }
 
+    // Représentation texte
     @Override
     public String toString() {
         return "Question{" +
@@ -332,3 +346,4 @@ public class Question {
                 '}';
     }
 }
+

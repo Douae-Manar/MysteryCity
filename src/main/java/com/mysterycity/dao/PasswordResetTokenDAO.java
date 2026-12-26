@@ -5,9 +5,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * DAO pour les jetons de réinitialisation de mot de passe.
- */
 @ApplicationScoped
 @jakarta.transaction.Transactional
 public class PasswordResetTokenDAO extends GenericDAO<PasswordResetToken> {
@@ -16,7 +13,7 @@ public class PasswordResetTokenDAO extends GenericDAO<PasswordResetToken> {
         super(PasswordResetToken.class);
     }
 
-    /** Jeton par son hash SHA-256. */
+    // Jeton par hash
     public Optional<PasswordResetToken> findByTokenHash(String tokenHash) {
         try {
             return Optional.of(em.createQuery(
@@ -28,8 +25,7 @@ public class PasswordResetTokenDAO extends GenericDAO<PasswordResetToken> {
         }
     }
 
-    /** Invalide tous les jetons encore actifs d'un utilisateur
-     *  (un seul lien de reset valide à la fois). */
+    // Invalide jetons utilisateur
     public void invaliderJetonsUtilisateur(Long userId) {
         List<PasswordResetToken> jetons = em.createQuery(
                 "SELECT t FROM PasswordResetToken t WHERE t.user.id = :uid AND t.used = false",

@@ -2,6 +2,7 @@ package com.mysterycity.rest;
 
 import com.mysterycity.bean.UtilisateurSession;
 import com.mysterycity.dao.UserDAO;
+import com.mysterycity.dto.UserDTO;
 import com.mysterycity.entity.User;
 import com.mysterycity.service.UserService;
 import jakarta.enterprise.context.RequestScoped;
@@ -10,10 +11,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-/**
- * Profil du joueur connecté — GET /api/me → 200 ou 401.
- * Contrat du cahier des charges (remplace GET /api/users/me).
- */
 @RequestScoped
 @Path("/me")
 @Produces(MediaType.APPLICATION_JSON)
@@ -28,6 +25,7 @@ public class ProfilResource {
     @Inject
     private UtilisateurSession session;
 
+    // Profil courant
     @GET
     public Response getCurrentUser() {
         if (!session.estConnecte()) {
@@ -35,13 +33,10 @@ public class ProfilResource {
         }
         User user = userService.getUserById(session.getIdUtilisateur())
                 .orElseThrow(() -> new NotFoundException("Utilisateur introuvable"));
-        return Response.ok(user).build();
+        return Response.ok(UserDTO.from(user)).build();
     }
 
-    /**
-     * PUT /api/me — met à jour le profil (username, email, lightMode).
-     * Rôle, XP, niveau et mot de passe ne sont jamais modifiables ici.
-     */
+    // Modifie le profil
     @PUT
     @jakarta.transaction.Transactional
     public Response updateCurrentUser(User donnees) {
@@ -53,8 +48,6 @@ public class ProfilResource {
         }
         User actuel = userService.getUserById(session.getIdUtilisateur())
                 .orElseThrow(() -> new NotFoundException("Utilisateur introuvable"));
-        // Même validation qu'à l'inscription : format + unicité (hors soi-même),
-        // sinon username/email invalides ou contrainte unique → 500.
         if (donnees.getUsername() != null) {
             String u = donnees.getUsername().trim();
             if (u.length() < 3 || u.length() > 50 || !u.matches("[A-Za-z0-9_-]+")) {
@@ -83,13 +76,10 @@ public class ProfilResource {
             actuel.setEmail(e);
         }
         if (donnees.getLightMode() != null) actuel.setLightMode(donnees.getLightMode());
-        return Response.ok(userService.updateUser(actuel)).build();
+        return Response.ok(UserDTO.from(userService.updateUser(actuel))).build();
     }
 
-    /**
-     * PUT /api/me/password — change le mot de passe (ancien vérifié).
-     * Corps : {ancienMotDePasse, nouveauMotDePasse} → 204 ou 400.
-     */
+    // Change mot de passe
     @PUT
     @Path("/password")
     public Response changerMotDePasse(java.util.Map<String, String> donnees) {

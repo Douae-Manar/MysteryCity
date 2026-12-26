@@ -1,6 +1,8 @@
 package com.mysterycity.rest;
 
 import com.mysterycity.dao.*;
+import com.mysterycity.dto.FeedbackDTO;
+import com.mysterycity.dto.UserDTO;
 import com.mysterycity.entity.*;
 import com.mysterycity.service.FeedbackService;
 import com.mysterycity.service.GenerateurQuestionsIA;
@@ -19,19 +21,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * AdminResource — API REST de l'espace administrateur (/api/admin/*).
- * Chaque route est protégée par AdminSecurityFilter (rôle ADMIN requis → 403).
- * Données : statistiques, utilisateurs, questions/énigmes (génération IA),
- * règles de jeu et statut IA.
- */
 @Path("/admin")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class AdminResource {
 
-    /** Bornes [min, max] par clé de règle — évite qu'une valeur aberrante
-     *  (durée 0, quota négatif) casse le jeu pour tous les joueurs. */
     private static final Map<String, long[]> BORNES_REGLES = Map.ofEntries(
             Map.entry("duree_instructions", new long[]{5, 300}),
             Map.entry("duree_role_reveal", new long[]{3, 120}),
@@ -71,11 +65,8 @@ public class AdminResource {
     @Inject private UserService userService;
     @Inject private com.mysterycity.bean.UtilisateurSession utilisateurSession;
 
-    // ==================================================================
     // Tableau de bord
-    // ==================================================================
 
-    /** GET /api/admin/stats — compteurs globaux et activité du jour. */
     @GET
     @Path("/stats")
     public Response getStats() {
@@ -84,7 +75,7 @@ public class AdminResource {
         long tentativesAujourdhui = attemptDAO.countCreatedSince(debutJour);
         long reussiesAujourdhui = attemptDAO.countPassedSince(debutJour);
 
-        // Taux de réussite par famille de jeu (solo vs collectif)
+        // Taux de réussite par famille
         double[] taux = tauxParFamille(debutJour);
 
         Map<String, Object> stats = new HashMap<>();
@@ -110,12 +101,7 @@ public class AdminResource {
         return Response.ok(stats).build();
     }
 
-    /**
-     * GET /api/admin/stats/games — statistiques par jeu :
-     * parties jouées, joueurs uniques, tentatives, taux de réussite.
-     * Chaque entrée : {type, label, parties, partiesTerminees, joueursUniques,
-     * tentatives, reussites, tauxReussite}.
-     */
+    // Statistiques des jeux
     @GET
     @Path("/stats/games")
     public Response getStatsJeux() {
@@ -137,7 +123,7 @@ public class AdminResource {
             m.put("echecsEscape", 0L);
             parType.put(t.name(), m);
         }
-        // ARENE : pas de GameSession (jeu solo sans salon) mais des tentatives.
+        // Arène: stats via tentatives
         Map<String, Object> arene = new HashMap<>();
         arene.put("type", "ARENE");
         arene.put("parties", 0L);
@@ -176,7 +162,7 @@ public class AdminResource {
             m.put("reussites", ok);
             m.put("tauxReussite", total > 0 ? ok * 100.0 / total : -1.0);
         }
-        // Stats collectifs : rounds joués + victoires par camp / évasions.
+        // Stats collectives
         for (GameSession gs : gameSessionDAO.findAll()) {
             String t = gs.getGameType().name();
             Map<String, Object> m = parType.get(t);
@@ -198,7 +184,7 @@ public class AdminResource {
         return Response.ok(result).build();
     }
 
-    /** Taux de réussite [solo, collectif] depuis une date (0-100, -1 si pas de données). */
+    // Taux par famille
     private double[] tauxParFamille(LocalDateTime debut) {
         double solo = -1, collectif = -1;
         long totSolo = 0, okSolo = 0, totCol = 0, okCol = 0;
@@ -212,8 +198,6 @@ public class AdminResource {
                 totSolo += total; okSolo += ok;
             }
         }
-        // Escape Room utilise GameSession.gameResult, pas Attempt —
-        // on calcule son taux séparément et on l'ajoute au collectif.
         long escapeTotal = 0, escapeOk = 0;
         for (GameSession gs : gameSessionDAO.findAll()) {
             if (gs.getGameType() != GameSession.GameType.ESCAPE_ROOM) continue;
@@ -228,18 +212,15 @@ public class AdminResource {
         return new double[]{solo, collectif};
     }
 
-    // ==================================================================
     // Utilisateurs
-    // ==================================================================
 
-    /** GET /api/admin/users — comptes actifs uniquement (les supprimés n'apparaissent plus). */
     @GET
     @Path("/users")
     public Response getUsers() {
-        return Response.ok(userDAO.findAllActifs()).build();
+        return Response.ok(userDAO.findAllActifs().stream().map(UserDTO::from).toList()).build();
     }
 
-    /** PUT /api/admin/users/{id}/xp — fixe l'XP totale. */
+    // Définit l'XP
     @PUT
     @Path("/users/{id}/xp")
     @Transactional
@@ -258,7 +239,7 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /** PUT /api/admin/users/{id}/level — fixe le niveau. */
+    // Définit le niveau
     @PUT
     @Path("/users/{id}/level")
     @Transactional
@@ -277,7 +258,7 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /** PUT /api/admin/users/{id}/role — promeut/rétrograde (dernier admin protégé). */
+    // Définit le rôle
     @PUT
     @Path("/users/{id}/role")
     @Transactional
@@ -290,7 +271,7 @@ public class AdminResource {
             return erreur(Response.Status.BAD_REQUEST, "role_invalide");
         }
         return userDAO.findById(id).map(u -> {
-            // Sécurité : on ne peut pas rétrograder le dernier compte ADMIN
+            // Garde dernier admin
             if (u.getRole() == User.UserRole.ADMIN && role != User.UserRole.ADMIN
                     && compterAdmins() <= 1) {
                 return erreur(Response.Status.CONFLICT, "dernier_admin");
@@ -301,12 +282,7 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /**
-     * DELETE /api/admin/users/{id} — suppression DÉFINITIVE du compte.
-     * L'utilisateur et toutes ses données (parties, sessions multijoueur
-     * créées, notifications, etc.) sont effacés de la base — plus de
-     * soft delete. Le dernier admin reste protégé.
-     */
+    // Supprime utilisateur
     @DELETE
     @Path("/users/{id}")
     @Transactional
@@ -320,17 +296,13 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
+    // Compte les admins
     private long compterAdmins() {
-        // COUNT SQL : pas de chargement de toutes les entités User en mémoire
+        // COUNT SQL direct
         return userDAO.countAdminsActifs();
     }
 
-    /**
-     * POST /api/admin/users/bulk-delete — suppression DÉFINITIVE de
-     * plusieurs comptes. Corps : { ids: [1, 2, ...] }. Les admins sont
-     * toujours protégés (au moins un admin actif doit rester) ; les bots
-     * IA ne sont pas des Users et ne sont donc pas affectés.
-     */
+    // Suppression en masse
     @POST
     @Path("/users/bulk-delete")
     @Transactional
@@ -362,15 +334,8 @@ public class AdminResource {
         return Response.ok(Map.of("supprimes", supprimes, "ignores", ignores)).build();
     }
 
-    // ==================================================================
     // Déblocage manuel des jeux (tests / démonstrations)
-    // ==================================================================
 
-    /**
-     * GET /api/admin/users/{id}/games — état réel de chaque jeu du joueur
-     * (LOCKED / AVAILABLE / COMPLETED), calculé comme pour le joueur
-     * lui-même (progression + déblocages + blocages admin).
-     */
     @GET
     @Path("/users/{id}/games")
     public Response getUserGames(@PathParam("id") Long id) {
@@ -379,11 +344,10 @@ public class AdminResource {
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /** Zones débloquables manuellement par l'admin. */
     private static final List<String> JEUX_DEBLOQUABLES = List.of(
             "BIBLIOTHEQUE", "FORET", "LABORATOIRE", "ARENE", "TRAITOR", "ESCAPE_ROOM");
 
-    /** GET /api/admin/users/{id}/unlocks — liste des jeux débloqués par l'admin. */
+    // Déblocages utilisateur
     @GET
     @Path("/users/{id}/unlocks")
     public Response getUnlocks(@PathParam("id") Long id) {
@@ -392,12 +356,7 @@ public class AdminResource {
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /**
-     * POST /api/admin/users/{id}/unlock — débloque un jeu pour le joueur.
-     * Corps : {game} avec game ∈ JEUX_DEBLOQUABLES ou "ALL" (toutes les zones).
-     * Le joueur peut alors jouer la zone sans avoir terminé les niveaux
-     * précédents (la progression réelle n'est pas modifiée).
-     */
+    // Débloque un jeu
     @POST
     @Path("/users/{id}/unlock")
     @Transactional
@@ -419,9 +378,7 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /**
-     * GET /api/admin/users/{id}/blocks — liste des jeux bloqués par l'admin.
-     */
+    // Blocages utilisateur
     @GET
     @Path("/users/{id}/blocks")
     public Response getBlocks(@PathParam("id") Long id) {
@@ -430,12 +387,7 @@ public class AdminResource {
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /**
-     * POST /api/admin/users/{id}/block — bloque un jeu pour le joueur.
-     * Corps : {game} avec game ∈ JEUX_DEBLOQUABLES ou "ALL".
-     * Le blocage prime sur la progression : la zone reste LOCKED
-     * même si les niveaux précédents sont terminés.
-     */
+    // Bloque un jeu
     @POST
     @Path("/users/{id}/block")
     @Transactional
@@ -456,10 +408,7 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /**
-     * DELETE /api/admin/users/{id}/block/{game} — retire un blocage admin.
-     * game = clé de zone ou "ALL" pour tout retirer.
-     */
+    // Débloque un jeu
     @DELETE
     @Path("/users/{id}/block/{game}")
     @Transactional
@@ -477,10 +426,7 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /**
-     * DELETE /api/admin/users/{id}/unlock/{game} — retire un déblocage admin.
-     * game = clé de zone ou "ALL" pour tout retirer.
-     */
+    // Verrouille un jeu
     @DELETE
     @Path("/users/{id}/unlock/{game}")
     @Transactional
@@ -498,11 +444,8 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    // ==================================================================
     // Questions — catalogue et génération IA
-    // ==================================================================
 
-    /** GET /api/admin/questions?category=&active=&attente= — liste filtrée. */
     @GET
     @Path("/questions")
     public Response getQuestions(@QueryParam("category") String category,
@@ -521,12 +464,7 @@ public class AdminResource {
                 "true".equalsIgnoreCase(attente) ? Boolean.TRUE : null)).build();
     }
 
-    /**
-     * GET /api/admin/questions/reserve?challengeId=&category= — stock de
-     * secours actuel (actives + en attente non jouées) pour le défi et
-     * la catégorie donnés. Affiché avant génération : l'admin voit ce
-     * qu'il a déjà avant de demander du contenu.
-     */
+    // Questions de réserve
     @GET
     @Path("/questions/reserve")
     public Response getReserveQuestions(@QueryParam("challengeId") Long challengeId,
@@ -543,12 +481,7 @@ public class AdminResource {
                 "stock", questionDAO.compterReserve(challengeId, cat))).build();
     }
 
-    /**
-     * POST /api/admin/questions/generate-ia — génération IA persistée.
-     * Corps : {challengeId*, count? (max 5/appel), category?, cible? (défaut 10)}
-     * Top-up : ne génère que le MANQUE pour atteindre `cible` questions
-     * de réserve — le stock existant n'est jamais dupliqué.
-     */
+    // Génère des questions
     @POST
     @Path("/questions/generate-ia")
     @Transactional
@@ -564,14 +497,10 @@ public class AdminResource {
         if (challenge == null) {
             return erreur(Response.Status.BAD_REQUEST, "challenge introuvable");
         }
-        // Seul le QUIZ consomme la table questions en jeu — le Laboratoire
-        // est un jeu d'objets cachés (catalogue objets_cache), pas de QCM.
         if (challenge.getType() != Challenge.ChallengeType.QUIZ) {
             return erreur(Response.Status.BAD_REQUEST, "type_defi_non_supporte");
         }
         int count = body.get("count") instanceof Number n ? n.intValue() : 5;
-        // Règle métier : 5 questions max par génération (évite les
-        // accumulations de questions IA en attente de modération).
         count = Math.max(1, Math.min(5, count));
         int cible = body.get("cible") instanceof Number n ? n.intValue() : 10;
         cible = Math.max(1, Math.min(30, cible));
@@ -582,7 +511,7 @@ public class AdminResource {
             catch (IllegalArgumentException e) { return erreur(Response.Status.BAD_REQUEST, "category_invalide"); }
         }
 
-        // Top-up : on ne génère que le manque vers la cible de réserve.
+        // Complète la réserve
         long stock = questionDAO.compterReserve(challengeId, cat);
         int manque = (int) Math.max(0, cible - stock);
         if (manque == 0) {
@@ -592,8 +521,6 @@ public class AdminResource {
         }
         count = Math.min(count, manque);
 
-        // L'IA retourne des questions transientes (id synthétique négatif)
-        // → on les rattache au défi et on les persiste avec id null.
         List<Question> generees = cat != null
                 ? generateurIA.generer(cat, count, List.of())
                 : generateurIA.generer(Question.QuestionCategory.SCIENCES, count, List.of());
@@ -603,16 +530,10 @@ public class AdminResource {
         for (Question q : generees) {
             q.setId(null);
             q.setChallenge(challenge);
-            // Contenu IA non relu : inactif jusqu'à validation admin
-            // (cohérent avec la génération à la volée — audit M6).
             q.setActive(false);
             q.setOrigine(Question.Origine.GENEREE_IA);
             questionDAO.create(q);
         }
-        // Auto-nettoyage : ne garder que les 5 inactives non jouées les
-        // plus récentes du défi (une seule fournée en attente de
-        // modération) — les anciennes sont supprimées. Les questions
-        // déjà jouées sont toujours conservées.
         int purgees = questionDAO.purgerAnciennesInactives(challengeId,
                 cat != null ? cat : Question.QuestionCategory.SCIENCES, 5);
         return Response.status(Response.Status.CREATED)
@@ -621,11 +542,7 @@ public class AdminResource {
                 .build();
     }
 
-    /**
-     * DELETE /api/admin/questions/{id} — suppression réelle quand la
-     * question n'a jamais été jouée (pas de réponse en base) ; sinon
-     * soft delete pour préserver l'historique des tentatives.
-     */
+    // Supprime question
     @DELETE
     @Path("/questions/{id}")
     @Transactional
@@ -640,11 +557,7 @@ public class AdminResource {
         return Response.noContent().build();
     }
 
-    /**
-     * POST /api/admin/questions/purge-inactive — efface PHYSIQUEMENT les
-     * questions inactives jamais utilisées (questions IA écartées).
-     * @return {supprimees: n}
-     */
+    // Purge questions inactives
     @POST
     @Path("/questions/purge-inactive")
     @Transactional
@@ -652,7 +565,7 @@ public class AdminResource {
         return Response.ok(Map.of("supprimees", questionDAO.purgerInactivesNonReferencees())).build();
     }
 
-    /** PUT /api/admin/questions/{id}/active — active/désactive une question. */
+    // Active/désactive question
     @PUT
     @Path("/questions/{id}/active")
     @Transactional
@@ -666,15 +579,12 @@ public class AdminResource {
         return Response.ok(Map.of("id", id, "active", active)).build();
     }
 
-    // ==================================================================
     // Énigmes Escape Room — catalogue et génération IA
-    // ==================================================================
 
-    /** GET /api/admin/enigmes?active= — catalogue des énigmes (filtré en base). */
     @GET
     @Path("/enigmes")
     public Response getEnigmes(@QueryParam("active") String active) {
-        // "pending" = inactives générées par IA (en attente de modération)
+        // Pending = modération IA
         if ("pending".equals(active)) {
             List<Enigme> enigmes = enigmeDAO.findByActive(false);
             // Limiter aux 5 dernières (comme pour les questions)
@@ -690,10 +600,7 @@ public class AdminResource {
         return Response.ok(enigmes).build();
     }
 
-    /**
-     * POST /api/admin/enigmes/generate-ia — génération IA persistée.
-     * Corps : {count?} (défaut 3, max 10)
-     */
+    // Génère des énigmes
     @POST
     @Path("/enigmes/generate-ia")
     @Transactional
@@ -708,14 +615,14 @@ public class AdminResource {
             return erreur(Response.Status.SERVICE_UNAVAILABLE, "ia_aucun_resultat");
         }
         for (Enigme e : generees) {
-            // Contenu IA non relu : inactif jusqu'à validation admin.
+            // Inactif jusqu'à validation
             e.setActive(false);
             enigmeDAO.create(e);
         }
         return Response.status(Response.Status.CREATED).entity(Map.of("created", generees.size())).build();
     }
 
-    /** DELETE /api/admin/enigmes/{id} — suppression réelle de l'énigme. */
+    // Supprime énigme
     @DELETE
     @Path("/enigmes/{id}")
     @Transactional
@@ -728,7 +635,7 @@ public class AdminResource {
         return Response.noContent().build();
     }
 
-    /** PUT /api/admin/enigmes/{id}/active — active/désactive une énigme. */
+    // Active/désactive énigme
     @PUT
     @Path("/enigmes/{id}/active")
     @Transactional
@@ -742,21 +649,19 @@ public class AdminResource {
         return Response.ok(Map.of("id", id, "active", active)).build();
     }
 
-    // ==================================================================
-    // Objets Cachés (Laboratoire) — catalogue géré en BD
-    // ==================================================================
+    // Objets cachés (catalogue)
 
     @Inject
     private ObjetCacheItemDAO objetCacheItemDAO;
 
-    /** GET /api/admin/objets-cache — tout le catalogue objets cachés. */
+    // Objets de la cache
     @GET
     @Path("/objets-cache")
     public Response getObjetsCache() {
         return Response.ok(objetCacheItemDAO.findAll()).build();
     }
 
-    /** POST /api/admin/objets-cache — ajoute un objet {emoji*, nom*}. */
+    // Crée objet cache
     @POST
     @Path("/objets-cache")
     @Transactional
@@ -770,7 +675,7 @@ public class AdminResource {
         return Response.status(Response.Status.CREATED).entity(item).build();
     }
 
-    /** PUT /api/admin/objets-cache/{id} — modifie emoji et/ou nom. */
+    // Modifie objet cache
     @PUT
     @Path("/objets-cache/{id}")
     @Transactional
@@ -783,7 +688,7 @@ public class AdminResource {
         return Response.ok(item).build();
     }
 
-    /** DELETE /api/admin/objets-cache/{id} — retire l'objet du catalogue. */
+    // Supprime objet cache
     @DELETE
     @Path("/objets-cache/{id}")
     @Transactional
@@ -792,10 +697,7 @@ public class AdminResource {
         return Response.noContent().build();
     }
 
-    /**
-     * Notification automatique à tous les joueurs quand l'admin publie
-     * du nouveau contenu (question/énigme activée).
-     */
+    // Annonce nouveau contenu
     private void annoncerNouveauContenu(String titre, String message) {
         for (User u : userDAO.findAll()) {
             if (u.getRole() == User.UserRole.USER) {
@@ -804,14 +706,8 @@ public class AdminResource {
         }
     }
 
-    // ==================================================================
-    // Règles de jeu — paramètres modifiables par l'admin
-    // ==================================================================
+    // Règles de jeu
 
-    /**
-     * GET /api/admin/regles — toutes les règles connues avec leur valeur
-     * effective (défaut + surcharge admin), plus les clés personnalisées.
-     */
     @GET
     @Path("/regles")
     public Response getRegles() {
@@ -823,10 +719,7 @@ public class AdminResource {
         return Response.ok(regles).build();
     }
 
-    /**
-     * GET /api/admin/challenges — liste des défis avec leurs règles
-     * (durée, score requis, XP) pour l'onglet Règles de l'admin.
-     */
+    // Règles des défis
     @GET
     @Path("/challenges")
     public Response getChallengesRegles() {
@@ -847,10 +740,7 @@ public class AdminResource {
         return Response.ok(out).build();
     }
 
-    /**
-     * PUT /api/admin/challenges/{id} — met à jour les règles d'un défi
-     * (timeLimit, passingScore, xpReward). Corps partiel accepté.
-     */
+    // Modifie règles défi
     @PUT
     @Path("/challenges/{id}")
     @Transactional
@@ -877,7 +767,7 @@ public class AdminResource {
         }).orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
 
-    /** PUT /api/admin/regles — corps {cle: nombre} ; l'admin peut créer/modifier des règles. */
+    // Modifie les règles
     @PUT
     @Path("/regles")
     @Transactional
@@ -885,9 +775,8 @@ public class AdminResource {
         boolean regleJeuModifiee = false;
         for (Map.Entry<String, Object> e : body.entrySet()) {
             if (!(e.getValue() instanceof Number n)) continue;
-            // L'admin peut créer de nouvelles règles ou modifier existantes
+            // Règles modifiables
             long valeur = n.longValue();
-            // Bornes par clé (règles de jeu) ; les autres clés acceptent toute valeur non négative.
             long[] bornes = BORNES_REGLES.get(e.getKey());
             if (bornes != null) {
                 regleJeuModifiee = true;
@@ -901,9 +790,9 @@ public class AdminResource {
             }
             parametreDAO.definir(e.getKey(), valeur);
         }
-        // Mettre à jour les règles connues (User.XP_PAR_NIVEAU, etc.)
+        // Met à jour les règles
         reglesJeuService.modifierRegles(body);
-        // Information automatique aux joueurs : une règle de jeu a évolué
+        // Avertit les joueurs
         if (regleJeuModifiee) {
             for (User u : userDAO.findAll()) {
                 if (Boolean.TRUE.equals(u.getActive())) {
@@ -917,7 +806,7 @@ public class AdminResource {
         return Response.ok(Map.of("message", "Regles mises a jour")).build();
     }
 
-    /** DELETE /api/admin/regles/{cle} — supprime une règle. */
+    // Supprime une règle
     @DELETE
     @Path("/regles/{cle}")
     @Transactional
@@ -930,22 +819,15 @@ public class AdminResource {
         return Response.ok(Map.of("supprimee", cle)).build();
     }
 
-    // ==================================================================
     // Statut IA
-    // ==================================================================
 
-    /** GET /api/admin/ia/statut — {disponible: true/false}. */
     @GET
     @Path("/ia/statut")
     public Response iaStatut() {
         return Response.ok(Map.of("disponible", generateurIA.disponible())).build();
     }
 
-    /**
-     * POST /api/admin/maintenance — déclenche manuellement le cycle de
-     * maintenance (nettoyage rooms + alimentation IA du catalogue).
-     * Normalement planifié toutes les 6 h ; utile pour la démo.
-     */
+    // Mode maintenance
     @POST
     @Path("/maintenance")
     public Response maintenance() {
@@ -953,17 +835,8 @@ public class AdminResource {
         return Response.ok(Map.of("message", "Maintenance lancee")).build();
     }
 
-    // ==================================================================
     // Notifications admin (annonces)
-    // ==================================================================
 
-    /**
-     * POST /api/admin/notifications — envoie une notification ADMIN_MESSAGE.
-     * Corps : {title (requis), message, actionUrl?, cible?, userId?}
-     * Ciblage : userId → ce joueur uniquement ; sinon → tous les
-     * joueurs (rôle USER, expéditeur exclu).
-     * Persistée en base + poussée en temps réel via /ws/notifications/{userId}.
-     */
     @POST
     @Path("/notifications")
     @Transactional
@@ -987,9 +860,6 @@ public class AdminResource {
                 return erreur(Response.Status.NOT_FOUND, "utilisateur introuvable");
             }
         } else {
-            // Broadcast « Tous les joueurs » : rôle USER uniquement et
-            // SANS l'expéditeur — un admin qui a aussi un compte joueur
-            // ne doit pas recevoir sa propre annonce.
             Long expediteurId = utilisateurSession.getUtilisateur() != null
                     ? utilisateurSession.getUtilisateur().getId() : null;
             cibles = userDAO.findAll().stream()
@@ -1005,9 +875,7 @@ public class AdminResource {
         return Response.ok(Map.of("envoyees", cibles.size())).build();
     }
 
-    /**
-     * DELETE /api/admin/notifications/{id} — supprime une notification.
-     */
+    // Supprime notification
     @DELETE
     @Path("/notifications/{id}")
     @Transactional
@@ -1016,17 +884,16 @@ public class AdminResource {
         return Response.ok(Map.of("supprimee", true)).build();
     }
 
-    // ==================================================================
     // Feedbacks (existant)
-    // ==================================================================
 
     @GET
     @Path("/feedbacks")
     public Response getAllFeedbacks() {
         List<Feedback> feedbacks = feedbackService.findAll();
-        return Response.ok(feedbacks).build();
+        return Response.ok(feedbacks.stream().map(FeedbackDTO::from).toList()).build();
     }
 
+    // Feedback par ID
     @GET
     @Path("/feedbacks/{id}")
     public Response getFeedback(@PathParam("id") Long id) {
@@ -1034,9 +901,10 @@ public class AdminResource {
         if (feedback == null) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
-        return Response.ok(feedback).build();
+        return Response.ok(FeedbackDTO.from(feedback)).build();
     }
 
+    // Supprime feedback
     @DELETE
     @Path("/feedbacks/{id}")
     @Transactional
@@ -1048,7 +916,9 @@ public class AdminResource {
         return Response.ok().build();
     }
 
+    // Réponse d'erreur
     private Response erreur(Response.Status statut, String message) {
         return Response.status(statut).entity(Map.of("error", message)).build();
     }
 }
+

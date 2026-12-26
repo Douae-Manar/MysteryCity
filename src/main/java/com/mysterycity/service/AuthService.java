@@ -16,22 +16,6 @@ import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.Optional;
 
-/**
- * ============================================================================
- * AuthService — Inscription / gestion du compte joueur.
- * ============================================================================
- *
- * Pourquoi un service ici ?
- * -------------------------
- * L'inscription fait DEUX écritures qui doivent réussir ensemble :
- *   1) INSERT dans `users`
- *   2) INSERT de la première progression (premier défi débloqué)
- *
- * Si on les faisait séparément dans le servlet, une panne entre les deux
- * laisserait un utilisateur sans aucune progression. @Transactional garantit
- * l'atomicité (concept ACID du cours : une seule transaction, tout ou rien).
- * ============================================================================
- */
 @ApplicationScoped
 public class AuthService {
 
@@ -53,53 +37,31 @@ public class AuthService {
     @Inject
     private NotificationService notificationService;
 
-    /**
-     * Inscrit un nouvel utilisateur et débloque son premier défi.
-     *
-     * @param user Utilisateur déjà préparé par le servlet (username, email,
-     *             passwordHash, role=PLAYER). Le service ne refait pas la
-     *             validation : c'est le rôle du contrôleur (AuthServlet).
-     * @return L'utilisateur persisté (avec son id auto-généré).
-     */
+    // Inscrit un utilisateur
     @Transactional
     public User register(User user) {
         User saved = userDAO.create(user);
-        // Crée la ligne `progression` du premier défi actif (AVAILABLE).
+        // Crée progression initiale
         progressionDAO.unlockFirst(saved);
         // Notification de bienvenue (persistée + WS)
         notificationService.notifyWelcome(saved);
         return saved;
     }
 
-    /**
-     * Connexion OAuth Google — délègue à UserService (point d'entrée unique,
-     * gère googleId + providerId + liaison par email + progression initiale).
-     * @param emailVerifie issu du claim email_verified du userinfo Google.
-     */
+    // Connexion ou inscription Google
     public User loginOrRegisterWithGoogle(String googleId, String email, String name,
                                           boolean emailVerifie) {
         return userService.authentifierOuCreerOAuth(email, googleId, name, "GOOGLE", emailVerifie);
     }
 
-    /**
-     * Connexion OAuth Facebook — même point d'entrée unique que Google.
-     * Facebook ne fournit pas de statut de vérification d'email : le
-     * paramètre reflète la politique choisie pour ce provider.
-     */
+    // Connexion ou inscription Facebook
     public User loginOrRegisterWithFacebook(String facebookId, String email, String name,
                                             boolean emailVerifie) {
         return userService.authentifierOuCreerOAuth(email, facebookId, name, "FACEBOOK", emailVerifie);
     }
 
-    // ==================================================================
-    // API REST — login mot de passe, forgot/reset password
-    // ==================================================================
+    // Auth mot de passe
 
-    /**
-     * Authentifie un compte local par identifiant (email ou pseudo) + mot
-     * de passe PBKDF2. Les comptes OAuth (password null) ne passent jamais.
-     * @return l'utilisateur si les identifiants sont corrects
-     */
     public Optional<User> authentifier(String identifiant, String motDePasse) {
         if (identifiant == null || motDePasse == null) return Optional.empty();
         String id = identifiant.trim();
@@ -107,23 +69,16 @@ public class AuthService {
                 ? userDAO.findByEmail(id.toLowerCase())
                 : userDAO.findByUsername(id);
         if (user.isEmpty()) {
-            // Verify factice : même coût PBKDF2 qu'un vrai compte → pas
-            // d'énumération des identifiants par mesure du temps de réponse.
             passwordUtil.verify(motDePasse, PasswordUtil.HASH_BOUCHON);
             return Optional.empty();
         }
         User u = user.get();
-        // verify() toujours exécuté (compte désactivé inclus) : timing uniforme
+        // Timing uniforme
         boolean mdpOk = passwordUtil.verify(motDePasse, u.getPassword());
         return Boolean.TRUE.equals(u.getActive()) && mdpOk ? Optional.of(u) : Optional.empty();
     }
 
-    /**
-     * Crée un jeton de reset pour un email existant (comptes locaux).
-     * Réponse volontairement identique pour email inconnu ou compte OAuth :
-     * pas d'énumération des comptes.
-     * @return le jeton en clair (à envoyer par email / devResetUrl), ou null
-     */
+    // Crée jeton de reset
     @Transactional
     public String creerJetonReset(String email) {
         if (email == null || email.isBlank()) return null;
@@ -136,10 +91,7 @@ public class AuthService {
         return jeton;
     }
 
-    /**
-     * Rejoue un jeton de reset : usage unique, expire après 30 min.
-     * @return true si le mot de passe a été réinitialisé
-     */
+    // Réinitialise mot de passe
     @Transactional
     public boolean reinitialiserMotDePasse(String jeton, String nouveauMotDePasse) {
         if (jeton == null || nouveauMotDePasse == null || nouveauMotDePasse.length() < 6) {
@@ -157,14 +109,14 @@ public class AuthService {
         return true;
     }
 
-    /** Jeton aléatoire 256 bits encodé hex (64 caractères). */
+    // Génère jeton aléatoire
     private String genererJeton() {
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         return HexFormat.of().formatHex(bytes);
     }
 
-    /** Hash SHA-256 hex — seule cette forme est stockée en base. */
+    // Empreinte SHA-256
     private String sha256(String valeur) {
         try {
             return HexFormat.of().formatHex(
@@ -175,3 +127,4 @@ public class AuthService {
         }
     }
 }
+

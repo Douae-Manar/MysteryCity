@@ -5,22 +5,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.Optional;
 
-/**
- * ============================================================================
- * UserDAO — Accès aux données de l'entité User.
- * ============================================================================
- * RESPONSABILITÉ : cette classe est PRINCIPALEMENT gérée par le Membre 1
- * (authentification, inscription, admin). Le Membre 2 ne l'utilise qu'en
- * LECTURE pour :
- *   - findById      : récupérer le joueur connecté (depuis l'ID en session)
- *   - updateXp      : incrémenter les XP après une réussite (RG07, BF10)
- *
- * Annotation CDI (cours Partie 5) :
- *   @ApplicationScoped = une seule instance partagée par toute l'application.
- *   Sans état (stateless) car EntityManager est déjà thread-safe et géré par
- *   le conteneur. Cela évite d'instancier un nouveau DAO à chaque requête.
- * ============================================================================
- */
 @ApplicationScoped
 public class UserDAO extends GenericDAO<User> {
 
@@ -28,10 +12,7 @@ public class UserDAO extends GenericDAO<User> {
         super(User.class);
     }
 
-    /**
-     * Recherche un utilisateur par son email (pour login).
-     * Utilisée par AuthService (Membre 1).
-     */
+    // Recherche par email
     public Optional<User> findByEmail(String email) {
         if (email == null || email.isBlank()) {
             return Optional.empty();
@@ -47,11 +28,7 @@ public class UserDAO extends GenericDAO<User> {
         }
     }
 
-    /**
-     * Recherche un utilisateur par son pseudo (pour vérifier l'unicité
-     * du username à l'inscription — méthode fournie par Membre 2 pour que
-     * le projet soit testable de bout en bout).
-     */
+    // Recherche par pseudo
     public Optional<User> findByUsername(String username) {
         if (username == null || username.isBlank()) {
             return Optional.empty();
@@ -67,9 +44,7 @@ public class UserDAO extends GenericDAO<User> {
         }
     }
 
-    /**
-     * Recherche un utilisateur par son identifiant Google (connexion OAuth).
-     */
+    // Recherche par Google ID
     public Optional<User> findByGoogleId(String googleId) {
         if (googleId == null || googleId.isBlank()) {
             return Optional.empty();
@@ -85,9 +60,7 @@ public class UserDAO extends GenericDAO<User> {
         }
     }
 
-    /**
-     * Recherche un utilisateur par son identifiant Facebook (connexion OAuth).
-     */
+    // Recherche par Facebook ID
     public Optional<User> findByFacebookId(String facebookId) {
         if (facebookId == null || facebookId.isBlank()) {
             return Optional.empty();
@@ -103,10 +76,7 @@ public class UserDAO extends GenericDAO<User> {
         }
     }
 
-    /**
-     * Recherche un utilisateur par provider + identifiant provider
-     * (schéma générique provider/providerId, ex: GOOGLE + "sub" Google).
-     */
+    // Recherche par fournisseur et fournisseur ID
     public Optional<User> findByProviderAndProviderId(String provider, String providerId) {
         if (provider == null || providerId == null || providerId.isBlank()) {
             return Optional.empty();
@@ -123,43 +93,29 @@ public class UserDAO extends GenericDAO<User> {
         }
     }
 
-    /**
-     * Incrémente les XP du joueur (après une réussite — utilisé par le
-     * ProgressionService du Membre 2 dans la transaction @Transactional).
-     *
-     * On modifie l'entité managée et le conteneur flush automatiquement en
-     * fin de transaction. Méthode plus simple et plus sûre qu'un UPDATE JPQL.
-     */
+    // Ajoute de l'XP
     public void addXp(Long userId, int xp) {
         findById(userId).ifPresent(u -> u.addXp(xp));
     }
 
-    /**
-     * Récupère le total d'XP d'un utilisateur (utilisé pour le classement).
-     */
+    // XP total
     public int findTotalXp(Long userId) {
         return findById(userId)
                 .map(User::getTotalXp)
                 .orElse(0);
     }
 
-    /**
-     * Vérifie si un utilisateur existe par son pseudo.
-     */
+    // Vérifie existence de pseudo
     public boolean existsByUsername(String username) {
         return findByUsername(username).isPresent();
     }
 
-    /**
-     * Vérifie si un utilisateur existe par son email.
-     */
+    // Vérifie existence de email
     public boolean existsByEmail(String email) {
         return findByEmail(email).isPresent();
     }
 
-    /**
-     * Met à jour la date de dernière connexion.
-     */
+    // Met à jour dernière connexion
     public void updateLastLogin(User user) {
         if (user != null) {
             user.setLastLogin(java.time.LocalDateTime.now());
@@ -167,14 +123,14 @@ public class UserDAO extends GenericDAO<User> {
         }
     }
 
-    /** Nombre de comptes actifs (hors soft-deleted). */
+    // Utilisateurs actifs
     public long countActifs() {
         return em.createQuery(
                 "SELECT COUNT(u) FROM User u WHERE u.active = true", Long.class)
                 .getSingleResult();
     }
 
-    /** Tous les comptes actifs, triés par ID. */
+    // Liste des actifs
     public java.util.List<User> findAllActifs() {
         return em.createQuery(
                 "SELECT u FROM User u WHERE u.active = :act ORDER BY u.id", User.class)
@@ -182,7 +138,7 @@ public class UserDAO extends GenericDAO<User> {
                 .getResultList();
     }
 
-    /** Nombre de comptes ADMIN actifs (protection du dernier admin). */
+    // Admins actifs
     public long countAdminsActifs() {
         return em.createQuery(
                 "SELECT COUNT(u) FROM User u WHERE u.role = :role AND u.active = true", Long.class)
@@ -190,9 +146,7 @@ public class UserDAO extends GenericDAO<User> {
                 .getSingleResult();
     }
 
-    /**
-     * Récupère les N utilisateurs avec le plus d'XP.
-     */
+    // Top joueurs XP
     public java.util.List<User> findTopByTotalXp(int limit) {
         return em.createQuery(
                 "SELECT u FROM User u WHERE u.active = true ORDER BY u.totalXp DESC", User.class)
@@ -200,9 +154,7 @@ public class UserDAO extends GenericDAO<User> {
                 .getResultList();
     }
 
-    /**
-     * Recherche des utilisateurs par début de pseudo (pour invitation en room).
-     */
+    // Recherche par pseudo
     public java.util.List<User> rechercherParPseudoDebut(String debut) {
         if (debut == null || debut.length() < 3) {
             return java.util.Collections.emptyList();

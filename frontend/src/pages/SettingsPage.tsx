@@ -25,7 +25,6 @@ function Section({ icon, title, children }: { icon: React.ReactNode; title: stri
     );
 }
 
-/** Règlement complet : règles de chaque jeu, notations et déblocage des niveaux. */
 function ReglesBloc() {
     const bloc: React.CSSProperties = {
         padding: '0.7rem 0.9rem',
@@ -38,7 +37,7 @@ function ReglesBloc() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-            {/* ===== Niveaux & XP ===== */}
+            {}
             <div style={bloc}>
                 <div style={titre}>🏆 Niveaux & XP</div>
                 <ul style={liste}>
@@ -48,7 +47,7 @@ function ReglesBloc() {
                 </ul>
             </div>
 
-            {/* ===== Place du Traître ===== */}
+            {}
             <div style={bloc}>
                 <div style={titre}>🗡️ Place du Traître (multijoueur)</div>
                 <ul style={liste}>
@@ -62,7 +61,7 @@ function ReglesBloc() {
                 </ul>
             </div>
 
-            {/* ===== Escape Room ===== */}
+            {}
             <div style={bloc}>
                 <div style={titre}>🔐 Escape Room Coopératif</div>
                 <ul style={liste}>
@@ -73,7 +72,7 @@ function ReglesBloc() {
                 </ul>
             </div>
 
-            {/* ===== Jeux solo & déblocage ===== */}
+            {}
             <div style={bloc}>
                 <div style={titre}>🏘️ Jeux solo & déblocage des lieux</div>
                 <ul style={liste}>
@@ -84,7 +83,7 @@ function ReglesBloc() {
                 </ul>
             </div>
 
-            {/* ===== Bon à savoir ===== */}
+            {}
             <div style={{ ...bloc, borderColor: 'rgba(245,197,66,0.3)' }}>
                 <div style={titre}>💡 Bon à savoir</div>
                 <ul style={liste}>
@@ -168,9 +167,9 @@ export function SettingsPage() {
                 </div>
 
                 <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-                    {/* ===== Mon profil : avatar + pseudo + email ===== */}
+                    {}
                     <Section icon={<User size={18} />} title="Mon profil">
-                        {/* Aperçu : image d'avatar + pseudo + email */}
+                        {}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '0.75rem', borderRadius: 12, background: 'rgba(15,23,42,0.65)', border: '1px solid rgba(148,163,184,0.2)' }}>
                             <img
                                 src={avatarActuel.src}
@@ -210,7 +209,7 @@ export function SettingsPage() {
                             />
                         </label>
 
-                        {/* Choix de l'image d'avatar */}
+                        {}
                         <div>
                             <div style={{ color: '#cbd5e1', fontSize: '0.9rem', marginBottom: 8 }}>Image d'avatar</div>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
@@ -250,12 +249,12 @@ export function SettingsPage() {
                         </label>
                     </Section>
 
-                    {/* ===== Règlement & niveaux ===== */}
+                    {}
                     <Section icon={<BookOpen size={18} />} title="Règlement & Niveaux">
                         <ReglesBloc />
                     </Section>
 
-                    {/* ===== Notifications ===== */}
+                    {}
                     <Section icon={<Bell size={18} />} title="Notifications">
                         <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.85rem' }}>
                             Retrouve tes avis et messages importants dans le centre de notifications.

@@ -8,55 +8,40 @@ import jakarta.transaction.Transactional;
 
 import java.util.List;
 
-/**
- * FeedbackService — Service pour gérer les feedbacks visiteurs
- */
 @ApplicationScoped
 public class FeedbackService {
 
     @Inject
     private FeedbackDAO feedbackDAO;
 
-    /**
-     * Enregistre un feedback de visiteur
-     */
+    // Soumet un feedback
     @Transactional
     public Feedback submitFeedback(Feedback feedback) {
         return feedbackDAO.create(feedback);
     }
 
-    /**
-     * Renvoie tous les feedbacks (pour l'admin)
-     */
+    // Recherche tout
     public List<Feedback> findAll() {
         return feedbackDAO.findAll();
     }
 
-    /**
-     * Compte le nombre de feedbacks
-     */
+    // Compte
     public long count() {
         return feedbackDAO.count();
     }
 
-    /**
-     * Trouve un feedback par ID
-     */
+    // Recherche par ID
     public Feedback findById(Long id) {
         return feedbackDAO.getById(id);
     }
 
-    /**
-     * Supprime un feedback
-     */
+    // Supprime
     @Transactional
     public void delete(Long id) {
         feedbackDAO.delete(id);
     }
 
-    /**
-     * Calcule la note moyenne des feedbacks
-     */
+    // Note moyenne
     public Double getAverageRating() {
         return feedbackDAO.getAverageRating();
     }

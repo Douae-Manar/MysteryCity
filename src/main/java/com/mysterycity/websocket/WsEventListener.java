@@ -21,26 +21,6 @@ import java.io.StringReader;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * ============================================================================
- * WsEventListener — Réception des événements WS inter-nœuds (topic JMS).
- * ============================================================================
- * Chaque nœud WildFly du cluster reçoit TOUS les messages publiés sur le
- * topic "wsEvents" (ActiveMQ Artemis clusterisé via JGroups). Le message
- * émis par un nœud est ignoré par ce même nœud (champ "noeud" — il a déjà
- * été livré localement par WsEventBus.publier) ; les AUTRES nœuds le
- * livrent à leurs sessions WebSocket locales.
- *
- * Implémentation : API JMS classique (Connection/Session/MessageConsumer)
- * sur la ConnectionFactory NATIVE java:/ConnectionFactory. Ni
- * @MessageDriven (exigerait une resource-adapter par défaut) ni JMSContext
- * injecté (RequestScoped — inutilisable hors requête HTTP, or les
- * événements naissent aussi sur des threads WebSocket/schedulés).
- *
- * Sans cluster, le topic boucle localement : l'émetteur se reconnaît et
- * ignore — aucune double livraison.
- * ============================================================================
- */
 @Startup
 @Singleton
 @ConcurrencyManagement(ConcurrencyManagementType.BEAN)
@@ -58,6 +38,7 @@ public class WsEventListener {
     private Session session;
     private MessageConsumer consumer;
 
+    // Démarre l'écoute
     @PostConstruct
     public void demarrer() {
         try {
@@ -67,12 +48,11 @@ public class WsEventListener {
             consumer.setMessageListener(this::surMessage);
             connection.start();
         } catch (JMSException | RuntimeException e) {
-            // Broker indisponible : le bus dégrade en livraison locale,
-            // le listener n'est simplement pas actif.
             LOG.log(Level.WARNING, "WsEventListener : consumer JMS impossible", e);
         }
     }
 
+    // Arrête l'écoute
     @PreDestroy
     public void arreter() {
         try {
@@ -84,13 +64,14 @@ public class WsEventListener {
         }
     }
 
+    // Reçoit événement JMS
     private void surMessage(Message message) {
         try {
             if (!(message instanceof TextMessage tm)) return;
             String corps = tm.getText();
             JsonObject env = Json.createReader(new StringReader(corps)).readObject();
 
-            // Anti double livraison : l'émetteur a déjà livré en local.
+            // Anti double livraison
             if (WsEventBus.noeudId().equals(env.getString("noeud", ""))) return;
 
             WsEventBus.livrerLocal(
@@ -103,3 +84,4 @@ public class WsEventListener {
         }
     }
 }
+

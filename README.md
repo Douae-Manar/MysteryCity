@@ -27,9 +27,8 @@ développé avec **Jakarta EE 10** — WildFly 41 + MySQL + Maven + Java 21.
 | Groupe | Endpoints principaux |
 |---|---|
 | `/api/auth` | `register`, `login`, `logout`, `me`, `forgot-password`, `reset-password`, `oauth/google` |
-| `/api/solo` | `challenges`, `quiz/categories`, `quiz/start?category=&topic=`, `quiz/submit`, `challenges/{id}/questions`, `enigme/submit`, `memory/plateau`, `memory/submit`, `arena/submit` |
-| `/api/rooms` | `POST /` (créer), `/{code}/join`, `/{code}/ready`, `/{code}/start`, `/{code}/etat`, `vote`, `enquete`, `answer`, `clue`, `settings`, `leave` |
-| `/api/rooms/ai` | Partie contre des bots IA |
+| `/api/solo` | `challenges`, `quiz/categories`, `quiz-attempts`, `quiz-attempts/{id}/answers`, `challenges/{id}/questions`, `enigme-answers`, `memory-boards`, `memory-results`, `arena-results`, `hiddenobjects-*` |
+| `/api/rooms` | `POST /` (créer, `vsAI` pour bots), `GET /mine`, `/{code}`, `/{code}/state`, `/{code}/players` (+`me`, `/{playerId}`), `/{code}/settings`, `/{code}/invitations`, `/{code}/matches`, `/{code}/votes`, `/{code}/investigations`, `/{code}/rematches`, `/{code}/puzzle-solutions`, `/{code}/clue-reveals` |
 | `/api/attempts` | Historique des tentatives |
 | `/api/notifications` | `GET /mine`, marquage lu |
 | `/api/feedback` | Avis joueurs |
@@ -125,7 +124,7 @@ mysql -u root -p < database/data.sql
 
 Pipeline complet, questions **jamais stockées en BDD** sauf si répondues :
 
-1. **Génération** — `POST /api/solo/quiz/start?category=X&topic=Y` →
+1. **Génération** — `POST /api/solo/quiz-attempts?category=X&topic=Y` →
    `GenerateurQuestionsIA.generer()` envoie le prompt à Gemini
    (JSON strict : question + 4 options + index de la bonne réponse).
    `topic` remplace le thème générique de la catégorie.
@@ -134,7 +133,7 @@ Pipeline complet, questions **jamais stockées en BDD** sauf si répondues :
    malformé → question rejetée.
 3. **Mémoire** — questions valides en cache (`CacheQuestionsIA`, ids
    synthétiques négatifs), envoyées au joueur **sans** la bonne réponse.
-4. **Notation** — `POST /api/solo/quiz/submit` note instantanément depuis
+4. **Notation** — `POST /api/solo/quiz-attempts/{id}/answers` note instantanément depuis
    le cache (pas de rappel IA), puis `completeAttempt` (XP une seule fois,
    déblocage du défi suivant).
 5. **Persistance minimale** — seules les questions répondues sont

@@ -28,15 +28,13 @@ export function JoinRoomPage() {
         if (!clean) return;
         setLoading(true);
         try {
-            const res = await apiFetch<{ game?: string; gameType?: string; sessionCode?: string; code?: string }>(`/rooms/${encodeURIComponent(clean)}/join`, {
+            const res = await apiFetch<{ game?: string; gameType?: string; sessionCode?: string; code?: string }>(`/rooms/${encodeURIComponent(clean)}/players`, {
                 method: 'POST',
             });
             const game = (res?.game || res?.gameType || 'ESCAPE_ROOM').toUpperCase();
             localStorage.setItem('mc_room_code', clean);
             localStorage.setItem('mc_room_game', game);
             toast.success(`Salon ${clean} rejoint`);
-            // L'API renvoie "game" (pas "gameType") — sinon on tombait
-            // toujours sur /multi/ESCAPE_ROOM même pour une salle Traître.
             navigate(`/multi/${game}`);
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : 'Code invalide');

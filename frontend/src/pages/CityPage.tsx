@@ -134,10 +134,6 @@ function BuildingSprite({
     const nudgeRef = useRef(0);
     const [nudge, setNudge] = useState(0);
 
-    // Garde-fou : les bâtiments sur les bords (Bibliothèque, Arène…) ont
-    // leur étiquette Html coupée par le bord du conteneur 3D — on la
-    // décale horizontalement pour qu'elle reste entièrement visible.
-    // L'élément Html peut monter après le render : on revérifie en continu.
     useEffect(() => {
         let raf = 0;
         const adjust = () => {
@@ -202,9 +198,8 @@ function BuildingSprite({
                     />
                 </mesh>
             </Billboard>
-            {/* Html sans Billboard : le portal DOM de drei se remonte
-                mal après une navigation SPA (StrictMode) — une étiquette
-                disparaissait au retour sur la ville. */}
+            {
+}
             <Html portal={labelPortalRef as RefObject<HTMLElement> | undefined} position={[0, 4.4, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
                     <div
                         ref={labelRef}
@@ -423,9 +418,6 @@ export function CityPage() {
     );
     const [pendingZone, setPendingZone] = useState<ZoneConfig | null>(null);
     const [guestZone, setGuestZone] = useState<ZoneConfig | null>(null);
-    // Couche stable pour les étiquettes Html 3D : hors du Suspense, elle
-    // n'est jamais remplacée — évite qu'un portal drei se monte dans un
-    // sous-arbre recréé et qu'une étiquette disparaisse au retour.
     const labelLayerRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
@@ -444,9 +436,6 @@ export function CityPage() {
                         if (Array.isArray(lvl?.locations)) {
                             list.push(...lvl.locations);
                         } else if (lvl?.game) {
-                            // Niveaux 2 & 3 (Traître, Escape Room) : pas de
-                            // tableau locations — on synthétise un item pour
-                            // que resolveStatus voie leur vrai statut.
                             const key = String(lvl.game).toUpperCase().includes('TRA')
                                 ? 'TRAITOR' : 'ESCAPE_ROOM';
                             list.push({
@@ -475,8 +464,6 @@ export function CityPage() {
     const resolveStatus = (key: string): string => {
         if (isGuest) return 'AVAILABLE';
 
-        // Matching précis par location exacte (BIBLIOTHEQUE, LABORATOIRE, FORET, ARENE)
-        // pour éviter les faux positifs de tokens flous.
         const locationByKey: Record<string, string> = {
             QUIZ: 'BIBLIOTHEQUE',
             MEMORY: 'FORET',
@@ -493,10 +480,6 @@ export function CityPage() {
         });
 
         if (match) {
-            // Le status backend fait foi (il intègre déjà le blocage admin
-            // et la règle « terminé ») : LOCKED > COMPLETED > AVAILABLE.
-            // NB : une zone terminée a unlocked=false côté API — ne pas
-            // utiliser unlocked seul, sinon les jeux finis restent LOCKED.
             if (match.status === 'LOCKED') return 'LOCKED';
             if (match.completed === true || match.status === 'COMPLETED') return 'COMPLETED';
             return 'AVAILABLE';

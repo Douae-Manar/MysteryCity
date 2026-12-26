@@ -35,10 +35,6 @@ function normalize(s: string): string {
         .replace(/[̀-ͯ]/g, '');
 }
 
-/**
- * État de déblocage d'une zone de la ville (mêmes règles que CityPage) :
- * interroge GET /api/city une fois et matche la zone par gameType/location/nom.
- */
 export function useCityStatus(zoneKey: string): { status: ZoneStatus; items: CityLocationItem[]; levels: CityLevels; loaded: boolean } {
     const { isGuest } = useAuth();
     const [items, setItems] = useState<CityLocationItem[]>([]);

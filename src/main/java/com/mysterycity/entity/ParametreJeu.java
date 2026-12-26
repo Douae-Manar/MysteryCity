@@ -3,10 +3,6 @@ package com.mysterycity.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-/**
- * Paramètre de jeu modifiable par l'admin (durées de phases, XP, seuils).
- * Une ligne par clé ; les valeurs par défaut sont définies dans ReglesJeuService.
- */
 @Entity
 @Table(name = "parametres_jeu", uniqueConstraints = @UniqueConstraint(columnNames = "cle"))
 public class ParametreJeu {
@@ -32,6 +28,7 @@ public class ParametreJeu {
         this.updatedAt = LocalDateTime.now();
     }
 
+    // Définit valeur
     public void setValeur(Long valeur) {
         this.valeur = valeur;
         this.updatedAt = LocalDateTime.now();
@@ -39,10 +36,17 @@ public class ParametreJeu {
 
     // Getters et Setters
     public Long getId() { return id; }
+    // Définit ID
     public void setId(Long id) { this.id = id; }
+    // Retourne cle
     public String getCle() { return cle; }
+    // Définit cle
     public void setCle(String cle) { this.cle = cle; }
+    // Retourne valeur
     public Long getValeur() { return valeur; }
+    // Retourne modifié à
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+    // Définit modifié à
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }
+

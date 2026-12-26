@@ -1,9 +1,5 @@
 @echo off
 setlocal enabledelayedexpansion
-REM ============================================================================
-REM start_mysql.bat — Demarre MySQL pour Mystery City (port 3306)
-REM Essaie d'abord le service Windows, sinon lance mysqld directement.
-REM ============================================================================
 echo Verification de MySQL pour Mystery City...
 
 netstat -an | find "LISTENING" | find ":3306" >nul

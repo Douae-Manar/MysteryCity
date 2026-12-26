@@ -8,9 +8,6 @@ import { useCityStatus } from '../hooks/useCityStatus';
 import { LockedZone } from '../components/LockedZone';
 import { GameRating } from '../components/GameRating';
 
-// Règles serveur (ArenaService) : bouclier +7, cristal +12, piège -10.
-// La durée est chargée depuis le défi (challenge.timeLimit, réglable par
-// l'admin) — 30 s par défaut, bornée à 60 s (contrôle anti-triche serveur).
 const GAME_SECONDS = 30;
 const GAME_SECONDS_MAX = 60;
 const TARGET_LIFETIME_MS = 1500;
@@ -114,7 +111,7 @@ export function ArenaPage() {
                     gameSecondsRef.current = Math.min(GAME_SECONDS_MAX, tl);
                 }
             })
-            .catch(() => { /* défaut 30 s */ });
+            .catch(() => {  });
     }, [isGuest]);
 
     const submitResult = useCallback(
@@ -122,7 +119,7 @@ export function ArenaPage() {
             if (submitting) return;
             setSubmitting(true);
             try {
-                const res = await apiFetch<ArenaSubmitResponse>('/solo/arena/submit', {
+                const res = await apiFetch<ArenaSubmitResponse>('/solo/arena-results', {
                     method: 'POST',
                     body: JSON.stringify({
                         shieldsHit: shields,
@@ -301,7 +298,7 @@ export function ArenaPage() {
                         <GameRating gameType="ARENA" />
                         <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', marginTop: '1.4rem', flexWrap: 'wrap' }}>
                             <button type="button" className="mc-btn" onClick={startGame}>Rejouer</button>
-                            {/* Arène réussie → niveau suivant : Place du Traître (multijoueur) */}
+                            {}
                             {(result.passed ?? result.success) && (
                                 <Link to="/multi/TRAITOR" className="mc-btn" style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
                                     Niveau suivant : Place du Traître
@@ -328,7 +325,7 @@ export function ArenaPage() {
                                 userSelect: 'none',
                             }}
                         >
-                            {/* Cibles */}
+                            {}
                             {targets.map((t) => {
                                 const st = TARGET_STYLE[t.type];
                                 const age = Date.now() - t.bornAt;
@@ -364,7 +361,7 @@ export function ArenaPage() {
                                 );
                             })}
 
-                            {/* HUD */}
+                            {}
                             <div style={{ position: 'absolute', top: 12, left: 14, right: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', pointerEvents: 'none' }}>
                                 <div style={{ display: 'flex', gap: 10, fontSize: '0.85rem', fontWeight: 700 }}>
                                     <span style={{ color: '#fbbf24' }}>🛡 {shieldsHit}</span>
@@ -374,13 +371,13 @@ export function ArenaPage() {
                                 <div style={{ color: '#f5c542', fontWeight: 800, fontSize: '1.05rem' }}>{liveScore} pts</div>
                             </div>
 
-                            {/* Avatar du joueur */}
+                            {}
                             <div style={{ position: 'absolute', bottom: 14, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
                                 <img src={activeAvatar.src} alt={activeAvatar.label} style={{ width: 72, height: 72, objectFit: 'contain', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.6))' }} />
                             </div>
                         </div>
 
-                        {/* Légende */}
+                        {}
                         <div className="mc-card" style={{ padding: '1rem 1.25rem', marginBottom: '1.25rem', display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center', background: 'rgba(15,12,22,0.92)', fontSize: '0.88rem' }}>
                             <span style={{ color: '#fbbf24', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                                 <Shield size={16} /> Bouclier +7

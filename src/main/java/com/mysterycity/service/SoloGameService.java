@@ -10,14 +10,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Service CDI pour la gestion des jeux (solo et collectifs).
- * Contient la logique métier pour les quiz, Le Traître et l'Escape Room.
- */
 @ApplicationScoped
 public class SoloGameService {
 
-    /** Énigmes servies par tentative (réserve ≥15 en base, tirage aléatoire). */
     private static final int NB_ENIGMES_PAR_TENTATIVE = 5;
 
     @Inject
@@ -53,14 +48,8 @@ public class SoloGameService {
     @Inject
     private ParametreJeuDAO parametreJeuDAO;
 
-    // ===== Gestion des jeux solo (Quiz, Memory, Enigmes) =====
+    // Jeux solo
 
-    /**
-     * Retourne tous les défis actifs pour un lieu et un niveau.
-     * @param location Le lieu
-     * @param level Le niveau
-     * @return Liste des défis disponibles
-     */
     public List<Challenge> getChallengesByLocationAndLevel(Progression.Location location, Integer level) {
         return challengeDAO.findByLocationAndLevel(location, level)
                 .stream()
@@ -68,12 +57,7 @@ public class SoloGameService {
                 .toList();
     }
 
-    /**
-     * Démarre une nouvelle tentative de jeu pour un utilisateur.
-     * @param userId L'ID de l'utilisateur
-     * @param challengeId L'ID du défi
-     * @return La tentative créée
-     */
+    // Démarre une tentative
     @Transactional
     public Attempt startAttempt(Long userId, Long challengeId) {
         Optional<User> user = userService.getUserById(userId);
@@ -82,7 +66,7 @@ public class SoloGameService {
         if (user.isEmpty() || challenge.isEmpty()) {
             throw new IllegalArgumentException("Utilisateur ou défi introuvable");
         }
-        // M4 : le défi doit être actif et débloqué pour le joueur
+        // Défi actif et débloqué
         if (!Boolean.TRUE.equals(challenge.get().getActive())) {
             throw new IllegalStateException("Ce défi n'est pas actif");
         }
@@ -91,7 +75,7 @@ public class SoloGameService {
         }
 
         Attempt attempt = new Attempt(user.get(), challenge.get());
-        // Énigmes : le total = taille du tirage (IA en cache ou BDD), pas toute la réserve
+        // Taille du tirage
         attempt.setTotalQuestions(
                 challenge.get().getType() == Challenge.ChallengeType.ENIGME
                         ? tailleTirageEnigmes(userId, challengeId)
@@ -99,18 +83,10 @@ public class SoloGameService {
         return attemptDAO.create(attempt);
     }
 
-    /**
-     * Tire les énigmes du joueur : devinettes générées par IA si la clé est
-     * configurée (jamais stockées en BDD, cachées sous cleEnigme), sinon
-     * tirage BDD aléatoire de 5 jamais répondues (replay si tout a été vu).
-     * @return les questions de la tentative, sans correctAnswer côté client
-     */
+    // Tire les énigmes
     public List<Question> tirerEnigmes(Long userId, Long challengeId) {
         String cle = CacheQuestionsIA.cleEnigme(userId, challengeId);
         if (generateurIA.disponible()) {
-            // Jeu Énigmes = jeu visuel « devine le drapeau » : les options sont
-            // des IMAGES (flagcdn), pas du texte QCM. Fallback : devinettes
-            // texte classiques si l'IA ne fournit pas assez de drapeaux.
             List<Question> drapeaux = generateurIA.genererDrapeauxVisuels(
                     NB_ENIGMES_PAR_TENTATIVE * 2,
                     questionDAO.findQuestionTextsAlreadySeenInChallenge(userId, challengeId));
@@ -142,28 +118,21 @@ public class SoloGameService {
         return tirage;
     }
 
-    /** Taille du tirage énigme : cache IA si présent, sinon tirage BDD. */
+    // Calcule taille du tirage
     private int tailleTirageEnigmes(Long userId, Long challengeId) {
         List<Question> cache = cacheQuestionsIA.get(
                 CacheQuestionsIA.cleEnigme(userId, challengeId));
         return cache != null ? cache.size() : tirerEnigmes(userId, challengeId).size();
     }
 
-    /**
-     * Enregistre une réponse à une question.
-     * La réponse correcte est lue en base — jamais fournie par le client.
-     * @param attemptId L'ID de la tentative
-     * @param questionId L'ID de la question
-     * @param userAnswer La réponse de l'utilisateur
-     * @return La réponse enregistrée
-     */
+    // Soumet une réponse
     @Transactional
     public AttemptAnswer submitAnswer(Long attemptId, Long questionId, String userAnswer) {
         Optional<Attempt> attempt = attemptDAO.findById(attemptId);
         Optional<Question> question = questionDAO.findById(questionId);
 
         if (attempt.isEmpty() || question.isEmpty()) {
-            // Id synthétique IA introuvable en BDD → cache perdu (restart/TTL)
+            // Question IA en cache
             if (CacheQuestionsIA.estQuestionIA(questionId)) {
                 throw new IllegalStateException("Session de questions expirée, relancez la partie");
             }
@@ -175,14 +144,14 @@ public class SoloGameService {
         return enregistrerReponse(attempt.get(), question.get(), userAnswer);
     }
 
-    /** Enregistre la réponse notée (normalisée) et met à jour les compteurs. */
+    // Enregistre la réponse
     private AttemptAnswer enregistrerReponse(Attempt attempt, Question question, String userAnswer) {
-        // M3 : la question doit appartenir au challenge de la tentative
+        // Question du challenge
         if (question.getChallenge() == null
                 || !question.getChallenge().getId().equals(attempt.getChallenge().getId())) {
             throw new IllegalStateException("Cette question n'appartient pas à ce défi");
         }
-        // M3 : pas de double réponse à la même question
+        // Pas de double réponse à la même question
         boolean dejaRepondu = attempt.getAnswers().stream()
                 .anyMatch(a -> a.getQuestion() != null && a.getQuestion().getId().equals(question.getId()));
         if (dejaRepondu) {
@@ -205,14 +174,7 @@ public class SoloGameService {
         return answer;
     }
 
-    /**
-     * Démarre un quiz par catégorie pour un utilisateur (BK-06).
-     * Crée la tentative et fixe le nombre total de questions.
-     * @param userId L'ID de l'utilisateur
-     * @param challengeId L'ID du défi quiz
-     * @param totalQuestions Nombre de questions réellement posées
-     * @return La tentative créée
-     */
+    // Démarre quiz par catégorie
     @Transactional
     public Attempt startCategoryQuiz(Long userId, Long challengeId, int totalQuestions) {
         Attempt attempt = startAttempt(userId, challengeId);
@@ -220,35 +182,20 @@ public class SoloGameService {
         return attemptDAO.update(attempt);
     }
 
-    /**
-     * Tire les questions d'un quiz : réserve BDD en excluant les questions
-     * déjà répondues (replay si la réserve est épuisée).
-     */
+    // Tire les questions
     public List<Question> tirerQuestionsQuiz(Long userId, Question.QuestionCategory cat, int nombre) {
         return tirerQuestionsQuiz(userId, cat, nombre, false);
     }
 
-    /**
-     * Même tirage, avec génération IA en option — quiz et Arène l'activent
-     * (les énigmes et le Memory ont leurs propres générateurs IA).
-     * @param avecIA true → questions générées par IA si la clé est configurée
-     *               (jamais stockées en BDD, id synthétique négatif)
-     */
+    // Tire les questions
     public List<Question> tirerQuestionsQuiz(Long userId, Question.QuestionCategory cat, int nombre,
                                              boolean avecIA) {
         return tirerQuestionsQuiz(userId, cat, nombre, avecIA, null, null);
     }
 
-    /**
-     * Tirage complet : défi cible (fallback BDD) + thème libre optionnel
-     * (injecté dans le prompt IA quand {@code topic} est fourni).
-     */
+    // Tire les questions
     public List<Question> tirerQuestionsQuiz(Long userId, Question.QuestionCategory cat, int nombre,
                                              boolean avecIA, Long challengeId, String topic) {
-        // Spécialités géographie déterministes : Drapeaux (image→pays),
-        // Capitales (image→capitale) et Pays (image+pays→continent) —
-        // données factuelles, pas d'appel IA, et chaque spécialité a des
-        // questions DISTINCTES au lieu de se chevaucher.
         if (topic != null) {
             String t = topic.toLowerCase();
             List<Question> geo;
@@ -264,15 +211,10 @@ public class SoloGameService {
             if (!geo.isEmpty()) return geo;
         }
         if (avecIA && generateurIA.disponible()) {
-            // Niveau du joueur → difficulté adaptée ; demande double pour
-            // absorber les rejets de la vérification
             Integer niveau = userService.getUserById(userId)
                     .map(User::getLevel).orElse(null);
             List<Question> ia = generateurIA.generer(cat, nombre * 2,
                     questionDAO.findQuestionTextsAlreadySeen(userId, cat), niveau, topic);
-            // On accepte un résultat partiel (≥3) : l'IA peut en générer
-            // moins que demandé après dédoublonnage — mieux vaut un quiz
-            // court qu'un 404 « aucune question ».
             if (ia.size() >= Math.min(nombre, 3)) {
                 return ia.stream().limit(nombre).toList();
             }
@@ -287,14 +229,7 @@ public class SoloGameService {
         return questions;
     }
 
-    /**
-     * Soumet toutes les réponses d'un quiz puis termine la tentative.
-     * Vérifie que la tentative appartient à l'utilisateur.
-     * @param userId L'ID de l'utilisateur connecté
-     * @param attemptId L'ID de la tentative
-     * @param answers Liste des réponses (questionId + answer)
-     * @return La tentative terminée
-     */
+    // Soumet les réponses quiz
     @Transactional
     public Attempt submitQuizAnswers(Long userId, Long attemptId, List<QuizSubmission.Answer> answers) {
         Attempt attempt = attemptDAO.findById(attemptId)
@@ -306,10 +241,6 @@ public class SoloGameService {
             throw new IllegalStateException("Tentative déjà terminée");
         }
 
-        // Questions IA : notées via le cache mémoire, persistées seulement si répondues.
-        // IMPORTANT : on persiste une COPIE — muter l'entité cachée (setId(null))
-        // corromprait le cache en cas d'échec SQL (rollback) et les soumissions
-        // suivantes renverraient « Question inconnue ».
         List<Question> ia = cacheQuestionsIA.get(String.valueOf(attemptId));
         if (ia != null) {
             for (QuizSubmission.Answer a : answers) {
@@ -331,26 +262,19 @@ public class SoloGameService {
         return completeAttempt(attemptId);
     }
 
-    /**
-     * Enregistre le résultat d'une partie de Memory (BK-08/BK-10).
-     * Le client joue localement ; le serveur valide et accorde l'XP une seule fois.
-     */
+    // Soumet résultat mémoire
     @Transactional
     public Attempt submitMemoryResult(Long userId, Long challengeId, int score, int timeTakenSeconds) {
         return submitScoreResult(userId, challengeId, score, timeTakenSeconds);
     }
 
-    /**
-     * Enregistre le résultat d'une partie d'Arène (score boucliers/cristaux/
-     * pièges validé par ArenaService côté resource). Même règle que Memory :
-     * le client joue localement, le serveur valide et accorde l'XP une fois.
-     */
+    // Soumet résultat arène
     @Transactional
     public Attempt submitArenaResult(Long userId, Long challengeId, int score, int timeTakenSeconds) {
         return submitScoreResult(userId, challengeId, score, timeTakenSeconds);
     }
 
-    /** Enregistre une tentative notée par le serveur pour un jeu côté client. */
+    // Soumet résultat score
     @Transactional
     public Attempt submitScoreResult(Long userId, Long challengeId, int score, int timeTakenSeconds) {
         Optional<User> user = userService.getUserById(userId);
@@ -367,11 +291,7 @@ public class SoloGameService {
         return completeAttempt(saved.getId());
     }
 
-    /**
-     * Soumet la réponse à une énigme avec normalisation (BK-07).
-     * La correction est faite côté serveur ; jamais de correctAnswer fourni par le client.
-     * @return true si la réponse est correcte
-     */
+    // Soumet réponse énigme
     @Transactional
     public boolean submitEnigmeAnswer(Long userId, Long attemptId, Long questionId, String userAnswer) {
         Attempt attempt = attemptDAO.findById(attemptId)
@@ -383,7 +303,7 @@ public class SoloGameService {
             throw new IllegalStateException("Tentative déjà terminée");
         }
 
-        // Question IA (id synthétique négatif) : résolue via le cache mémoire
+        // Question IA en cache
         Question question;
         if (CacheQuestionsIA.estQuestionIA(questionId)) {
             question = questionIAEnigme(userId, attempt, questionId);
@@ -405,10 +325,7 @@ public class SoloGameService {
         return correct;
     }
 
-    /**
-     * Retrouve une énigme IA dans le cache et la persiste (historique).
-     * Seules les énigmes réellement répondues entrent en BDD.
-     */
+    // Question IA de l'énigme
     private Question questionIAEnigme(Long userId, Attempt attempt, Long questionId) {
         List<Question> cache = cacheQuestionsIA.get(
                 CacheQuestionsIA.cleEnigme(userId, attempt.getChallenge().getId()));
@@ -416,18 +333,12 @@ public class SoloGameService {
                 .filter(q -> q.getId() != null && q.getId().equals(questionId))
                 .findFirst().orElse(null);
         if (ia == null) {
-            // 409 : la session IA a expiré (redémarrage ou TTL) → le client
-            // doit relancer une partie, pas corriger sa requête
             throw new IllegalStateException("Session de questions expirée, relancez la partie");
         }
         return questionDAO.create(copieQuestionIA(ia, attempt.getChallenge()));
     }
 
-    /**
-     * Copie une question IA en nouvelle entité persistable (id null,
-     * active=false) SANS muter l'objet en cache — sinon un rollback
-     * corromprait le cache et les soumissions suivantes planteraient.
-     */
+    // Copie la question IA
     private Question copieQuestionIA(Question src, Challenge challenge) {
         Question copie = new Question();
         copie.setChallenge(challenge);
@@ -443,16 +354,11 @@ public class SoloGameService {
         copie.setCorrectAnswer(src.getCorrectAnswer());
         copie.setImageUrl(src.getImageUrl());
         copie.setOptionImages(src.getOptionImages());
-        copie.setActive(false); // M6 : questions IA non curées → actives=false
+        copie.setActive(false); // Questions IA non curées → actives=false
         return copie;
     }
 
-    /**
-     * Termine une tentative et attribue l'XP.
-     * BK-10: XP une seule fois par jeu réussi (première réussite seulement)
-     * @param attemptId L'ID de la tentative
-     * @return La tentative terminée
-     */
+    // Termine la tentative
     @Transactional
     public Attempt completeAttempt(Long attemptId) {
         Optional<Attempt> attempt = attemptDAO.findById(attemptId);
@@ -461,20 +367,17 @@ public class SoloGameService {
         }
 
         Attempt att = attempt.get();
-        // M5 : idempotent — si déjà terminé, retourner l'état sans refaire le travail
+        // Idempotent
         if (Boolean.TRUE.equals(att.getCompleted())) {
             return att;
         }
 
         att.complete(seuilPour(att));
 
-        // BK-10: Vérifier si c'est la première réussite pour ce jeu
-        // (on exclut la tentative en cours : elle est déjà persistée avec
-        // son score et se compterait elle-même comme réussite antérieure)
         boolean isFirstSuccess = isFirstSuccess(
                 att.getUser().getId(), att.getChallenge().getId(), att.getId());
         
-        // Calculer l'XP gagné (seulement si première réussite)
+        // XP si première réussite
         int xpEarned = 0;
         if (att.getPassed() && isFirstSuccess) {
             xpEarned = att.getChallenge().getXpReward(); // XP configuré dans le Challenge
@@ -498,25 +401,19 @@ public class SoloGameService {
 
         Attempt resultat = attemptDAO.update(att);
 
-        // Succès : mettre à jour la progression du lieu et notifier
+        // Succès: progression + notif
         if (att.getPassed()) {
             mettreAJourProgression(att);
             verifierClassement(att.getUser());
-            // Progression "par défi" (canStart/unlockNext) : sans cela les
-            // étapes suivantes restaient verrouillées après le 1er défi.
             progressionService.markChallengePassed(
                     att.getUser().getId(), att.getChallenge().getId(), att.getScore());
-            // Notifications défi/niveau/déblocage désactivées (plus de spam).
+            // Notifications désactivées
         }
 
         return resultat;
     }
 
-    /**
-     * Met à jour la progression du lieu après un défi réussi :
-     * compteur de défis, XP du lieu, et déblocage du lieu suivant
-     * (Bibliothèque → Forêt → Laboratoire → Arène).
-     */
+    // Met à jour progression
     private void mettreAJourProgression(Attempt att) {
         Progression.Location lieu = att.getChallenge().getLocation();
         if (lieu == null) return;
@@ -536,7 +433,7 @@ public class SoloGameService {
         progression.addLocationXp(att.getXpEarned() > 0 ? att.getXpEarned() : att.getScore());
         progressionDAO.saveOrUpdate(progression);
 
-        // Débloquer le lieu suivant si le lieu courant est terminé
+        // Débloque le lieu suivant
         if (progression.isComplete()) {
             Progression.Location suivant = lieuSuivant(lieu);
             if (suivant != null) {
@@ -552,13 +449,7 @@ public class SoloGameService {
         }
     }
 
-    /**
-     * Notification automatique de classement : si le rang du joueur
-     * s'améliore après un défi réussi, on le prévient — et s'il atteint
-     * la première place, on le félicite. Le dernier rang notifié est
-     * mémorisé par joueur (paramètre de jeu "notif_rang_<id>") pour ne
-     * pas spammer à chaque partie.
-     */
+    // Vérifie le classement
     private void verifierClassement(User user) {
         try {
             int rang = leaderboardDAO.findRank(user.getId());
@@ -569,8 +460,6 @@ public class SoloGameService {
 
             boolean premier = rang == 1 && precedent != 1;
             boolean progres = precedent > 0 && rang < precedent && rang <= 10;
-            // Baisse de rang : notifiée seulement si le joueur était dans
-            // le top 20 — évite de spammer les joueurs de fin de tableau.
             boolean baisse = precedent > 0 && rang > precedent && precedent <= 20;
             if (premier) {
                 notificationService.notifySystem(user,
@@ -593,11 +482,11 @@ public class SoloGameService {
                         "/leaderboard");
             }
         } catch (Exception e) {
-            // Le classement ne doit jamais faire échouer une partie.
+            // Classement best-effort
         }
     }
 
-    /** Ordre de parcours des lieux : Bibliothèque → Forêt → Laboratoire → Arène. */
+    // Lieu suivant de la carte
     private Progression.Location lieuSuivant(Progression.Location lieu) {
         return switch (lieu) {
             case BIBLIOTHEQUE -> Progression.Location.FORET;
@@ -607,13 +496,7 @@ public class SoloGameService {
         };
     }
 
-    /**
-     * BK-10: Vérifie si c'est la première réussite d'un utilisateur pour un défi.
-     * @param userId L'ID de l'utilisateur
-     * @param challengeId L'ID du défi
-     * @param currentAttemptId La tentative en cours (exclue du calcul)
-     * @return true si aucune tentative réussie antérieure n'existe pour ce défi
-     */
+    // Première réussite
     private boolean isFirstSuccess(Long userId, Long challengeId, Long currentAttemptId) {
         List<Attempt> previousAttempts = attemptDAO.findByUserAndChallenge(userId, challengeId);
         return previousAttempts.stream()
@@ -622,49 +505,37 @@ public class SoloGameService {
                         && a.getScore() >= seuilPour(a));
     }
 
-    /**
-     * Seuil de réussite d'une tentative.
-     * Quiz : 60 % du score maximal réel — le nombre de questions varie
-     * selon la génération IA (5, 8, 10…), le seuil n'est donc pas statique.
-     * Autres jeux : valeur configurée du défi (défaut 60).
-     */
+    // Seuil de réussite
     private int seuilPour(Attempt att) {
         Challenge ch = att.getChallenge();
-        // Score requis configuré par l'admin (challenge.passingScore)
-        // prime sur le calcul automatique — pour TOUS les types de jeu.
         if (ch != null && ch.getPassingScore() != null && ch.getPassingScore() > 0) {
             return ch.getPassingScore();
         }
         if (ch != null && ch.getType() == Challenge.ChallengeType.QUIZ) {
             Integer total = att.getTotalQuestions();
             if (total != null && total > 0) {
-                // 10 points par question (valeur standard des questions)
+                // 10 points par question
                 return (int) Math.ceil(total * 10 * 0.60);
             }
         }
         return 60;
     }
 
-    /**
-     * Normalise une réponse (enlève les espaces, casse, conversion numérique).
-     * Pour les énigmes logiques - normalise espaces, casse, et nombres décimaux.
-     * @param answer La réponse à normaliser
-     * @return La réponse normalisée
-     */
+    // Normalise la réponse
     public String normalizeAnswer(String answer) {
         if (answer == null) return "";
         
         // Supprimer les espaces au début et à la fin
         String normalized = answer.trim();
         
-        // Supprimer les accents : « Égypte » = « egypte » = « EGYPTE »
+        // Normalise sans accents
         normalized = java.text.Normalizer.normalize(normalized, java.text.Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "");
         
         // Conversion en minuscules pour la comparaison
         normalized = normalized.toLowerCase();
         
-        // Tenter de convertir en nombre si possible (ex: "32.0" -> "32")
+        // Parse nombre si possible
         try {
             double num = Double.parseDouble(normalized);
             if (num == (int) num) {
@@ -677,13 +548,9 @@ public class SoloGameService {
         return normalized;
     }
 
-    /**
-     * Vérifie si une réponse est correcte avec normalisation.
-     * @param userAnswer Réponse de l'utilisateur
-     * @param correctAnswer Réponse correcte
-     * @return true si les réponses correspondent après normalisation
-     */
+    // Compare les réponses
     public boolean checkAnswerNormalized(String userAnswer, String correctAnswer) {
         return normalizeAnswer(userAnswer).equals(normalizeAnswer(correctAnswer));
     }
 }
+

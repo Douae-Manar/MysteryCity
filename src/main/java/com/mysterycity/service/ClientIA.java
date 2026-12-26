@@ -18,25 +18,11 @@ import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * Client HTTP mutualisé vers les API IA compatibles OpenAI (Gemini par défaut).
- * Point d'entrée unique pour tous les services IA (questions, bots, indices) :
- * config ia.properties, timeout, parsing JSON, extraction du contenu.
- *
- * Résilience multi-niveaux :
- * - plusieurs providers en chaîne (ia.api.url/key/model puis .2, .3...) :
- *   si le 1er échoue, le suivant prend le relais (ex. Gemini → Grok) ;
- * - circuit breaker par provider : 3 échecs consécutifs → pause 60 s ;
- * - sans aucun provider disponible → disponible() = false et tout retombe
- *   sur le contenu BDD/templates.
- */
 @ApplicationScoped
 public class ClientIA {
 
     private static final int DELAI_TIMEOUT_MS = 15_000;
     private static final int MAX_PROVIDERS = 4;
-    // Circuit breaker : après 3 échecs consécutifs, le provider est ignoré
-    // pendant 60 s — le jeu continue sans attendre les timeouts.
     private static final int ECHECS_MAX = 3;
     private static final long COOLDOWN_MS = 60_000;
 
@@ -52,10 +38,8 @@ public class ClientIA {
         } catch (Exception ignored) {
             // config absente → IA désactivée
         }
-        // Provider 1 : clés historiques sans suffixe (rétrocompatible)
+        // Clés historiques (rétrocompatible)
         ajouterProvider(props, "", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-3.5-flash-lite");
-        // Providers de secours : ia.api.url.2 / ia.api.key.2 / ia.api.model.2
-        // (ou variables d'env IA_API_URL_2 / IA_API_KEY_2 / IA_API_MODEL_2), etc.
         for (int i = 2; i <= MAX_PROVIDERS; i++) {
             String suffixe = "." + i;
             if (EnvConfig.get(props, "ia.api.url" + suffixe, null) != null
@@ -65,6 +49,7 @@ public class ClientIA {
         }
     }
 
+    // Ajoute fournisseur API
     private void ajouterProvider(Properties props, String suffixe, String urlDefaut, String modeleDefaut) {
         String url = EnvConfig.get(props, "ia.api.url" + suffixe, urlDefaut);
         String cle = EnvConfig.get(props, "ia.api.key" + suffixe, "");
@@ -74,10 +59,7 @@ public class ClientIA {
         }
     }
 
-    /**
-     * Vrai si au moins un provider IA est utilisable (clé configurée
-     * et hors cooldown après des échecs consécutifs).
-     */
+    // IA disponible
     public boolean disponible() {
         long maintenant = System.currentTimeMillis();
         for (Provider p : providers) {
@@ -86,12 +68,7 @@ public class ClientIA {
         return false;
     }
 
-    /**
-     * Envoie un prompt à l'IA (chaîne de providers en secours) et renvoie
-     * le contenu texte brut de la réponse.
-     * @param prompt Le prompt complet
-     * @param temperature Créativité (0.1 = strict, 0.8 = varié)
-     */
+    // Interroge le modèle IA
     public String demander(String prompt, double temperature) throws Exception {
         Exception derniereErreur = null;
         for (Provider p : providers) {
@@ -102,8 +79,6 @@ public class ClientIA {
                 return contenu;
             } catch (Exception e) {
                 derniereErreur = e;
-                // Panne provider : après ECHECS_MAX échecs, cooldown pour ne
-                // plus faire attendre les joueurs pendant les timeouts
                 if (p.echecsConsecutifs.incrementAndGet() >= ECHECS_MAX) {
                     p.cooldownJusqua = System.currentTimeMillis() + COOLDOWN_MS;
                 }
@@ -113,6 +88,7 @@ public class ClientIA {
                 : new IllegalStateException("Aucun provider IA configuré");
     }
 
+    // Appelle le fournisseur
     private String appeler(Provider p, String prompt, double temperature) throws Exception {
         String corps = Json.createObjectBuilder()
                 .add("model", p.modele)
@@ -139,7 +115,7 @@ public class ClientIA {
         }
     }
 
-    /** Extrait le premier tableau JSON d'une réponse texte (même avec ```json). */
+    // Extrait le JSON réponse
     public JsonArray extraireJson(String contenu) {
         int debut = contenu.indexOf('[');
         int fin = contenu.lastIndexOf(']');
@@ -152,7 +128,6 @@ public class ClientIA {
         }
     }
 
-    /** Un provider IA : url + clé + modèle, avec son propre circuit breaker. */
     private static final class Provider {
         final String url;
         final String cle;
@@ -167,3 +142,4 @@ public class ClientIA {
         }
     }
 }
+
