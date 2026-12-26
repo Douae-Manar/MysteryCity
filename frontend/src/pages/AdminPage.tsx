@@ -842,7 +842,7 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
     const [challenges, setChallenges] = useState<ChallengeOption[]>([]);
     const [category, setCategory] = useState('');
     const [active, setActive] = useState('true'); // défaut : actives = celles utilisées dans les jeux
-    const [challengeFilter, setChallengeFilter] = useState('');
+    const [challengeFilter, setChallengeFilter] = useState(''); // "" = tous les défis disponibles
     const [loading, setLoading] = useState(false);
     const [genChallenge, setGenChallenge] = useState('');
     const [genCategory, setGenCategory] = useState('SCIENCES');
@@ -966,8 +966,17 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
 
     // Questions limitées aux types de défis demandés (ex. QUIZ pour la
     // Bibliothèque) — les questions de défis sans jeu réel sont masquées.
-    const questionsVisibles = questions.filter((q) =>
-        !types || types.includes(q.challenge?.type ?? ''));
+    // Limite à 5 questions par catégorie (min 5, max 5) pour éviter
+    // l'affichage de longues listes.
+    const questionsParCategorie = questions
+        .filter((q) => !types || types.includes(q.challenge?.type ?? ''))
+        .reduce((acc, q) => {
+            const cat = q.category ?? 'AUTRE';
+            if (!acc[cat]) acc[cat] = [];
+            if (acc[cat].length < 5) acc[cat].push(q);
+            return acc;
+        }, {} as Record<string, AdminQuestion[]>);
+    const questionsVisibles = Object.values(questionsParCategorie).flat();
 
     return (
         <div>
@@ -989,10 +998,8 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                 <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
                     <select value={genChallenge} onChange={(e) => setGenChallenge(e.target.value)} style={inputStyle}>
                         {challenges.map((c) => {
-                            const locationLabel = c.location === 'BIBLIOTHEQUE' ? 'Quiz Bibliothèque' : (c.location ?? '');
-                            // Remplacer tous les titres contenant "Culture G" par "Quiz Bibliothèque"
                             const displayTitle = c.title?.includes('Culture G') ? 'Quiz Bibliothèque' : (c.title ?? `Défi #${c.id}`);
-                            return <option key={c.id} value={c.id}>{displayTitle} ({locationLabel})</option>;
+                            return <option key={c.id} value={c.id}>{displayTitle}</option>;
                         })}
                     </select>
                     <select value={genCategory} onChange={(e) => setGenCategory(e.target.value)} style={inputStyle}>
@@ -1019,7 +1026,6 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                 <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '1rem' }}>
                     <h3 style={{ margin: 0, color: '#f5c542', flex: 1 }}>Questions ({questionsVisibles.length})</h3>
                     <select value={challengeFilter} onChange={(e) => setChallengeFilter(e.target.value)} style={inputStyle} title="Filtrer par défi">
-                        <option value="">Tous les défis</option>
                         {challenges.map((c) => {
                             const displayTitle = c.title?.includes('Culture G') ? 'Quiz Bibliothèque' : (c.title ?? `Défi #${c.id}`);
                             return <option key={c.id} value={String(c.id)}>{displayTitle}</option>;
