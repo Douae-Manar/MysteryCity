@@ -988,9 +988,12 @@ function QuestionsTab({ types }: { types?: string[] } = {}) {
                 </h3>
                 <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
                     <select value={genChallenge} onChange={(e) => setGenChallenge(e.target.value)} style={inputStyle}>
-                        {challenges.map((c) => (
-                            <option key={c.id} value={c.id}>{c.title ?? `Défi #${c.id}`} ({c.location})</option>
-                        ))}
+                        {challenges.map((c) => {
+                            const locationLabel = c.location === 'BIBLIOTHEQUE' ? 'Quiz Bibliothèque' : (c.location ?? '');
+                            return (
+                                <option key={c.id} value={c.id}>{c.title ?? `Défi #${c.id}`} ({locationLabel})</option>
+                            );
+                        })}
                     </select>
                     <select value={genCategory} onChange={(e) => setGenCategory(e.target.value)} style={inputStyle}>
                         {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
