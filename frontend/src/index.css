@@ -70,3 +70,11 @@ body,
     opacity: 0.45;
     cursor: not-allowed;
 }
+@keyframes mc-rotate {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.mc-spin {
+    animation: mc-rotate 0.9s linear infinite;
+}

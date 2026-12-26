@@ -73,6 +73,7 @@ export function MemoryPage() {
     const [submitting, setSubmitting] = useState(false);
     const [serverResult, setServerResult] = useState<{ score?: number; xpEarned?: number; passed?: boolean } | null>(null);
     const [plateauNum, setPlateauNum] = useState(1);
+    const [loadingPlateau, setLoadingPlateau] = useState(false);
     const submittedRef = useRef(false);
     const loadSeq = useRef(0);
     const hasLoaded = useRef(false);
@@ -138,7 +139,12 @@ export function MemoryPage() {
         setPlateauNum(1);
         submittedRef.current = false;
         accMatchedRef.current = 0;
-        await fetchNewDeck(isLatest);
+        setLoadingPlateau(true);
+        try {
+            await fetchNewDeck(isLatest);
+        } finally {
+            if (isLatest()) setLoadingPlateau(false);
+        }
     };
 
     // Plateau RÉSOLU : on enchaîne sur le suivant SANS toucher au chrono
@@ -152,7 +158,12 @@ export function MemoryPage() {
         setServerResult(null);
         setPlateauNum((n) => n + 1);
         submittedRef.current = false;
-        await fetchNewDeck(isLatest);
+        setLoadingPlateau(true);
+        try {
+            await fetchNewDeck(isLatest);
+        } finally {
+            if (isLatest()) setLoadingPlateau(false);
+        }
     };
 
     useEffect(() => {
@@ -327,10 +338,12 @@ export function MemoryPage() {
                     <button
                         type="button"
                         onClick={loadPlateau}
+                        disabled={loadingPlateau}
                         className="mc-btn-secondary"
-                        style={{ position: 'absolute', top: 14, right: 14, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        style={{ position: 'absolute', top: 14, right: 14, display: 'inline-flex', alignItems: 'center', gap: 6, opacity: loadingPlateau ? 0.6 : 1 }}
                     >
-                        <RotateCcw size={15} /> Nouveau plateau
+                        <RotateCcw size={15} className={loadingPlateau ? 'mc-spin' : undefined} />
+                        {loadingPlateau ? 'Chargement…' : 'Nouveau plateau'}
                     </button>
                 </div>
 
@@ -369,8 +382,8 @@ export function MemoryPage() {
                         )}
                         <GameRating gameType="MEMORY" />
                         <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', marginTop: '1.4rem', flexWrap: 'wrap' }}>
-                            <button type="button" className="mc-btn" onClick={loadPlateau}>
-                                Rejouer
+                            <button type="button" className="mc-btn" onClick={loadPlateau} disabled={loadingPlateau}>
+                                {loadingPlateau ? 'Chargement…' : 'Rejouer'}
                             </button>
                             {/* Niveau suivant : Laboratoire Objets Cachés & Puzzle (uniquement si réussi) */}
                             {serverResult?.passed && (
