@@ -9,8 +9,11 @@ import jakarta.json.JsonObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -524,6 +527,125 @@ public class GenerateurQuestionsIA {
     }
 
     /** Convertit un objet JSON brut en Question transiente ; null si invalide. */
+    // ------------------------------------------------------------------
+    // Quiz thématiques déterministes — Drapeaux & Capitales
+    // Données factuelles fixes : pas d'appel IA, fonctionne même IA coupée.
+    // IDs synthétiques négatifs → même circuit de cache/soumission que l'IA.
+    // ------------------------------------------------------------------
+
+    /** {nom du pays, code ISO, capitale} — catalogue des quiz géo. */
+    private static final String[][] PAYS = {
+        {"France", "fr", "Paris"}, {"Allemagne", "de", "Berlin"},
+        {"Espagne", "es", "Madrid"}, {"Italie", "it", "Rome"},
+        {"Portugal", "pt", "Lisbonne"}, {"Royaume-Uni", "gb", "Londres"},
+        {"Irlande", "ie", "Dublin"}, {"Pays-Bas", "nl", "Amsterdam"},
+        {"Belgique", "be", "Bruxelles"}, {"Suisse", "ch", "Berne"},
+        {"Autriche", "at", "Vienne"}, {"Suède", "se", "Stockholm"},
+        {"Norvège", "no", "Oslo"}, {"Danemark", "dk", "Copenhague"},
+        {"Finlande", "fi", "Helsinki"}, {"Pologne", "pl", "Varsovie"},
+        {"Tchéquie", "cz", "Prague"}, {"Hongrie", "hu", "Budapest"},
+        {"Grèce", "gr", "Athènes"}, {"Turquie", "tr", "Ankara"},
+        {"Maroc", "ma", "Rabat"}, {"Algérie", "dz", "Alger"},
+        {"Tunisie", "tn", "Tunis"}, {"Égypte", "eg", "Le Caire"},
+        {"Nigeria", "ng", "Abuja"}, {"Afrique du Sud", "za", "Pretoria"},
+        {"Kenya", "ke", "Nairobi"}, {"Éthiopie", "et", "Addis-Abeba"},
+        {"Sénégal", "sn", "Dakar"}, {"Côte d'Ivoire", "ci", "Yamoussoukro"},
+        {"Ghana", "gh", "Accra"}, {"Brésil", "br", "Brasilia"},
+        {"Argentine", "ar", "Buenos Aires"}, {"Mexique", "mx", "Mexico"},
+        {"Canada", "ca", "Ottawa"}, {"États-Unis", "us", "Washington"},
+        {"Japon", "jp", "Tokyo"}, {"Chine", "cn", "Pékin"},
+        {"Inde", "in", "New Delhi"}, {"Corée du Sud", "kr", "Séoul"},
+        {"Thaïlande", "th", "Bangkok"}, {"Indonésie", "id", "Djakarta"},
+        {"Australie", "au", "Canberra"}, {"Nouvelle-Zélande", "nz", "Wellington"},
+    };
+
+    private static final String[] CONSIGNES_DRAPEAU = {
+        "À quel pays appartient ce drapeau ?",
+        "Identifiez ce drapeau",
+        "Ce drapeau représente quel pays ?",
+        "Quel est ce pays, d'après son drapeau ?",
+    };
+
+    private static final String[] CONSIGNES_CAPITALE = {
+        "Quelle est la capitale de ce pays ?",
+        "Donnez la capitale du pays suivant",
+        "La capitale de ce pays est…",
+        "Où se trouve la capitale de ce pays ?",
+    };
+
+    /**
+     * Quiz « Drapeaux » : le joueur VOIT le drapeau (image flagcdn) et
+     * choisit le pays parmi 4 propositions. Déterministe — aucune IA.
+     */
+    public List<Question> genererQuizDrapeaux(int nombre) {
+        List<String[]> tirage = new ArrayList<>(List.of(PAYS));
+        Collections.shuffle(tirage);
+        List<Question> result = new ArrayList<>();
+        for (int i = 0; i < Math.min(nombre, tirage.size()); i++) {
+            String[] p = tirage.get(i);
+            List<String> options = optionsQCM(p[0], 0);
+            Question q = nouvelleQuestionGeo(
+                    CONSIGNES_DRAPEAU[i % CONSIGNES_DRAPEAU.length],
+                    options, p[0]);
+            q.setImageUrl("https://flagcdn.com/w320/" + p[1] + ".png");
+            result.add(q);
+        }
+        return result;
+    }
+
+    /**
+     * Quiz « Capitales » : le joueur voit le pays (nom dans l'énoncé) et
+     * choisit sa capitale parmi 4 propositions. Déterministe — aucune IA.
+     */
+    public List<Question> genererQuizCapitales(int nombre) {
+        List<String[]> tirage = new ArrayList<>(List.of(PAYS));
+        Collections.shuffle(tirage);
+        List<Question> result = new ArrayList<>();
+        for (int i = 0; i < Math.min(nombre, tirage.size()); i++) {
+            String[] p = tirage.get(i);
+            List<String> options = optionsQCM(p[2], 2);
+            Question q = nouvelleQuestionGeo(
+                    CONSIGNES_CAPITALE[i % CONSIGNES_CAPITALE.length]
+                            + " (" + p[0] + ")",
+                    options, p[2]);
+            result.add(q);
+        }
+        return result;
+    }
+
+    /** 4 options dont {@code bonne} à l'index {@code colonne} du catalogue, mélangées. */
+    private List<String> optionsQCM(String bonne, int colonne) {
+        Set<String> pris = new HashSet<>();
+        pris.add(bonne);
+        List<String> options = new ArrayList<>();
+        options.add(bonne);
+        while (options.size() < 4) {
+            String candidat = PAYS[
+                    ThreadLocalRandom.current().nextInt(PAYS.length)][colonne];
+            if (pris.add(candidat)) options.add(candidat);
+        }
+        Collections.shuffle(options);
+        return options;
+    }
+
+    /** Question QCM geo standard : options A-D, bonne réponse = lettre, id synthétique. */
+    private Question nouvelleQuestionGeo(String texte, List<String> options, String bonne) {
+        Question q = new Question();
+        q.setQuestionText(texte);
+        q.setCategory(Question.QuestionCategory.PAYS_DRAPEAUX);
+        q.setDifficulty(Question.Difficulty.MEDIUM);
+        q.setPoints(10);
+        q.setOptionA(options.get(0));
+        q.setOptionB(options.get(1));
+        q.setOptionC(options.get(2));
+        q.setOptionD(options.get(3));
+        int pos = options.indexOf(bonne);
+        q.setCorrectAnswer("ABCD".substring(pos, pos + 1));
+        q.setActive(true);
+        q.setId(ID_SYNTETIQUE.getAndDecrement());
+        return q;
+    }
+
     private Question versQuestion(JsonObject brut, Question.QuestionCategory cat,
                                   Question.Difficulty difficulte) {
         try {

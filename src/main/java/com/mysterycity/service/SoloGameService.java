@@ -245,6 +245,18 @@ public class SoloGameService {
      */
     public List<Question> tirerQuestionsQuiz(Long userId, Question.QuestionCategory cat, int nombre,
                                              boolean avecIA, Long challengeId, String topic) {
+        // Spécialités géographie déterministes : Drapeaux (image flagcdn)
+        // et Capitales — données factuelles, pas d'appel IA, et le contenu
+        // est garanti lié à la spécialité choisie (vs l'IA qui peut divaguer).
+        if (topic != null) {
+            String t = topic.toLowerCase();
+            List<Question> geo = t.contains("drapeau")
+                    ? generateurIA.genererQuizDrapeaux(nombre)
+                    : t.contains("capitale")
+                            ? generateurIA.genererQuizCapitales(nombre)
+                            : List.of();
+            if (!geo.isEmpty()) return geo;
+        }
         if (avecIA && generateurIA.disponible()) {
             // Niveau du joueur → difficulté adaptée ; demande double pour
             // absorber les rejets de la vérification
