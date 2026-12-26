@@ -594,8 +594,8 @@ public class GenerateurQuestionsIA {
     }
 
     /**
-     * Quiz « Capitales » : le joueur voit le pays (nom dans l'énoncé) et
-     * choisit sa capitale parmi 4 propositions. Déterministe — aucune IA.
+     * Quiz « Capitales » : le joueur voit le DRAPEAU du pays et choisit
+     * sa capitale parmi 4 propositions. Déterministe — aucune IA.
      */
     public List<Question> genererQuizCapitales(int nombre) {
         List<String[]> tirage = new ArrayList<>(List.of(PAYS));
@@ -605,9 +605,9 @@ public class GenerateurQuestionsIA {
             String[] p = tirage.get(i);
             List<String> options = optionsQCM(p[2], 2);
             Question q = nouvelleQuestionGeo(
-                    CONSIGNES_CAPITALE[i % CONSIGNES_CAPITALE.length]
-                            + " (" + p[0] + ")",
+                    CONSIGNES_CAPITALE[i % CONSIGNES_CAPITALE.length],
                     options, p[2]);
+            q.setImageUrl("https://flagcdn.com/w320/" + p[1] + ".png");
             result.add(q);
         }
         return result;
