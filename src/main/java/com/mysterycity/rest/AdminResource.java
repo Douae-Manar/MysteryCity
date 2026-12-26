@@ -212,6 +212,17 @@ public class AdminResource {
                 totSolo += total; okSolo += ok;
             }
         }
+        // Escape Room utilise GameSession.gameResult, pas Attempt —
+        // on calcule son taux séparément et on l'ajoute au collectif.
+        long escapeTotal = 0, escapeOk = 0;
+        for (GameSession gs : gameSessionDAO.findAll()) {
+            if (gs.getGameType() != GameSession.GameType.ESCAPE_ROOM) continue;
+            if (gs.getCreatedAt() == null || gs.getCreatedAt().isBefore(debut)) continue;
+            escapeTotal++;
+            if ("ESCAPED".equals(gs.getGameResult())) escapeOk++;
+        }
+        totCol += escapeTotal;
+        okCol += escapeOk;
         if (totSolo > 0) solo = okSolo * 100.0 / totSolo;
         if (totCol > 0) collectif = okCol * 100.0 / totCol;
         return new double[]{solo, collectif};
