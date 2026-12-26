@@ -1865,7 +1865,7 @@ function AnnoncesTab() {
             <Card>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: 8 }}>
                     <h3 style={{ margin: 0, color: '#f5c542', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Bell size={17} /> Annonces aux joueurs
+                        <Bell size={17} /> Envoyer les Annonces aux joueurs
                     </h3>
                     <div style={{ display: 'flex', gap: 8 }}>
                         <button type="button" className="mc-btn-secondary" onClick={load} disabled={loading}>
