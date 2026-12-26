@@ -47,6 +47,7 @@
         <class>com.mysterycity.entity.LoginThrottleEntry</class>
         <class>com.mysterycity.entity.DeblocageAdmin</class>
         <class>com.mysterycity.entity.BlocageAdmin</class>
+        <class>com.mysterycity.entity.ChatMessage</class>
 
         <properties>
             <!-- Schéma : action "update" = crée les tables/colonnes manquantes
