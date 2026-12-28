@@ -1,0 +1,22 @@
+# Copier en ia.properties avec les vraies clés.
+# NE PAS committer les secrets — sur l'hébergement utiliser les variables
+# d'environnement : IA_API_URL, IA_API_KEY, IA_API_MODEL
+# (+ _2, _3, _4 pour les providers de secours, max 4).
+# Laisser les clés vides pour désactiver l'IA.
+
+ia.api.url=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+ia.api.key=
+ia.api.model=gemini-3.5-flash-lite
+
+# Providers de secours (décommenter et remplir) :
+# ia.api.url.2=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+# ia.api.key.2=
+# ia.api.model.2=gemini-3.6-flash
+#
+# ia.api.url.3=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+# ia.api.key.3=
+# ia.api.model.3=gemini-3.5-flash
+#
+# ia.api.url.4=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+# ia.api.key.4=
+# ia.api.model.4=gemini-3.5-flash-lite

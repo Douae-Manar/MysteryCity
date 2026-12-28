@@ -1,0 +1,10 @@
+# Copier en oauth.properties avec les vraies valeurs.
+# NE PAS committer les secrets — variables d'environnement sur l'hébergement :
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, APP_FRONTEND_URL
+
+google.client.id=
+google.client.secret=
+google.redirect.uri=http://localhost:8080/mysterycity/api/auth/oauth/google/callback
+google.scope=openid email profile
+
+app.frontend.url=http://localhost:5173

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jboss-web xmlns="http://www.jboss.com/xml/ns/javaee"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="http://www.jboss.com/xml/ns/javaee
+                               http://www.jboss.org/j2ee/schema/jboss-web_12_0.xsd"
+           version="12.0">
+
+
+    <context-root>/mysterycity</context-root>
+    <resource-ref>
+        <res-ref-name>jdbc/MysqlDS</res-ref-name>
+        <res-type>javax.sql.DataSource</res-type>
+        <jndi-name>java:/MysqlDS</jndi-name>
+    </resource-ref>
+</jboss-web>

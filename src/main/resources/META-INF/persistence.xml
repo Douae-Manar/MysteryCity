@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence
+                                 https://jakarta.ee/xml/ns/persistence/persistence_3_0.xsd"
+             version="3.0">
+
+    <persistence-unit name="mysterycityPU" transaction-type="JTA">
+
+        <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+
+
+        <jta-data-source>java:/MysqlDS</jta-data-source>
+
+
+        <class>com.mysterycity.entity.User</class>
+        <class>com.mysterycity.entity.Challenge</class>
+        <class>com.mysterycity.entity.Question</class>
+        <class>com.mysterycity.entity.Attempt</class>
+        <class>com.mysterycity.entity.AttemptAnswer</class>
+        <class>com.mysterycity.entity.Progression</class>
+        <class>com.mysterycity.entity.Notification</class>
+        <class>com.mysterycity.entity.Feedback</class>
+        <class>com.mysterycity.entity.Enigme</class>
+        <class>com.mysterycity.entity.ObjetCacheItem</class>
+        <class>com.mysterycity.entity.EscapeClue</class>
+        <class>com.mysterycity.entity.EscapePuzzle</class>
+        <class>com.mysterycity.entity.GameSession</class>
+        <class>com.mysterycity.entity.ParametreJeu</class>
+        <class>com.mysterycity.entity.PasswordResetToken</class>
+        <class>com.mysterycity.entity.SessionPlayer</class>
+        <class>com.mysterycity.entity.TraitorRound</class>
+        <class>com.mysterycity.entity.TraitorVote</class>
+        <class>com.mysterycity.entity.LoginThrottleEntry</class>
+        <class>com.mysterycity.entity.DeblocageAdmin</class>
+        <class>com.mysterycity.entity.BlocageAdmin</class>
+        <class>com.mysterycity.entity.ChatMessage</class>
+
+        <properties>
+
+            <property name="jakarta.persistence.schema-generation.database.action"
+                      value="update"/>
+
+
+            <property name="hibernate.show_sql" value="false"/>
+            <property name="hibernate.format_sql" value="false"/>
+            <property name="hibernate.use_sql_comments" value="false"/>
+
+
+            <property name="hibernate.dialect"
+                      value="org.hibernate.dialect.MySQLDialect"/>
+        </properties>
+    </persistence-unit>
+</persistence>
